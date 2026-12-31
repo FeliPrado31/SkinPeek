@@ -4,9 +4,14 @@
   "main": "SkinPeek.js",
   "dependencies": {
     "discord.js": "^14.29.0",
-    "fuzzysort": "^2.0.4",
-    "node-cron": "3.0.0",
-    "unofficial-valorant-api": "^2.3.1-stable.0"
+    "fuzzysort": "^4.1.0",
+    "node-cron": "^4.7.0"
   },
-  "type": "module"
+  "type": "module",
+  "scripts": {
+    "test": "node --test \"test/*.test.js\""
+  },
+  "engines": {
+    "node": ">=20.11"
+  }
 }

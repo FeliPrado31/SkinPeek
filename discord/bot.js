@@ -1672,9 +1672,8 @@ client.on(Events.InteractionCreate, async (interaction) => {
 
                 const filteredValues = fuzzysort.go(focusedValue, values, {
                     key: "name",
-                    threshold: -1000,
-                    limit: config.maxAccountsPerUser <= 10 ? config.maxAccountsPerUser : 10,
-                    all: true
+                    threshold: 0.5,
+                    limit: config.maxAccountsPerUser <= 10 ? config.maxAccountsPerUser : 10
                 });
 
                 await interaction.respond(filteredValues.map(value => value.obj));
