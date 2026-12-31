@@ -17,7 +17,7 @@ import {
 } from "../misc/util.js";
 import config from "../misc/config.js";
 import {DEFAULT_VALORANT_LANG, discToValLang, l, s, hideUsername} from "../misc/languages.js";
-import {ActionRowBuilder, ButtonBuilder, ButtonStyle, escapeMarkdown, EmbedBuilder, StringSelectMenuBuilder, StringSelectMenuOptionBuilder} from "discord.js";
+import {ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder, MessageFlags, StringSelectMenuBuilder, StringSelectMenuOptionBuilder} from "discord.js";
 import {getStatsFor} from "../misc/stats.js";
 import {getUser} from "../valorant/auth.js";
 import {readUserJson, removeDupeAccounts, saveUser} from "../valorant/accountSwitcher.js";
@@ -81,7 +81,7 @@ export const authFailureMessage = (interactionOrId, authResponse, message="AUTH_
 
     return {
         embeds: [embed],
-        ephemeral: true
+        flags: MessageFlags.Ephemeral
     }
 }
 
@@ -629,7 +629,7 @@ const titleEmbed = async (uuid, price, locale, emojiString) => {
 
 export const skinCollectionSingleEmbed = async (interaction, id, user, {loadout, favorites}) => {
     const someoneElseUsedCommand = interaction.message ?
-        interaction.message.interaction && interaction.message.interaction.user.id !== user.id :
+        interaction.message.interactionMetadata && interaction.message.interactionMetadata.user.id !== user.id :
         interaction.user.id !== user.id;
 
     let totalValue = 0;
@@ -725,7 +725,7 @@ export const skinCollectionSingleEmbed = async (interaction, id, user, {loadout,
 
 export const skinCollectionPageEmbed = async (interaction, id, user, {loadout, favorites}, pageIndex=0) => {
     const someoneElseUsedCommand = interaction.message ?
-        interaction.message.interaction && interaction.message.interaction.user.id !== user.id :
+        interaction.message.interactionMetadata && interaction.message.interactionMetadata.user.id !== user.id :
         interaction.user.id !== user.id;
 
     let totalValue = 0;
@@ -796,7 +796,7 @@ const collectionSwitchEmbedButton = (interaction, switchToPage, id) => {
 
 export const collectionOfWeaponEmbed = async (interaction, id, user, weaponTypeUuid, skins, pageIndex=0) => {
     const someoneElseUsedCommand = interaction.message ?
-        interaction.message.interaction && interaction.message.interaction.user.id !== user.id :
+        interaction.message.interactionMetadata && interaction.message.interactionMetadata.user.id !== user.id :
         interaction.user.id !== user.id;
 
     const emoji = await VPEmoji(interaction);
@@ -1184,7 +1184,7 @@ export const alertsPageEmbed = async (interaction, alerts, pageIndex, emojiStrin
                 }
             }],
             components: [removeAlertActionRow(interaction.user.id, alert.uuid, s(interaction).info.REMOVE_ALERT_BUTTON)].concat(components),
-            ephemeral: true
+            flags: MessageFlags.Ephemeral
         }
     }
 
@@ -1313,7 +1313,7 @@ export const accountsListEmbed = (interaction, userJson) => {
             fields: fields,
             color: VAL_COLOR_1
         }],
-        ephemeral: hideIgn
+        ...(hideIgn && {flags: MessageFlags.Ephemeral})
     }
 }
 

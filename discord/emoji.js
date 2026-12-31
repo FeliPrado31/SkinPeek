@@ -1,5 +1,4 @@
-import {asyncReadFile, canCreateEmojis, emojiToString, externalEmojisAllowed} from "../misc/util.js";
-import config from "../misc/config.js";
+import {asyncReadFile, emojiToString} from "../misc/util.js";
 import {client} from "./bot.js";
 import {s} from "../misc/languages.js";
 
@@ -12,114 +11,51 @@ const RadEmojiFilename = "assets/rad.png"; // https://media.valorant-api.com/cur
 const KCEmojiName = "KingdomCreditIcon";
 const KCEmojiFilename = "assets/kc.png"; // https://media.valorant-api.com/currencies/85ca954a-41f2-ce94-9b45-8ca3dd39a00d/displayicon.png
 
-// the timestamp of the last time the emoji cache was updated for each guild
-const lastEmojiFetch = {};
+// after failing to get an emoji, wait before trying again
+const retryDelay = 5 * 60 * 1000;
 
-// a cache for emoji objects (note: due to sharding, might just be JSON representations of the emoji)
+// the emojis belong to the bot itself, so they work in every channel and don't need any permission
+// maps the emoji name to a promise, so that an emoji needed several times at once is only uploaded once
 const emojiCache = {};
+let fetchedEmojis = null;
 
-export const VPEmoji = async (interaction, channel=interaction.channel) => emojiToString(await getOrCreateEmoji(channel, VPEmojiName, VPEmojiFilename)) || s(interaction).info.PRICE;
-export const RadEmoji = async (interaction, channel=interaction.channel) => emojiToString(await getOrCreateEmoji(channel, RadEmojiName, RadEmojiFilename));
-export const KCEmoji = async (interaction, channel=interaction.channel) => emojiToString(await getOrCreateEmoji(channel, KCEmojiName, KCEmojiFilename));
+export const VPEmoji = async (interaction) => emojiToString(await getOrCreateEmoji(VPEmojiName, VPEmojiFilename)) || s(interaction).info.PRICE;
+export const RadEmoji = async () => emojiToString(await getOrCreateEmoji(RadEmojiName, RadEmojiFilename));
+export const KCEmoji = async () => emojiToString(await getOrCreateEmoji(KCEmojiName, KCEmojiFilename));
 
-export const rarityEmoji = async (channel, name, icon) => emojiToString(await getOrCreateEmoji(channel, `${name}Rarity`, icon));
+export const rarityEmoji = async (name, icon) => emojiToString(await getOrCreateEmoji(`${name}Rarity`, icon));
 
-const getOrCreateEmoji = async (channel, name, filenameOrUrl) => {
+const getOrCreateEmoji = async (name, filenameOrUrl) => {
     if(!name || !filenameOrUrl) return;
 
-    const guild = channel && channel.guild;
+    if(!emojiCache[name]) emojiCache[name] = findOrCreateEmoji(name, filenameOrUrl).catch(e => {
+        console.error(`Could not get the ${name} emoji!`);
+        console.error(e);
+        setTimeout(() => delete emojiCache[name], retryDelay).unref();
+    });
 
-    // see if emoji exists already
-    const emoji = emojiInGuild(guild, name);
-    if(emoji && emoji.available) return addEmojiToCache(emoji);
-
-    // check in other guilds
-    const externalAllowed = externalEmojisAllowed(channel);
-    if(externalAllowed) {
-        if(config.useEmojisFromServer) {
-            try {
-                const emojiGuild = await client.guilds.fetch(config.useEmojisFromServer);
-                if(!emojiGuild) console.error("useEmojisFromServer server not found! Either the ID is incorrect or I am not in that server anymore!");
-                else {
-                    await updateEmojiCache(emojiGuild);
-                    const emoji = emojiInGuild(emojiGuild, name);
-                    if(emoji && emoji.available) return addEmojiToCache(emoji);
-                }
-            } catch(e) {}
-        }
-
-        const cachedEmoji = emojiCache[name];
-        if(cachedEmoji) return cachedEmoji;
-
-        for(const otherGuild of client.guilds.cache.values()) {
-            const emoji = emojiInGuild(otherGuild, name);
-            if(emoji && emoji.available) return addEmojiToCache(emoji);
-        }
-
-        if(client.shard) {
-            const results = await channel.client.shard.broadcastEval(findEmoji, { context: { name } });
-            const emoji = results.find(e => e);
-            if(emoji) return addEmojiToCache(emoji);
-        }
-    }
-
-    // couldn't find usable emoji, create it
-    if(guild) return addEmojiToCache(await createEmoji(guild, name, filenameOrUrl));
+    return await emojiCache[name];
 }
 
-const emojiInGuild = (guild, name) => {
-    return guild && guild.emojis.cache.find(emoji => emoji.name === name);
-}
+const findOrCreateEmoji = async (name, filenameOrUrl) => {
+    if(!fetchedEmojis) fetchedEmojis = client.application.emojis.fetch().catch(e => {
+        fetchedEmojis = null;
+        throw e;
+    });
 
-const createEmoji = async (guild, name, filenameOrUrl) => {
-    if(!guild || !name || !filenameOrUrl) return;
-    if(!canCreateEmojis(guild)) return console.log(`Don't have permission to create emoji ${name} in guild ${guild.name}!`);
+    const existing = findEmoji(await fetchedEmojis, name);
+    if(existing) return existing;
 
-    await updateEmojiCache(guild);
-    if(guild.emojis.cache.filter(e => !e.animated).size >= maxEmojis(guild))
-        return console.log(`Emoji limit of ${maxEmojis(guild)} reached for ${guild.name} while uploading ${name}!`);
-
-    console.log(`Uploading emoji ${name} in ${guild.name}...`);
+    console.log(`Uploading emoji ${name}...`);
     try {
-        const attachment = await resolveFilenameOrUrl(filenameOrUrl)
-        return await guild.emojis.create({name, attachment});
+        const attachment = filenameOrUrl.startsWith("http") ? filenameOrUrl : await asyncReadFile(filenameOrUrl);
+        return await client.application.emojis.create({name, attachment});
     } catch(e) {
-        console.error(`Could not create ${name} emoji in ${guild.name}! Either I don't have the right role or there are no more emoji slots`);
-        console.error(`${e.name}: ${e.message}`);
+        // another shard might have uploaded it in the meantime
+        const uploaded = findEmoji(await client.application.emojis.fetch(), name);
+        if(uploaded) return uploaded;
+        throw e;
     }
 }
 
-const resolveFilenameOrUrl = async (filenameOrUrl) => {
-    if(filenameOrUrl.startsWith("http"))
-        return filenameOrUrl;
-    return await asyncReadFile(filenameOrUrl);
-}
-
-const updateEmojiCache = async (guild) => {
-    if(!guild) return;
-    if(!lastEmojiFetch[guild.id]) lastEmojiFetch[guild.id] = 0;
-    if(Date.now() - lastEmojiFetch[guild.id] < config.emojiCacheExpiration) return; // don't update emoji cache multiple times per second
-
-    await guild.emojis.fetch();
-
-    lastEmojiFetch[guild.id] = Date.now();
-    console.log(`Updated emoji cache for ${guild.name}`);
-}
-
-const addEmojiToCache = (emoji) => {
-    if(emoji) emojiCache[emoji.name] = emoji;
-    return emoji;
-}
-
-const findEmoji = (c, { name }) => {
-    return c.emojis.cache.get(name) || c.emojis.cache.find(e => e.name.toLowerCase() === name.toLowerCase());
-}
-
-const maxEmojis = (guild) => {
-    switch(guild.premiumTier) {
-        case "NONE": return 50;
-        case "TIER_1": return 100;
-        case "TIER_2": return 150;
-        case "TIER_3": return 250;
-    }
-}
+const findEmoji = (emojis, name) => emojis.find(emoji => emoji.name === name);

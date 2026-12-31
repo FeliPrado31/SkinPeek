@@ -4,6 +4,7 @@ import {getUser} from "../valorant/auth.js";
 import {authFailureMessage, basicEmbed, secondaryEmbed} from "./embed.js";
 import {s} from "../misc/languages.js";
 import config from "../misc/config.js";
+import {MessageFlags} from "discord.js";
 
 let failedOperations = [];
 
@@ -44,8 +45,7 @@ export const loginUsernamePassword = async (interaction, username, password, ope
     if(login.success && user) {
         console.log(`${interaction.user.tag} logged in as ${user.username}`);
         await interaction.editReply({
-            embeds: [basicEmbed(s(interaction).info.LOGGED_IN.f({u: user.username}, interaction, false))],
-            ephemeral: true
+            embeds: [basicEmbed(s(interaction).info.LOGGED_IN.f({u: user.username}, interaction, false))]
         });
 
         if(operationIndex !== null) {
@@ -70,7 +70,8 @@ export const loginUsernamePassword = async (interaction, username, password, ope
         });
     } else {
         console.log(`${interaction.user.tag} login error`);
-        await interaction.editReply(authFailureMessage(interaction, login, s(interaction).error.INVALID_PASSWORD, true));
+        const {embeds} = authFailureMessage(interaction, login, s(interaction).error.INVALID_PASSWORD, true);
+        await interaction.editReply({embeds});
     }
 }
 
@@ -110,7 +111,7 @@ export const retryFailedOperation = async (interaction, index) => {
     const operation = failedOperations.find(o => o.c === index);
     if(!operation) return await interaction.followUp({
         embeds: [basicEmbed(s(interaction).error.AUTH_ERROR_RETRY_EXPIRED)],
-        ephemeral: true
+        flags: MessageFlags.Ephemeral
     });
 
     switch(operation.operation) {

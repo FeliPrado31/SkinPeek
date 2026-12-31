@@ -498,7 +498,7 @@ export const getAllSkins = async () => {
     return await Promise.all(Object.values(skins).filter(o => typeof o === "object").map(skin => getSkin(skin.uuid, false)));
 }
 
-export const searchSkin = async (query, locale, limit = 20, threshold = -5000) => {
+export const searchSkin = async (query, locale, limit = 20, threshold = 0.4) => {
     await fetchData([skins, prices]);
 
     const valLocale = discToValLang[locale];
@@ -509,8 +509,7 @@ export const searchSkin = async (query, locale, limit = 20, threshold = -5000) =
     return fuzzysort.go(query, allSkins, {
         keys: keys,
         limit: limit,
-        threshold: threshold,
-        all: true
+        threshold: threshold
     });
 }
 
@@ -524,7 +523,7 @@ export const getAllBundles = () => {
     return Object.values(bundles).reverse().filter(o => typeof o === "object")
 }
 
-export const searchBundle = async (query, locale, limit = 20, threshold = -1000) => {
+export const searchBundle = async (query, locale, limit = 20, threshold = 0.5) => {
     await fetchData([bundles]);
 
     const valLocale = discToValLang[locale];
@@ -534,8 +533,7 @@ export const searchBundle = async (query, locale, limit = 20, threshold = -1000)
     return fuzzysort.go(query, getAllBundles(), {
         keys: keys,
         limit: limit,
-        threshold: threshold,
-        all: true
+        threshold: threshold
     });
 }
 
