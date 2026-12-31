@@ -33,7 +33,7 @@
 > [!WARNING]
 > **Use it at your own discretion.** SkinPeek isn't affiliated with Riot Games, and we don't know whether Riot bans accounts for using it. If you want to try it, consider using a secondary account.
 
-We are testing this fork for a full month. The plan is to host it on Cloudflare so that it stays online the whole time.
+We are testing this fork for a full month. The plan is to host it on a VPS so that it stays online the whole time.
 
 | | Status |
 | --- | --- |
@@ -46,7 +46,7 @@ We are testing this fork for a full month. The plan is to host it on Cloudflare 
 | `/collection` and right-click "View collection" | Fail with an error. Being fixed |
 | `/stats`, `/valstatus` and switching between accounts | Not tried yet |
 | `/profile` | Not tried yet. Needs a [HenrikDev](https://github.com/Henrik-3/unofficial-valorant-api) API key in `SKINPEEK_HENRIKDEV_KEY` |
-| 24/7 hosting on Cloudflare with encrypted accounts | Ready to set up with [HOSTING.md](HOSTING.md), but not deployed yet. We don't know yet if Riot accepts connections from Cloudflare |
+| 24/7 hosting on a VPS with encrypted accounts | Ready to set up with [HOSTING.md](HOSTING.md), but not deployed yet. We don't know yet if Riot accepts connections from our VPS |
 
 Last tried in Discord on December 31, 2026. `/cookies` signed in on the version before the library update; on the current one we only checked that its private form opens.
 
@@ -137,7 +137,7 @@ Already have a `config.json`? It still works. To move over, copy its values to `
 
 ### Docker
 
-The image is built from this repository. See [HOSTING.md](HOSTING.md) for the full guide, including how to run it 24/7 on Cloudflare.
+The image is built from this repository. See [HOSTING.md](HOSTING.md) for the full guide, including how to run it 24/7 on a VPS.
 
 - [Create a discord bot](https://discordjs.guide/preparations/setting-up-a-bot-application.html#creating-your-bot) and [add it to your server](https://discordjs.guide/preparations/adding-your-bot-to-servers.html#creating-and-using-your-invite-link) with the `bot` and `applications.commands` scope
 - Copy `.env.example` to `.env` and fill in your bot token and your Discord user ID

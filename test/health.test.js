@@ -6,7 +6,7 @@ import {client} from "../discord/bot.js";
 import {startHealthServer} from "../misc/health.js";
 
 const freePort = async () => {
-    const server = createServer().listen(0);
+    const server = createServer().listen(0, "127.0.0.1");
     await once(server, "listening");
     return server;
 }
@@ -24,7 +24,7 @@ test("the health check says whether the bot is connected, and survives a port in
     const server = startHealthServer();
     t.after(() => server.closeAllConnections() || server.close());
     await once(server, "listening");
-    const status = async () => (await fetch(`http://localhost:${process.env.SKINPEEK_HEALTH_PORT}`)).status;
+    const status = async () => (await fetch(`http://127.0.0.1:${process.env.SKINPEEK_HEALTH_PORT}`)).status;
     assert.equal(await status(), 503);
     mock.method(client, "isReady", () => true);
     assert.equal(await status(), 200);

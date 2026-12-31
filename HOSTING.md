@@ -1,65 +1,84 @@
 # Hosting SkinPeek
 
-The bot runs 24/7 on [Cloudflare Containers](https://developers.cloudflare.com/containers/), and keeps its accounts encrypted in a [Supabase](https://supabase.com) database. It can also run on your own PC with Docker.
+The bot runs 24/7 on a VPS with [Dokploy](https://dokploy.com), next to a Postgres database that keeps the accounts encrypted. It can also run on your own PC with Docker.
 
 ## How it works
 
 - `Dockerfile` packages the bot.
-- `cloudflare/worker.js` is a small Worker that runs every minute. It starts the bot if it isn't running, tells Cloudflare not to stop it for inactivity, and checks that it is connected to Discord. After a crash, a restart or a new version, the bot is back in a minute or two. If it keeps crashing, the Worker waits longer each time, up to an hour, because Discord resets the token of a bot that logs in more than 1000 times a day. A new version is started right away.
-- `wrangler.jsonc` is the Cloudflare configuration.
-- `misc/userStore.js` encrypts the accounts and stores them in the database, because the container's disk is erased every time it restarts.
+- `supervisor.js` runs inside the container. It starts the bot, checks every minute that it is connected to Discord, and restarts it if it isn't. If the bot keeps crashing, it waits longer each time, up to an hour, because Discord resets the token of a bot that logs in more than 1000 times a day.
+- `docker-compose.dokploy.yml` runs the bot and its database on the server. Docker starts both again when the server restarts.
+- `misc/userStore.js` encrypts the accounts before they reach the database.
 
-## Cost
+## Before you start: does Riot accept the server?
 
-| Service | Per month |
-|---|---|
-| Cloudflare Workers Paid plan, which Containers require | 5 USD |
-| Container: 512 MiB of memory, 2 GB of disk, running all month | about 4 USD (estimate, assuming 2% CPU use) |
-| Supabase Free plan | 0 USD |
+Riot blocks the IP addresses of some hosting companies. The original [admin guide](https://github.com/giorgi-o/SkinPeek/wiki/SkinPeek-Admin-Guide) names Hetzner. So check your server before relying on it. This needs Docker, which Dokploy installs, but no Riot account and no bot token:
 
-Based on the [Containers prices](https://developers.cloudflare.com/containers/platform/pricing/) on December 31, 2026. Taxes are not included.
+```
+docker build -t skinpeek-check https://github.com/FeliPrado31/SkinPeek.git
+docker run --rm skinpeek-check node scripts/check-riot.js
+```
 
-## Deploy to Cloudflare
+- `OK` on every line: Riot answers this server. The final test is still `/cookies` and `/shop`, because Riot could refuse a real session.
+- `BLOCKED`: don't host the bot there. Ask for another IP address, or choose another company, and check again.
+- `UNCLEAR`: something else failed. Try again later, and compare with the result of `node scripts/check-riot.js` on your PC.
 
-1. **Database.** Create a Supabase project on the Free plan. Under **Connect**, copy the **Session pooler** connection string (port 5432) and put your database password in it. In the database settings, download the SSL certificate.
-2. **Encryption key.** Generate it on your PC, and keep a copy in your password manager:
+Rent the server by the month, not by the year, until this and `/shop` work.
+
+## Set up the server
+
+Dokploy needs at least 2 GB of memory and 30 GB of disk. The cheapest OVH VPS (2 vCores, 4 GB, 40 GB) is enough: the bot and its database can use 512 MB each at most. Use a supported system, such as Ubuntu 24.04.
+
+1. Follow the [installation guide](https://docs.dokploy.com/docs/core/installation). Then open `http://<server IP>:3000` **right away** and create your account, because the first person to open that page becomes the administrator.
+2. Follow the [hardening guide](https://docs.dokploy.com/docs/core/guides/production-hardening). At least:
+   - turn on two-factor authentication in **Settings > Profile**
+   - put the panel behind a domain with HTTPS, and then disable port 3000
+   - log in to the server with an SSH key instead of a password
+
+Anyone who gets into the panel or the server can read the bot token, the encryption key and the accounts.
+
+## Deploy the bot
+
+1. In Dokploy, create a project, and in it a **Docker Compose** service. Don't use an **Application**: by default it starts the new version before stopping the old one, and two copies of the bot would answer every command and overwrite each other's accounts.
+2. Under **Settings > Source**, connect this GitHub repository, choose the `master` branch and set the compose path to `./docker-compose.dokploy.yml`. With **Autodeploy** on, every change merged into `master` is deployed.
+3. In the **Environment** tab, leave **Create .env file** on, and add:
    ```
-   node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"
+   SKINPEEK_TOKEN=
+   SKINPEEK_OWNER_ID=
+   SKINPEEK_HENRIKDEV_KEY=
+   SKINPEEK_ENCRYPTION_KEY=
+   POSTGRES_PASSWORD=
+   SKINPEEK_ALERT_WEBHOOK_URL=
+   SKINPEEK_HEARTBEAT_URL=
    ```
-3. **Cloudflare.** Subscribe to the Workers Paid plan. Then, in **Workers & Pages**, create a Worker from this GitHub repository. Keep the name `skinpeek` and the deploy command `npx wrangler deploy`. Cloudflare builds the image, so you don't need Docker.
-4. **Secrets.** In the Worker's settings, under **Variables and Secrets**, add these as type **Secret**:
    - `SKINPEEK_TOKEN`: the Discord bot token
    - `SKINPEEK_OWNER_ID`: your Discord user ID, the only one that can use admin commands
-   - `SKINPEEK_ENCRYPTION_KEY`: the key from step 2
-   - `DATABASE_URL`: the connection string from step 1
-   - `DATABASE_CA_CERT`: the text inside the certificate file from step 1
    - `SKINPEEK_HENRIKDEV_KEY` (optional): your HenrikDev API key, which `/profile` needs
-   - `ALERT_WEBHOOK_URL` (optional): a Discord webhook for the failure alerts (see [Monitoring](#monitoring))
-   Any other [setting](README.md#settings) can be added the same way. The bot gets new values the next time it starts.
-5. **Stop any other copy of the bot.** Two copies with the same token would both answer every command.
-6. Within a minute or two, the container's logs should say `Logged in as ...`.
-7. In Discord, use `/cookies` and then `/shop`. Error 403 or 1020 means that Riot blocks Cloudflare's IP address. The [admin guide](https://github.com/giorgi-o/SkinPeek/wiki/SkinPeek-Admin-Guide) says this happens with some hosts, and we haven't tested Cloudflare yet.
+   - `SKINPEEK_ENCRYPTION_KEY`: generate it with `openssl rand -base64 32`
+   - `POSTGRES_PASSWORD`: generate it with `openssl rand -hex 32`. It is used in an address, so it can only have letters and numbers. Changing it later doesn't change it in an existing database
+   - `SKINPEEK_ALERT_WEBHOOK_URL` and `SKINPEEK_HEARTBEAT_URL` (optional): see [Monitoring](#monitoring)
 
-After that, every change merged into the main branch is deployed automatically.
+   Keep a copy of these in your password manager. Without the encryption key, the database and its backups can't be read. Any other [setting](README.md#settings) can be added the same way.
+4. **Stop any other copy of the bot**, such as the one on your PC.
+5. Click **Deploy**. The logs should say `Logged in as ...`.
+6. In Discord, use `/cookies` and then `/shop`.
 
-To turn the bot off, delete the Worker, or it starts again within a minute. The accounts stay in the database.
+After changing a variable, deploy again. To turn the bot off, use **Stop** in Dokploy. `@bot !stop skinpeek` isn't enough, because it is started again.
 
-Each restart loses the shop statistics and any change made with `@bot !config` or `@bot !status`. Accounts, alerts and user settings are kept.
+## Backups
+
+In the **Backups** tab of the service, add a daily backup of the database. The type is PostgreSQL, the service is `db`, and the user and the database are both `skinpeek`. Dokploy [saves backups](https://docs.dokploy.com/docs/core/databases/backups) in S3-compatible storage, which you set up first in **Settings > S3 Destinations**. Click **Run now** once to check that it works.
+
+The accounts in the backups are encrypted, but the key isn't in them. If you lose the database without a backup, everyone has to use `/cookies` and set their alerts again.
 
 ## Monitoring
 
-Every minute, the Worker asks the bot whether it is connected to Discord. It sends a message to a Discord channel when:
+**The bot.** `supervisor.js` sends a message to a Discord channel when the bot stops, when it hasn't been connected for 5 minutes, and when it is connected again. You get one message per failure. Create a webhook in a private channel (**Edit channel > Integrations > Webhooks**) and save its URL as `SKINPEEK_ALERT_WEBHOOK_URL`. These alerts don't go through the bot, so they work when it is down.
 
-- the bot stopped unexpectedly, and will be started again
-- the bot has not been connected to Discord for 5 minutes, and is being restarted
-- a secret is missing, so the bot can't start
-- the bot is connected again after one of these
+**The server.** If the whole server goes down, nothing on it can warn you. For that, create a check in a monitoring service outside the server that expects a request every minute, such as [Healthchecks.io](https://healthchecks.io), and save its URL as `SKINPEEK_HEARTBEAT_URL`. That URL is requested every minute while the bot is connected to Discord, and the service warns you when the requests stop. Nothing else is sent.
 
-You get one message per failure, not one per minute. To turn this on, create a webhook in a private channel (**Edit channel > Integrations > Webhooks**), and save its URL as the `ALERT_WEBHOOK_URL` secret. The alerts don't go through the bot, so they work when it is down.
+**Deployments and backups.** Dokploy can [notify](https://docs.dokploy.com/docs/core/overview) a Discord channel when a build or a backup fails. It has no notification for a service that crashes, which is why the bot has its own.
 
-The logs of the bot and the Worker are in the Worker's **Observability** tab in Cloudflare, and are kept for 7 days. Search there for `error` to find commands that failed. Errors in a single command are only in the logs, and don't send an alert.
-
-If Cloudflare itself stops running the Worker, no alert is sent.
+**Logs.** They are in the **Logs** tab of the service. Search for `error` to find commands that failed. Docker keeps the last 30 MB, and deletes them when a new version is deployed.
 
 ## Run on your PC with Docker
 
@@ -86,8 +105,8 @@ The bot only works while the PC is on and awake. Without `DATABASE_URL`, the acc
 ## Security
 
 - With `DATABASE_URL`, all user data is encrypted with AES-256-GCM, and Discord IDs are stored as keyed hashes. The key is not in the database, so a copy of the database is not enough to read it.
-- Anyone with access to the Cloudflare account could reach both the key and the data. Turn on two-factor authentication.
+- Anyone with access to the server or to Dokploy could reach both the key and the data. Turn on two-factor authentication.
 - If the key is lost or changed, the bot won't start with the old data. Empty the `skinpeek_users` table and use `/cookies` again.
-- The connection to the database is encrypted, and the server's certificate is always checked.
+- The database can only be reached from the bot's container. If you use an external database instead, the connection is encrypted and its certificate is always checked.
 - Leave `storePasswords` off.
-- The bot runs as an unprivileged user. Its health check is only reachable by the Worker.
+- The bot runs as an unprivileged user. Its health check is only reachable from its own container, and it opens no ports to the internet.

@@ -5,6 +5,7 @@ services:
     container_name: skinpeek_bot
     restart: unless-stopped
     init: true
+    stop_grace_period: 30s
     env_file: .env
     security_opt:
       - no-new-privileges:true

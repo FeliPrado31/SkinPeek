@@ -453,7 +453,8 @@ client.on(Events.MessageCreate, async (message) => {
         const content = message.content.replace(new RegExp(`<@!?${client.user.id}+> ?`), ""); // remove @bot mention
         if (!content.startsWith('!')) return;
 
-        const secret = secretSettings.find(name => content.toLowerCase().startsWith(`!config ${name.toLowerCase()}`));
+        const [command, setting] = content.split(/\s+/);
+        const secret = command === "!config" && secretSettings.find(name => name.toLowerCase() === setting?.toLowerCase());
         console.log(`${message.author.tag} sent admin command ${secret ? `!config ${secret} [redacted]` : content}`);
         if (secret) {
             await message.reply(`Secrets can't be changed from Discord! Set \`${envName(secret)}\` where the bot runs, and restart it. If you just sent a secret here, delete your message and replace the secret with a new one.`);

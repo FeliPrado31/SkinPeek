@@ -1,0 +1,46 @@
+# The bot and its database on a server with Dokploy, see HOSTING.md. The variables come from the Environment tab.
+services:
+  bot:
+    build: .
+    restart: unless-stopped
+    init: true
+    stop_grace_period: 30s # time to save everything
+    mem_limit: 512m
+    env_file: .env
+    environment:
+      # only reachable inside this server, so it doesn't use TLS
+      DATABASE_URL: postgres://skinpeek:${POSTGRES_PASSWORD:?is missing}@db:5432/skinpeek?sslmode=disable
+      SKINPEEK_ENCRYPTION_KEY: ${SKINPEEK_ENCRYPTION_KEY:?is missing}
+    security_opt:
+      - no-new-privileges:true
+    depends_on:
+      db:
+        condition: service_healthy
+    volumes:
+      - bot_data:/usr/app/data
+    logging: &logging
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "3"
+
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    mem_limit: 512m
+    environment:
+      POSTGRES_USER: skinpeek
+      POSTGRES_DB: skinpeek
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?is missing}
+    healthcheck:
+      test: [ "CMD", "pg_isready", "-U", "skinpeek", "-d", "skinpeek" ]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    volumes:
+      - db_data:/var/lib/postgresql/data
+    logging: *logging
+
+volumes:
+  bot_data:
+  db_data:

@@ -133,6 +133,7 @@ test("admins can change settings, but never see or change secrets", async () => 
     const config = await discord.say(mention + "!config read");
     assert.match(config, /"HDevToken": "\[redacted\]"/);
     assert.match(await discord.say(mention + "!config HDevToken typed-secret"), /SKINPEEK_HENRIKDEV_KEY/);
+    assert.match(await discord.say(mention + "!config HDevTokenAlert false"), /Set the config value `HDevTokenAlert` to `false`/);
     assert.match(await discord.say(mention + "!status hello"), /hello/);
 
     const saved = fs.readFileSync(path.join(folder, "config.json"), "utf-8");

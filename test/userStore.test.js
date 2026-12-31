@@ -76,6 +76,16 @@ test("users are kept encrypted in the database", {skip: !url && "TEST_DATABASE_U
     assert.equal((await db.query("SELECT * FROM skinpeek_users")).rows.length, 0);
 });
 
+test("TLS is only skipped when the address says so", {skip: !url && "TEST_DATABASE_URL is not set"}, () => {
+    const key = randomBytes(32).toString("base64");
+    const connect = (address) => run("", key, {env: {...process.env, DATABASE_URL: address, SKINPEEK_ENCRYPTION_KEY: key}});
+
+    // not localhost, so TLS is required, but this database doesn't have it
+    const remote = new URL(url);
+    remote.hostname = "127.0.0.2";
+    assert.match(connect(remote.href).output, /does not support SSL/);
+});
+
 test("a user that can't be saved doesn't stop the others", {skip: !url && "TEST_DATABASE_URL is not set"}, async (t) => {
     const {default: pg} = await import("pg");
     const db = new pg.Client({connectionString: url});

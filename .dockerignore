@@ -6,6 +6,3 @@ data
 backup
 node_modules
 test
-cloudflare
-wrangler.jsonc
-.wrangler

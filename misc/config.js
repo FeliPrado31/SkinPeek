@@ -9,7 +9,7 @@ export default config;
  * If a setting is in both places, the environment is used, and it is removed from config.json.
  */
 const configPath = process.env.SKINPEEK_CONFIG || "config.json";
-const otherVariables = ["SKINPEEK_CONFIG", "SKINPEEK_HEALTH_PORT", "SKINPEEK_ENCRYPTION_KEY"];
+const otherVariables = ["SKINPEEK_CONFIG", "SKINPEEK_HEALTH_PORT", "SKINPEEK_ENCRYPTION_KEY", "SKINPEEK_ALERT_WEBHOOK_URL", "SKINPEEK_HEARTBEAT_URL"];
 
 // these can't be read or changed from Discord
 export const secretSettings = ["token", "HDevToken", "githubToken"];

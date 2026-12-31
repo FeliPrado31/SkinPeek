@@ -5,8 +5,7 @@ import {ensureUsersFolder, wait} from "./util.js";
 /* Where the users' JSON is stored.
  *
  * By default, each user is a plain text file in data/users.
- * If DATABASE_URL is set (for hosts without a persistent disk) they are kept in a Postgres table instead. Everything in
- * that table is encrypted with SKINPEEK_ENCRYPTION_KEY, which is never stored in the database.
+ * If DATABASE_URL is set, they are kept in a Postgres table instead. Everything in that table is encrypted with SKINPEEK_ENCRYPTION_KEY, which is never stored in the database.
  *
  * The rest of the bot reads users synchronously, so in database mode they are all loaded at startup, and changes are
  * written in the background. This means only one copy of the bot can use the database at a time.
@@ -52,12 +51,13 @@ const decrypt = (idHash, data) => {
 const databaseOptions = () => {
     const url = new URL(process.env.DATABASE_URL);
     const isLocal = ["localhost", "127.0.0.1"].includes(url.hostname);
+    const noTls = url.searchParams.get("sslmode") === "disable"; // only for a database on the same server
     url.searchParams.delete("sslmode"); // it would override the ssl option below
 
     return {
         connectionString: url.toString(),
         // always check the server's certificate. some providers, like supabase, sign it with their own CA
-        ssl: isLocal && !process.env.DATABASE_CA_CERT ? false : {ca: process.env.DATABASE_CA_CERT?.replaceAll("\\n", "\n")}
+        ssl: noTls || isLocal && !process.env.DATABASE_CA_CERT ? false : {ca: process.env.DATABASE_CA_CERT?.replaceAll("\\n", "\n")}
     };
 }
 
