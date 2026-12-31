@@ -75,7 +75,7 @@ import {
 } from "../misc/util.js";
 import { checkAbuse, interactionKind } from "../misc/abuse.js";
 import config, { envName, isFromEnv, loadConfig, saveConfig, secretSettings } from "../misc/config.js";
-import { flushUserStore } from "../misc/userStore.js";
+import { flushUserStore, isUserSaved } from "../misc/userStore.js";
 import { localError, localLog, sendConsoleOutput } from "../misc/logger.js";
 import { DEFAULT_VALORANT_LANG, discToValLang, l, s } from "../misc/languages.js";
 import {
@@ -1026,6 +1026,11 @@ client.on(Events.InteractionCreate, async (interaction) => {
                             flags: MessageFlags.Ephemeral
                         });
                     }
+
+                    if (!await isUserSaved(interaction.user.id)) await interaction.followUp({
+                        embeds: [basicEmbed(s(interaction).error.NOT_SAVED_YET)],
+                        flags: MessageFlags.Ephemeral
+                    });
                     break;
                 }
                 case "collection": {

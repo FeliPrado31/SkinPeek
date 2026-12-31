@@ -9,7 +9,7 @@ services:
     env_file: .env
     environment:
       # only reachable inside this server, so it doesn't use TLS
-      DATABASE_URL: postgres://skinpeek:${POSTGRES_PASSWORD:?is missing}@db:5432/skinpeek?sslmode=disable
+      SKINPEEK_DATABASE_URL: postgres://skinpeek:${POSTGRES_PASSWORD:?is missing}@db:5432/skinpeek?sslmode=disable
       SKINPEEK_ENCRYPTION_KEY: ${SKINPEEK_ENCRYPTION_KEY:?is missing}
     security_opt:
       - no-new-privileges:true

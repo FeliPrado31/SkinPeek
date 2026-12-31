@@ -2,6 +2,7 @@ import {mock, test} from "node:test";
 import assert from "node:assert/strict";
 import {createServer} from "node:http";
 import {once} from "node:events";
+import {Status} from "discord.js";
 import {client} from "../discord/bot.js";
 import {startHealthServer} from "../misc/health.js";
 
@@ -28,4 +29,11 @@ test("the health check says whether the bot is connected, and survives a port in
     assert.equal(await status(), 503);
     mock.method(client, "isReady", () => true);
     assert.equal(await status(), 200);
+
+    // discord.js still says that the client is ready while it reconnects
+    client.ws.shards.set(0, {status: Status.Ready});
+    t.after(() => client.ws.shards.clear());
+    assert.equal(await status(), 200);
+    client.ws.shards.set(0, {status: Status.Resuming});
+    assert.equal(await status(), 503);
 });

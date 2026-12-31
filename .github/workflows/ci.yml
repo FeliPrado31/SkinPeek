@@ -21,6 +21,7 @@ jobs:
         image: postgres:17-alpine
         env:
           POSTGRES_PASSWORD: test
+          POSTGRES_DB: skinpeek_test
         ports: [ "5432:5432" ]
         options: >-
           --health-cmd pg_isready --health-interval 2s --health-retries 15
@@ -33,4 +34,4 @@ jobs:
       - run: npm ci --ignore-scripts
       - run: npm test
         env:
-          TEST_DATABASE_URL: postgres://postgres:test@localhost:5432/postgres
+          TEST_DATABASE_URL: postgres://postgres:test@localhost:5432/skinpeek_test

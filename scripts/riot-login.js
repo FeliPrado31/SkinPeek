@@ -97,7 +97,7 @@ export const captureSsid = async ({url = LOGIN_URL, args = [], timeout = 10 * 60
 const main = async () => {
     if(!fs.existsSync("config.json") && !fs.existsSync(".env")) throw new Error("Run this from the bot's folder, the one with the .env file.");
     if(fs.existsSync(".env")) process.loadEnvFile(".env");
-    if(process.env.DATABASE_URL) throw new Error("This only works when the bot keeps its accounts in the data folder. With DATABASE_URL, use /cookies in Discord instead.");
+    if(process.env.SKINPEEK_DATABASE_URL) throw new Error("This only works when the bot keeps its accounts in the data folder. With SKINPEEK_DATABASE_URL, use /cookies in Discord instead.");
 
     await import("../discord/bot.js"); // must load first, the modules have circular imports
     const {getUserList, getUser, redeemCookies} = await import("../valorant/auth.js");

@@ -1,6 +1,7 @@
 {
   "translation_by": "Put your name here if translating :)",
   "error":{
+    "NOT_SAVED_YET": "**This change isn't saved yet**, because the bot can't reach its database. It will keep trying, but check again later and repeat the command if needed.",
     "NOT_REGISTERED": "**You're not registered with the bot!** Try `/cookies`.",
     "NOT_REGISTERED_OTHER": "**That user is not registered with the bot!**",
     "INVALID_COOKIES": "**That didn't work!** Copy the value of the `ssid` cookie from auth.riotgames.com and paste it in `/cookies`. If it still fails, sign in to Riot again to get a new one.",

@@ -5,7 +5,9 @@ import {ensureUsersFolder, wait} from "./util.js";
 /* Where the users' JSON is stored.
  *
  * By default, each user is a plain text file in data/users.
- * If DATABASE_URL is set, they are kept in a Postgres table instead. Everything in that table is encrypted with SKINPEEK_ENCRYPTION_KEY, which is never stored in the database.
+ * If SKINPEEK_DATABASE_URL is set, they are kept in a Postgres table instead. Everything in that table is encrypted with
+ * SKINPEEK_ENCRYPTION_KEY, which is never stored in the database. A plain DATABASE_URL is ignored, because it may belong
+ * to another program on the same computer.
  *
  * The rest of the bot reads users synchronously, so in database mode they are all loaded at startup, and changes are
  * written in the background. This means only one copy of the bot can use the database at a time.
@@ -49,7 +51,7 @@ const decrypt = (idHash, data) => {
 }
 
 const databaseOptions = () => {
-    const url = new URL(process.env.DATABASE_URL);
+    const url = new URL(process.env.SKINPEEK_DATABASE_URL);
     const isLocal = ["localhost", "127.0.0.1"].includes(url.hostname);
     const noTls = url.searchParams.get("sslmode") === "disable"; // only for a database on the same server
     url.searchParams.delete("sslmode"); // it would override the ssl option below
@@ -57,13 +59,13 @@ const databaseOptions = () => {
     return {
         connectionString: url.toString(),
         // always check the server's certificate. some providers, like supabase, sign it with their own CA
-        ssl: noTls || isLocal && !process.env.DATABASE_CA_CERT ? false : {ca: process.env.DATABASE_CA_CERT?.replaceAll("\\n", "\n")}
+        ssl: noTls || isLocal && !process.env.SKINPEEK_DATABASE_CA_CERT ? false : {ca: process.env.SKINPEEK_DATABASE_CA_CERT?.replaceAll("\\n", "\n")}
     };
 }
 
 export const initUserStore = async () => {
-    if(!process.env.DATABASE_URL) return;
-    if(!process.env.SKINPEEK_ENCRYPTION_KEY) throw new Error("DATABASE_URL is set, but SKINPEEK_ENCRYPTION_KEY is missing!");
+    if(!process.env.SKINPEEK_DATABASE_URL) return;
+    if(!process.env.SKINPEEK_ENCRYPTION_KEY) throw new Error("SKINPEEK_DATABASE_URL is set, but SKINPEEK_ENCRYPTION_KEY is missing!");
     if(process.env.SHARDING_MANAGER) throw new Error("Sharding is not supported when using a database!");
 
     deriveKeys(process.env.SKINPEEK_ENCRYPTION_KEY);
@@ -86,10 +88,47 @@ export const initUserStore = async () => {
         users.set(user.id, user.json);
     }
 
+    await importUserFiles();
+
     // supabase pauses free projects that don't get a few queries every day
     setInterval(() => pool.query("SELECT count(*) FROM skinpeek_users").catch(() => {}), KEEPALIVE_INTERVAL).unref();
 
     console.log(`Loaded ${users.size} users from the database!`);
+}
+
+const INSERT_USER = "INSERT INTO skinpeek_users (id_hash, data) VALUES ($1, $2) ON CONFLICT (id_hash) DO UPDATE SET data = EXCLUDED.data, updated_at = now()";
+
+// the first time a database is used, move the users from data/users into it
+const importUserFiles = async () => {
+    const ids = listUserFiles();
+    if(!ids.length) return;
+    if(users.size) return console.warn("There are users in data/users, but they are ignored because the database already has users!");
+
+    const imported = new Map();
+    for(const id of ids) {
+        try {
+            imported.set(id, JSON.stringify(JSON.parse(fs.readFileSync(`data/users/${id}.json`, "utf-8"))));
+        } catch(e) {
+            console.error(`Could not import data/users/${id}.json:`, e.message);
+        }
+    }
+
+    // all or nothing, so that it can be tried again
+    const connection = await pool.connect();
+    try {
+        await connection.query("BEGIN");
+        for(const [id, json] of imported) await connection.query(INSERT_USER, [hashId(id), encrypt(id, json)]);
+        await connection.query("COMMIT");
+        connection.release();
+    } catch(e) {
+        connection.release(e);
+        throw e;
+    }
+    for(const [id, json] of imported) users.set(id, json);
+
+    const backup = `data/users.imported-${Date.now()}`;
+    fs.renameSync("data/users", backup);
+    console.log(`Moved ${imported.size} users from data/users to the database! The old files are in ${backup}. They are not encrypted, so delete them once everything works.`);
 }
 
 const writePending = async () => {
@@ -97,7 +136,7 @@ const writePending = async () => {
         const [id, json] = pending.entries().next().value;
         try {
             if(json === null) await pool.query("DELETE FROM skinpeek_users WHERE id_hash = $1", [hashId(id)]);
-            else await pool.query("INSERT INTO skinpeek_users (id_hash, data) VALUES ($1, $2) ON CONFLICT (id_hash) DO UPDATE SET data = EXCLUDED.data, updated_at = now()", [hashId(id), encrypt(id, json)]);
+            else await pool.query(INSERT_USER, [hashId(id), encrypt(id, json)]);
 
             if(pending.get(id) === json) pending.delete(id); // otherwise it changed in the meantime, so write it again
         } catch(e) {
@@ -115,6 +154,12 @@ const writePending = async () => {
 const queueWrite = (id, json) => {
     pending.set(id, json);
     if(!writing) writing = writePending().finally(() => writing = null);
+}
+
+// waits until the latest change to this user is saved. returns false if it takes too long
+export const isUserSaved = async (id, timeout=5000) => {
+    if(writing) await Promise.race([writing, wait(timeout)]);
+    return !pending.has(String(id));
 }
 
 // call before exiting. returns whether everything was saved
@@ -147,9 +192,9 @@ export const deleteUserFromStore = (id) => {
     } else fs.unlinkSync("data/users/" + id + ".json");
 }
 
-export const listUsersInStore = () => {
-    if(pool) return [...users.keys()];
+export const listUsersInStore = () => pool ? [...users.keys()] : listUserFiles();
 
+const listUserFiles = () => {
     ensureUsersFolder();
     return fs.readdirSync("data/users").filter(filename => userFilenameRegex.test(filename)).map(filename => filename.replace(".json", ""));
 }
