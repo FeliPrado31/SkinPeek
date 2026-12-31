@@ -102,6 +102,19 @@ test("/balance", async () => {
     assert.match(JSON.stringify(message.embeds), /1000/);
 });
 
+test("every page button in a weapon's collection works", async () => {
+    const {message} = await discord.command("collection", [{name: "weapon", type: 3, value: "Vandal"}]);
+    const buttons = () => flatten(message.components).map(c => c.custom_id).filter(id => id?.startsWith("cl"));
+    assert.equal(buttons().length, 2);
+    assert.ok(buttons().every(id => id.startsWith("clwpage/")));
+    assert.match(message.embeds[0].description, /\*\*1\*\* of \*\*2\*\*/);
+
+    await discord.click(message, buttons()[1]);
+    assert.match(message.embeds[0].description, /\*\*2\*\* of \*\*2\*\*/);
+    await discord.click(message, buttons()[0]);
+    assert.match(message.embeds[0].description, /\*\*1\*\* of \*\*2\*\*/);
+});
+
 test("skin alerts and the daily shop are sent on schedule", async () => {
     const file = path.join(folder, "data", "users", `${ids.user}.json`);
     const json = JSON.parse(fs.readFileSync(file, "utf-8"));
@@ -161,7 +174,8 @@ test("collection controls recheck privacy before deferring", async () => {
     const id = "200000000000000002";
     const other = readUser();
     other.settings.othersCanViewColl = false;
-    other.accounts[0] = {...other.accounts[0], id, auth: null};
+    other.settings.dailyShop = false;
+    other.accounts[0] = {...other.accounts[0], id, auth: null, alerts: []};
     fs.writeFileSync(path.join(folder, "data", "users", id + ".json"), JSON.stringify(other));
     for(const custom_id of [`clpage/${id}/0`, `clswitch/s/${id}`, `clwpage/0/${id}/0`]) {
         const {message} = await discord.click(discord.sent[0], custom_id, i => i.message);
