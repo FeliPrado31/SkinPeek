@@ -80,7 +80,7 @@ export const mqGetAuthQueueItemStatus = async (c) => await mqSendMessage("getAut
 
 
 const mqProcessRequest = async ({mqid, mqtype, params}) => {
-    console.log("Processing MQ request", mqid, mqtype, JSON.stringify(params).substring(0, 200));
+    console.log("Processing MQ request", mqid, mqtype);
 
     let response;
     switch(mqtype) {

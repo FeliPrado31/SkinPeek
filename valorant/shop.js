@@ -10,7 +10,7 @@ import {
     userRegion,
     riotClientHeaders,
 } from "../misc/util.js";
-import { addBundleData, getSkin, getSkinFromSkinUuid } from "./cache.js";
+import { addBundleData, addPrices, getSkin, getSkinFromSkinUuid } from "./cache.js";
 import { addStore } from "../misc/stats.js";
 import config from "../misc/config.js";
 import { deleteUser, saveUser } from "./accountSwitcher.js";
@@ -35,7 +35,7 @@ export const getShop = async (id, account = null) => {
         },
         body: JSON.stringify({})
     });
-    console.assert(req.statusCode === 200, `Valorant skins offers code is ${req.statusCode}!`, req);
+    console.assert(req.statusCode === 200, `Valorant skins offers code is ${req.statusCode}!`);
 
     const json = JSON.parse(req.body);
     if (json.httpStatus === 400 && json.errorCode === "BAD_CLAIMS") {
@@ -56,6 +56,7 @@ export const getShop = async (id, account = null) => {
     addShopCache(user.puuid, json);
 
     // save bundle data & prices
+    addPrices(json.SkinsPanelLayout.SingleItemStoreOffers);
     Promise.all(json.FeaturedBundle.Bundles.map(rawBundle => formatBundle(rawBundle))).then(async bundles => {
         for (const bundle of bundles)
             await addBundleData(bundle);
