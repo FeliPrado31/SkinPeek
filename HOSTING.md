@@ -2,22 +2,17 @@
 
 Precios consultados el 31 de diciembre de 2026.
 
-## Qué opción elegir
+## Opciones
 
 | Opción | Costo | A favor | En contra |
 |---|---|---|---|
-| **Tu PC con Docker** (empieza aquí) | 0 | Riot ve la conexión de tu casa. Las cookies no salen de tu PC. | Solo funciona con la PC encendida y sin suspender. |
-| **Fly.io** (siguiente paso para 24/7) | Unos 3,84 USD al mes, dentro de los 5 USD de uso mensual gratis | No administras un servidor. Tiene disco persistente. | Pide tarjeta. Si te pasas de 5 USD, empieza a cobrar. Riot podría bloquear su IP. |
-| Cloudflare Containers | Unos 7 a 12 USD al mes (estimado, incluye el plan de 5 USD) | Usa la misma imagen. | El disco se borra en cada reinicio: hay que añadir almacenamiento externo y un Worker que lo mantenga encendido. Riot podría bloquear su IP. |
-| Vercel Daemons (beta) | 20 USD al mes (plan Pro) | Usa la misma imagen. | El plan gratis se detiene hacia el día 17 de cada mes. El disco se borra en cada reinicio. Riot podría bloquear su IP. |
-| Oracle Cloud Always Free | 0 | Servidor completo. | Pide tarjeta. Oracle puede quitarte el servidor si parece inactivo, y este bot casi no usa CPU. Riot podría bloquear su IP. |
-| Hetzner | Desde unos 5,49 EUR al mes | Servidor completo. | La guía de SkinPeek lo nombra como proveedor con IPs bloqueadas por Riot. |
+| **Vercel** (elegida) | 20 USD al mes con el plan Pro. El plan gratis alcanza para unos 17 días al mes. | Código y base de datos en el mismo panel. | Función en beta. El disco se borra en cada reinicio, por eso las cuentas van a una base de datos. |
+| Tu PC con Docker | 0 | Usa la conexión de tu casa. | Solo funciona con la PC encendida y sin suspender. |
+| Fly.io | Unos 3,84 USD al mes, dentro de los 5 USD de uso mensual gratis | Tiene disco persistente. | Pide tarjeta y cobra si te pasas de 5 USD. |
 
-La [guía de SkinPeek](https://github.com/giorgi-o/SkinPeek/wiki/SkinPeek-Admin-Guide) avisa que Riot bloquea las IPs de algunos proveedores (error 403/1020). No hemos probado ninguna de las opciones en la nube. Por eso conviene probar primero en casa: si ahí funciona y en Fly.io no, el problema es la IP.
+La [guía de SkinPeek](https://github.com/giorgi-o/SkinPeek/wiki/SkinPeek-Admin-Guide) avisa que Riot bloquea las IPs de algunos proveedores (error 403/1020). Todavía no hemos probado ninguna nube.
 
-Vercel Functions y Cloudflare Workers, sin contenedores, no sirven tal cual: el bot mantiene una conexión permanente con Discord y esas funciones no están pensadas para eso. Habría que reescribir cómo recibe los comandos.
-
-Fuentes: [Fly.io](https://docs.fly.io/about/pricing), [Cloudflare](https://developers.cloudflare.com/containers/platform/pricing), [Vercel](https://vercel.com/kb/guide/background-workers-on-vercel), [Oracle](https://docs.oracle.com/en-us/iaas/Content/FreeTier/freetier_topic-Always_Free_Resources.htm), [Hetzner](https://cloudverg.com/tools/server-prices/hetzner) (precio de un tercero).
+Fuentes: [Vercel](https://vercel.com/docs/daemons/limits), [Fly.io](https://docs.fly.io/about/pricing).
 
 ## Antes de empezar
 
@@ -27,7 +22,29 @@ Fuentes: [Fly.io](https://docs.fly.io/about/pricing), [Cloudflare](https://devel
 
 `SKINPEEK_OWNER_ID` decide quién puede usar los comandos de administrador (`@bot !...`). Si lo dejas vacío, nadie puede usarlos.
 
-## Opción 1: tu PC con Docker
+## Opción 1: Vercel
+
+`vercel.json` ya declara el bot como un [daemon](https://vercel.com/docs/daemons), un proceso que está siempre encendido. Solo corre en producción, es decir, con lo que esté en la rama principal.
+
+1. En Vercel, importa este repositorio como proyecto nuevo.
+2. En la pestaña **Storage** del proyecto, crea una base de datos **Neon** con el plan gratis y conéctala. Eso añade `DATABASE_URL` por ti.
+3. Genera la clave de cifrado en tu PC:
+   ```
+   node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"
+   ```
+4. En **Settings > Environment Variables**, añade estas variables para Production, marcadas como **Sensitive**:
+   - `SKINPEEK_TOKEN`: el token del bot
+   - `SKINPEEK_OWNER_ID`: tu ID de Discord
+   - `SKINPEEK_ENCRYPTION_KEY`: la clave del paso anterior
+5. Detén cualquier otra copia del bot, porque dos copias con el mismo token responden a los mismos comandos.
+6. Vuelve a desplegar y mira los registros en **Daemons > bot**. Debe aparecer `Logged in as ...`.
+7. En Discord, entra con `/cookies` y prueba `/shop`. Si sale un error 403 o 1020, Riot está bloqueando la IP de Vercel.
+
+En el plan gratis, Vercel detiene el bot al agotar la cuota mensual y vuelve a arrancarlo el día 1. No cobra por ello.
+
+En cada reinicio se pierden las estadísticas de la tienda y los cambios hechos con `@bot !config` o `!status`. Las cuentas, las alertas y los ajustes de cada usuario se conservan.
+
+## Opción 2: tu PC con Docker
 
 Necesitas [Docker Desktop](https://docs.docker.com/desktop/). En la carpeta del proyecto:
 
@@ -48,7 +65,7 @@ Copia de seguridad, en la carpeta `backup`:
 docker compose cp bot:/usr/app/data ./backup
 ```
 
-## Opción 2: Fly.io
+## Opción 3: Fly.io
 
 Detén antes el bot de tu PC, porque dos copias con el mismo token responden a los mismos comandos.
 
@@ -61,13 +78,22 @@ Detén antes el bot de tu PC, porque dos copias con el mismo token responden a l
 5. Publica una sola máquina: `fly deploy --ha=false`
 6. Mira los registros: `fly logs`
 
-Entra con `/cookies` y luego usa `/shop`. Si ves un error 403 o 1020, Riot está bloqueando esa IP y conviene volver a la opción 1.
+Entra con `/cookies` y luego usa `/shop`. Si ves un error 403 o 1020, Riot está bloqueando esa IP y conviene usar tu PC.
 
 Para borrar todo, incluidas las cuentas guardadas: `fly apps destroy TU-NOMBRE`.
 
+## Cuánto dura la sesión de Riot
+
+- El token de acceso dura una hora y el bot lo renueva solo con las cookies.
+- Riot no publica cuánto duran las cookies. En [pruebas de la comunidad](https://valapidocs.techchrism.me/endpoint/cookie-reauth) aguantaron unas tres semanas guardándolas todas, y una semana guardando solo `ssid`. Por eso conviene pegarlas todas en `/cookies`.
+- Cuando vencen, el bot borra esa sesión y conserva tus alertas. Si tienes alertas o la tienda diaria activadas, te avisa en ese canal para que vuelvas a usar `/cookies`.
+
 ## Seguridad
 
-- La carpeta `data` contiene cookies de Riot **sin cifrar**. Quien la copie puede entrar a esas cuentas. No la compartas ni la subas a GitHub, y trata igual las copias de seguridad.
-- El token se lee del entorno y no se escribe en `data/config.json`.
-- Deja `storePasswords` en `false`: esa opción solo codifica las contraseñas, no las cifra.
+- Con `DATABASE_URL`, todos los datos de cada usuario se guardan cifrados con AES-256-GCM, y su ID de Discord se guarda como un hash. La clave no está en la base de datos, así que una copia de la base no basta para leerlos.
+- Quien tenga acceso a tu cuenta de Vercel podría llegar a la clave y a los datos. Activa la verificación en dos pasos.
+- Si pierdes o cambias la clave, el bot no arranca con los datos anteriores. Habría que vaciar la tabla `skinpeek_users` y volver a entrar con `/cookies`.
+- Sin `DATABASE_URL`, la carpeta `data` contiene las cookies de Riot **sin cifrar**. Quien la copie puede entrar a esas cuentas.
+- El token del bot se lee del entorno y no se escribe en disco.
+- Deja `storePasswords` en `false`.
 - El proceso corre con un usuario sin privilegios y no abre ningún puerto.

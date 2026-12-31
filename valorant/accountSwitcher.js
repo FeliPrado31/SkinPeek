@@ -1,6 +1,7 @@
 import fs from "fs";
-import {ensureUsersFolder, removeDupeAlerts} from "../misc/util.js";
+import {removeDupeAlerts} from "../misc/util.js";
 import {defaultSettings} from "../misc/settings.js";
+import {deleteUserFromStore, readUserFromStore, writeUserToStore} from "../misc/userStore.js";
 
 /** JSON format:
  * {
@@ -12,7 +13,7 @@ import {defaultSettings} from "../misc/settings.js";
 
 export const readUserJson = (id) => {
     try {
-        return JSON.parse(fs.readFileSync("data/users/" + id + ".json", "utf-8"));
+        return readUserFromStore(id);
     } catch(e) {
         return null;
     }
@@ -38,13 +39,10 @@ export const getUserJson = (id, account=null) => {
 }
 
 export const saveUserJson = (id, json) => {
-    ensureUsersFolder();
-    fs.writeFileSync("data/users/" + id + ".json", JSON.stringify(json, null, 2));
+    writeUserToStore(id, json);
 }
 
 export const saveUser = (user, account=null) => {
-    if(!fs.existsSync("data/users")) fs.mkdirSync("data/users");
-
     const userJson = readUserJson(user.id);
     if(!userJson) {
         const objectToWrite = {
@@ -109,7 +107,7 @@ export const deleteUser = (id, accountNumber) => {
     const userToDelete = userJson.accounts[indexToDelete];
 
     userJson.accounts.splice(indexToDelete, 1);
-    if(userJson.accounts.length === 0) fs.unlinkSync("data/users/" + id + ".json");
+    if(userJson.accounts.length === 0) deleteUserFromStore(id);
     else if(userJson.currentAccount > userJson.accounts.length) userJson.currentAccount = userJson.accounts.length;
 
     saveUserJson(id, userJson);
@@ -118,8 +116,6 @@ export const deleteUser = (id, accountNumber) => {
 }
 
 export const deleteWholeUser = (id) => {
-    if(!fs.existsSync("data/users")) return;
-
     // get the user's PUUIDs to delete the shop cache
     const data = readUserJson(id);
     if(data) {
@@ -131,7 +127,7 @@ export const deleteWholeUser = (id) => {
         }
     }
 
-    fs.unlinkSync("data/users/" + id + ".json");
+    if(data) deleteUserFromStore(id);
 }
 
 export const getNumberOfAccounts = (id) => {

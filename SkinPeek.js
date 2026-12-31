@@ -1,5 +1,6 @@
 import {loadConfig} from "./misc/config.js";
-import {startBot} from "./discord/bot.js";
+import {client, startBot} from "./discord/bot.js";
+import {flushUserStore, initUserStore} from "./misc/userStore.js";
 import {loadLogger} from "./misc/logger.js";
 import {transferUserDataFromOldUsersJson} from "./valorant/auth.js";
 
@@ -20,6 +21,22 @@ import {transferUserDataFromOldUsersJson} from "./valorant/auth.js";
 const config = loadConfig();
 if(config) {
     loadLogger();
+
+    try {
+        await initUserStore();
+    } catch(e) {
+        console.error("Could not load the users!", e.message);
+        process.exit(1);
+    }
+
+    for(const signal of ["SIGINT", "SIGTERM"]) process.once(signal, async () => {
+        console.log(`Received ${signal}, stopping...`);
+        await client.destroy().catch(() => {});
+        const saved = await flushUserStore();
+        if(!saved) console.error("Some users could not be saved to the database!");
+        process.exit(saved ? 0 : 1);
+    });
+
     transferUserDataFromOldUsersJson();
     startBot();
 }

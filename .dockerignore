@@ -5,3 +5,6 @@ config.json
 data
 backup
 node_modules
+vercel-static
+test
+vercel.json
