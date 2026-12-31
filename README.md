@@ -3,6 +3,7 @@
 <h1 align="center">SkinPeek</h1>
   
 <p align="center">
+  <a href="#project-status">Status</a> |
   <a href="#features">Features</a> |
   <a href="#installation">Installation</a> |
   <a href="#useful-information">Useful Info</a> |
@@ -23,11 +24,45 @@
 </p>
 
 <p align="center">
-  Feel free to join the <a href="https://discord.gg/cutBUa3j4M">support server</a> if you need any help!
+  A maintained fork of <a href="https://github.com/giorgi-o/SkinPeek">giorgi-o/SkinPeek</a>, which is now archived.
 </p>
 <hr>
 
+## Project status
+
+> [!WARNING]
+> **Use it at your own discretion.** SkinPeek isn't affiliated with Riot Games, and we don't know whether Riot bans accounts for using it. If you want to try it, consider using a secondary account.
+
+We are testing this fork for a full month, and still deciding where to host it so that it stays online the whole time.
+
+| | Status |
+| --- | --- |
+| Sign-in with `/cookies` | Works with a real account |
+| Daily shop, accessory shop, bundles, balance and battle pass | Work with a real account |
+| Skin videos and right-click "View shop" | Work with a real account |
+| Night market | The command answers, but we haven't seen it with an open night market yet |
+| Sign-in with `/login` (username and password) | Expected to fail, because Riot now asks for a captcha. Use `/cookies` |
+| Skin alerts | Creating, removing and testing them works, but some shop skins are wrongly labelled as battle pass or not for sale. We haven't received a real alert yet |
+| `/collection` and right-click "View collection" | Fail with an error. Being fixed |
+| `/stats`, `/valstatus` and switching between accounts | Not tried yet |
+| `/profile` | Not tried yet. Needs a [HenrikDev](https://github.com/Henrik-3/unofficial-valorant-api) API key in `HDevToken` |
+| 24/7 hosting with encrypted accounts | In progress in [#1](https://github.com/FeliPrado31/SkinPeek/pull/1) |
+
+Last tried in Discord on December 31, 2026. `/cookies` signed in on the version before the library update; on the current one we only checked that its private form opens.
+
+### What's new in this fork
+
+- Signing in with cookies and daily shop prices work again
+- Shops, bundles and night markets use Discord's new message layout, with large skin images
+- `/cookies` without a value opens a private form, so you don't have to paste them in the command
+- Right-click a user > Apps to view their shop or collection
+- Skin videos play inside Discord
+- `npm run riot-login` signs you in from a temporary browser window on the computer that runs the bot (not tried with a real sign-in yet)
+- Up-to-date libraries, checked by Dependabot, and automated tests on every pull request
+
 ## Screenshots
+
+These are from the original project. The shop, bundles and night market look different now.
 
 ![image](https://github.com/giorgi-o/SkinPeek/assets/20621396/333d872d-43f1-4578-b58b-d797020c0a23)
 ![image](https://user-images.githubusercontent.com/20621396/229211674-0ab4ae95-0889-4f43-a446-69887ca664e3.png)
@@ -47,11 +82,11 @@
 
 ## Features
 
-- 🔍 See your shop, bundles and night market easily without lauching the game
+- 🔍 See your shop, bundles and night market easily without launching the game
 - 🔔 Set skin alerts to be notified automatically when they are in your shop
 - 📬 Send your shop automatically every day in a text channel of your choice
-- 🔀 Account switcher to check the shop and set alerts for up to 10 different accounts
-- 📊 Automatically track which skins appear the most in your shop
+- 🔀 Account switcher to check the shop and set alerts for several accounts (5 per user by default)
+- 📊 Track which skins appear the most in your shop (turn on `trackStoreStats` in `config.json`)
 - 👀 Fetch and see the shop of your friends using the bot
 - ✔ Automatically imports new skins from the latest Valorant updates
 - ⬛ Hide your Valorant username from the message using `/settings`
@@ -69,26 +104,28 @@
 
 - [Create a discord bot](https://discordjs.guide/preparations/setting-up-a-bot-application.html#creating-your-bot) and [add it to your server](https://discordjs.guide/preparations/adding-your-bot-to-servers.html#creating-and-using-your-invite-link) with the `bot` and `applications.commands` scope
 - Install [Node.js](https://nodejs.org/en/) v20.11 or newer
-- Clone/[Download](https://github.com/giorgi-o/SkinPeek/archive/refs/heads/master.zip) the repo, rename the `config.json.example` file to `config.json` and put your bot token into it.
-- [Open a command prompt in the same folder](https://www.thewindowsclub.com/how-to-open-command-prompt-from-right-click-menu#:~:text=To%20open%20a%20command%20prompt%20window%20in%20any%20folder%2C%20simply,the%20same%20inside%20any%20folder.) and type `npm i` to install dependencies
-- Run [SkinPeek.js](https://github.com/giorgi-o/SkinPeek/blob/master/SkinPeek.js) using `node SkinPeek.js` in the command prompt
-- And that's it! Don't forget too give the bot a [role](https://support.discord.com/hc/en-us/articles/206029707-Setting-Up-Permissions-FAQ) that allows it to send messages.
+- Clone/[Download](https://github.com/FeliPrado31/SkinPeek/archive/refs/heads/master.zip) the repo, rename the `config.json.example` file to `config.json` and put your bot token into it.
+- Put your [Discord user ID](https://support.discord.com/hc/en-us/articles/206346498) in `ownerId`. **If you leave it empty, anyone who shares a server with the bot can use its admin commands.**
+- [Open a command prompt in the same folder](https://www.thewindowsclub.com/how-to-open-command-prompt-from-right-click-menu#:~:text=To%20open%20a%20command%20prompt%20window%20in%20any%20folder%2C%20simply,the%20same%20inside%20any%20folder.) and type `npm ci` to install dependencies
+- Run [SkinPeek.js](SkinPeek.js) using `node SkinPeek.js` in the command prompt
+- And that's it! Don't forget to give the bot a [role](https://support.discord.com/hc/en-us/articles/206029707-Setting-Up-Permissions-FAQ) that allows it to send messages.
 - Also note that you need to keep the window open for the bot to stay online. If you want it to run 24/7, consider using a [VPS](https://github.com/giorgi-o/SkinPeek/wiki/SkinPeek-Admin-Guide#which-vps-should-i-use).
 
 ## Useful Information
 
-- [Can I get banned for using SkinPeek?](https://github.com/giorgi-o/SkinPeek/wiki/Can-I-get-banned-for-using-SkinPeek%3F) (spoiler: nope, it's safe to use!)
+- Can I get banned for using SkinPeek? We don't know. See [Project status](#project-status) before using it.
 
 - After installing, the bot should automatically deploy the slash commands globally. If they don't appear:
   - If you're getting `DiscordAPIError: Missing Access`, you probably forgot to add the `applications.commands` scope in step 1
   - Discord global commands can take up to 1h to update due to caching. If you don't want to wait, send `@bot !deploy guild` in a text channel the bot can see (`@bot` being you @mentionning your bot). This will deploy the commands immediately in that guild.
   - If you see every command twice, just send `@bot !undeploy guild`!
 
-- By default, the bot doesn't store your username/password, it only uses them to get the cookies that can be used to generate access tokens needed to get your shop.  
-  - Your cookies are only stored on your hard drive, and are only ever sent to official Riot servers.
-  - You can log in using your [cookies](https://github.com/giorgi-o/SkinPeek/wiki/How-to-get-your-Riot-cookies) using `/cookies` to avoid sending your password, and you can delete your account from the bot anytime using `/forget`.  
+- Sign in with `/cookies`. The original project's wiki explains [how to get your Riot cookies](https://github.com/giorgi-o/SkinPeek/wiki/How-to-get-your-Riot-cookies). The `ssid` cookie is enough: `ssid=<value>`.
+  - Your cookies give access to your Riot session, so never share them or post them in a channel.
+  - They are stored **unencrypted** in the `data` folder of the computer that runs the bot, and are only sent to official Riot servers. Only use a bot hosted by someone you trust.
+  - You can delete your account from the bot anytime using `/forget`.
 
-- Once you're more or less familiar with how the bot works, you should read the [Admin Guide](https://github.com/giorgi-o/SkinPeek/wiki/SkinPeek-Admin-Guide) for advanced usage and tips & tricks for hosting the bot.
+- Once you're more or less familiar with how the bot works, you should read the original project's [Admin Guide](https://github.com/giorgi-o/SkinPeek/wiki/SkinPeek-Admin-Guide) for advanced usage and tips & tricks for hosting the bot.
 
 - If you're bored, check out [this writeup](https://gist.github.com/giorgi-o/e0fc2f6160a5fd43f05be8567ad6fdd7) on how Riot treats third-party projects like this one.
 
@@ -107,21 +144,26 @@ Admin commands need `ownerId`. If it is empty, nobody can use them.
 
 ### Docker
 
-For advanced users who want to deploy the bot using [Docker](https://www.docker.com/):
+The Docker files don't run this fork yet: `docker-compose.yml` still downloads the original project's image, without the fixes above. Until [#1](https://github.com/FeliPrado31/SkinPeek/pull/1) is merged, follow the [installation steps](#installation) instead.
 
-- [Create a discord bot](https://discordjs.guide/preparations/setting-up-a-bot-application.html#creating-your-bot) and [add it to your server](https://discordjs.guide/preparations/adding-your-bot-to-servers.html#creating-and-using-your-invite-link) with the `bot` and `applications.commands` scope
-- Create a docker-compose file like [this](https://github.com/giorgi-o/SkinPeek/blob/master/docker-compose.yml) and a config file like [this](https://github.com/giorgi-o/SkinPeek/blob/master/config.json.example)
-- Put your bot token in [config.json](https://github.com/giorgi-o/SkinPeek/blob/master/config.json.example)
-- Use `docker-compose up -d` to start the bot, `docker-compose logs -f` to see the logs and `docker-compose down` to stop it.
+## Contributing
 
+See [CONTRIBUTING.md](CONTRIBUTING.md). Run the tests with `npm test`; they don't need a bot token or an internet connection.
 
 ## Acknowledgements
 
+This fork:
+
+- [FeliPrado31](https://github.com/FeliPrado31) maintains it, with help from [Claude](https://claude.com/claude-code) and [Codex](https://openai.com/codex/)
+
+The original project:
+
+- [giorgi-o](https://github.com/giorgi-o) for creating [SkinPeek](https://github.com/giorgi-o/SkinPeek)
 - [Hamper](https://github.com/OwOHamper/) for the inspiration and [the code](https://github.com/OwOHamper/Valorant-item-shop-discord-bot/blob/main/item_shop_viewer.py) showing how to do it
 - [Valorant-api](https://dash.valorant-api.com/) for the skin names and images
 - [muckelba](https://github.com/muckelba) for writing the battlepass calculator
 - [warriorzz](https://github.com/warriorzz) for setting up the Docker
-- [The dev discord server](https://discord.gg/a9yzrw3KAm), join here!
+- The Valorant dev Discord server
 
 Special thanks to [Mistral](https://github.com/blongnh), [Jukki](https://github.com/Kyedae) and [Keny](https://github.com/pandakeny) for their countless bug reports, suggestions and feedback, and without whom the bot wouldn't be anywhere near as good as what it is today.
 
@@ -134,6 +176,6 @@ If you are fluent in another language and would like help translate the bot, eit
 3. If your language is already there, feel free to improve and modify it as much as you can!
 4. Otherwise if you're starting from scratch, copy the `en-GB.json` and rename it to your language code.
 
-Once you're done translating, you can either [fork the repo](https://docs.github.com/en/get-started/quickstart/fork-a-repo) and [open a GitHub pull request](https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/proposing-changes-to-your-work-with-pull-requests/creating-a-pull-request), or you can just send me the JSON on discord and I'll upload it for you (with credit, of course).
+Once you're done translating, [fork the repo](https://docs.github.com/en/get-started/quickstart/fork-a-repo) and [open a GitHub pull request](https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/proposing-changes-to-your-work-with-pull-requests/creating-a-pull-request).
 
 Thank you! ❤️
