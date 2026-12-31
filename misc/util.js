@@ -488,15 +488,12 @@ export const riotClientHeaders = () => {
 }
 
 export const parseSetCookie = (setCookie) => {
-    if(!setCookie) {
-        console.error("Riot didn't return any cookies during the auth request! Cloudflare might have something to do with it...");
-        return {};
-    }
-
     const cookies = {};
-    for(const cookie of setCookie) {
-        const sep = cookie.indexOf("=");
-        cookies[cookie.slice(0, sep)] = cookie.slice(sep + 1, cookie.indexOf(';'));
+    for(const cookie of setCookie || []) {
+        const [pair] = cookie.trim().split(";", 1);
+        const sep = pair.indexOf("=");
+        if(sep <= 0) continue;
+        cookies[pair.slice(0, sep).trim()] = pair.slice(sep + 1).trim();
     }
     return cookies;
 }
@@ -510,12 +507,9 @@ export const stringifyCookies = (cookies) => {
 }
 
 export const extractTokensFromUri = (uri) => {
-    // thx hamper for regex
-    const match = uri.match(/access_token=((?:[a-zA-Z]|\d|\.|-|_)*).*id_token=((?:[a-zA-Z]|\d|\.|-|_)*).*expires_in=(\d*)/);
-    if(!match) return [null, null];
-
-    const [, accessToken, idToken] = match;
-    return [accessToken, idToken]
+    if(typeof uri !== "string") return [null, null];
+    const params = new URLSearchParams(uri.split("#")[1] || uri.split("?")[1]);
+    return [params.get("access_token"), params.get("id_token")];
 }
 
 export const decodeToken = (token) => {

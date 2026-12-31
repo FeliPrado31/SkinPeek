@@ -8,6 +8,7 @@ import {
     ensureUsersFolder, wait, getProxyManager
 } from "../misc/util.js";
 import config from "../misc/config.js";
+import {randomUUID} from "crypto";
 import fs from "fs";
 import {client} from "../discord/bot.js";
 import {addUser, deleteUser, getAccountWithPuuid, getUserJson, readUserJson, saveUser} from "./accountSwitcher.js";
@@ -126,7 +127,7 @@ export const redeemUsernamePassword = async (id, login, password) => {
         }),
         proxy: agent
     });
-    console.assert(req1.statusCode === 200, `Auth Request Cookies status code is ${req1.statusCode}!`, req1);
+    console.assert(req1.statusCode === 200, `Auth Request Cookies status code is ${req1.statusCode}!`);
 
     rateLimit = checkRateLimit(req1, "auth.riotgames.com");
     if(rateLimit) return {success: false, rateLimit: rateLimit};
@@ -151,7 +152,7 @@ export const redeemUsernamePassword = async (id, login, password) => {
         }),
         proxy: agent
     });
-    console.assert(req2.statusCode === 200, `Auth status code is ${req2.statusCode}!`, req2);
+    console.assert(req2.statusCode === 200, `Auth status code is ${req2.statusCode}!`);
 
     rateLimit = checkRateLimit(req2, "auth.riotgames.com")
     if(rateLimit) return {success: false, rateLimit: rateLimit};
@@ -165,13 +166,13 @@ export const redeemUsernamePassword = async (id, login, password) => {
 
     const json2 = JSON.parse(req2.body);
     if(json2.type === 'error') {
-        if(json2.error === "auth_failure") console.error("Authentication failure!", json2);
-        else console.error("Unknown auth error!", JSON.stringify(json2, null, 2));
+        if(json2.error === "auth_failure") console.error("Authentication failure!");
+        else console.error("Unknown auth error!");
         return {success: false};
     }
 
     if(json2.type === 'response') {
-        const user = await processAuthResponse(id, {login, password, cookies}, json2.response.parameters.uri);
+        const user = await processAuthResponse(id, {login, password, cookies}, extractTokensFromUri(json2.response.parameters.uri));
         addUser(user);
         return {success: true};
     } else if(json2.type === 'multifactor') { // 2FA
@@ -213,7 +214,7 @@ export const redeem2FACode = async (id, code) => {
             'rememberDevice': true
         })
     });
-    console.assert(req.statusCode === 200, `2FA status code is ${req.statusCode}!`, req);
+    console.assert(req.statusCode === 200, `2FA status code is ${req.statusCode}!`);
 
     rateLimit = checkRateLimit(req, "auth.riotgames.com")
     if(rateLimit) return {success: false, rateLimit: rateLimit};
@@ -230,11 +231,11 @@ export const redeem2FACode = async (id, code) => {
 
     const json = JSON.parse(req.body);
     if(json.error === "multifactor_attempt_failed" || json.type === "error") {
-        console.error("Authentication failure!", json);
+        console.error("Authentication failure!");
         return {success: false};
     }
 
-    user = await processAuthResponse(id, {login: user.auth.login, password: atob(user.auth.password || ""), cookies: user.auth.cookies}, json.response.parameters.uri, user);
+    user = await processAuthResponse(id, {login: user.auth.login, password: atob(user.auth.password || ""), cookies: user.auth.cookies}, extractTokensFromUri(json.response.parameters.uri), user);
 
     delete user.auth.waiting2FA;
     addUser(user);
@@ -242,9 +243,8 @@ export const redeem2FACode = async (id, code) => {
     return {success: true};
 }
 
-const processAuthResponse = async (id, authData, redirect, user=null) => {
+const processAuthResponse = async (id, authData, [rso, idt], user=null) => {
     if(!user) user = new User({id});
-    const [rso, idt] = extractTokensFromUri(redirect);
     if(rso == null) {
         console.error("Riot servers didn't return an RSO token!");
         console.error("Most likely the Cloudflare firewall is blocking your IP address. Try hosting on your home PC and seeing if the issue still happens.");
@@ -298,7 +298,7 @@ export const getUserInfo = async (user) => {
             'Authorization': "Bearer " + user.auth.rso
         }
     });
-    console.assert(req.statusCode === 200, `User info status code is ${req.statusCode}!`, req);
+    console.assert(req.statusCode === 200, `User info status code is ${req.statusCode}!`);
 
     const json = JSON.parse(req.body);
     if(json.acct) return {
@@ -315,7 +315,7 @@ const getEntitlements = async (user) => {
             'Authorization': "Bearer " + user.auth.rso
         }
     });
-    console.assert(req.statusCode === 200, `Auth status code is ${req.statusCode}!`, req);
+    console.assert(req.statusCode === 200, `Auth status code is ${req.statusCode}!`);
 
     const json = JSON.parse(req.body);
     return json.entitlements_token;
@@ -332,37 +332,60 @@ export const getRegion = async (user) => {
             'id_token': user.auth.idt,
         })
     });
-    console.assert(req.statusCode === 200, `PAS token status code is ${req.statusCode}!`, req);
+    console.assert(req.statusCode === 200, `PAS token status code is ${req.statusCode}!`);
 
     const json = JSON.parse(req.body);
     return json.affinities.live;
 }
 
-export const redeemCookies = async (id, cookies) => {
+export const redeemCookies = async (id, cookieHeader) => {
     let rateLimit = isRateLimited("auth.riotgames.com");
     if(rateLimit) return {success: false, rateLimit: rateLimit};
 
-    const req = await fetch("https://auth.riotgames.com/authorize?redirect_uri=https%3A%2F%2Fplayvalorant.com%2Fopt_in&client_id=play-valorant-web-prod&response_type=token%20id_token&scope=account%20openid&nonce=1", {
-        headers: {
-            'user-agent': await getUserAgent(),
-            cookie: cookies
-        }
-    });
-    console.assert(req.statusCode === 303, `Cookie Reauth status code is ${req.statusCode}!`, req);
+    const cookies = parseSetCookie(cookieHeader.split(";"));
+    const headers = {
+        'user-agent': await getUserAgent(),
+        cookie: stringifyCookies(cookies)
+    };
+    const req = await fetch("https://auth.riotgames.com/authorize?redirect_uri=https%3A%2F%2Fplayvalorant.com%2Fopt_in&client_id=play-valorant-web-prod&response_type=token%20id_token&scope=account%20openid&nonce=1", {headers});
 
     rateLimit = checkRateLimit(req, "auth.riotgames.com");
     if(rateLimit) return {success: false, rateLimit: rateLimit};
 
     if(detectCloudflareBlock(req)) return {success: false, rateLimit: "cloudflare"};
 
-    if(req.headers.location.startsWith("/login")) return {success: false}; // invalid cookies
+    Object.assign(cookies, parseSetCookie(req.headers['set-cookie']));
+    let tokens = extractTokensFromUri(req.headers.location);
+    if(!tokens[0]) {
+        const fallback = await fetch("https://auth.riotgames.com/api/v1/authorization", {
+            method: "POST",
+            headers: {...headers, 'Content-Type': 'application/json'},
+            body: JSON.stringify({
+                client_id: "riot-client",
+                nonce: randomUUID(),
+                redirect_uri: "http://localhost/redirect",
+                response_type: "token id_token",
+                scope: "account openid"
+            })
+        });
 
-    cookies = {
-        ...parseSetCookie(cookies),
-        ...parseSetCookie(req.headers['set-cookie'])
+        rateLimit = checkRateLimit(fallback, "auth.riotgames.com");
+        if(rateLimit) return {success: false, rateLimit: rateLimit};
+        if(detectCloudflareBlock(fallback)) return {success: false, rateLimit: "cloudflare"};
+
+        let json;
+        try {
+            json = JSON.parse(fallback.body);
+        } catch {
+            return {success: false};
+        }
+        if(json?.type !== "response") return {success: false};
+        tokens = extractTokensFromUri(json.response?.parameters?.uri);
+        if(!tokens[0] || !tokens[1]) return {success: false};
+        Object.assign(cookies, parseSetCookie(fallback.headers['set-cookie']));
     }
 
-    const user = await processAuthResponse(id, {cookies}, req.headers.location);
+    const user = await processAuthResponse(id, {cookies}, tokens);
     addUser(user);
 
     return {success: true};

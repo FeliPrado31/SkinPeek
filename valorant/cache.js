@@ -13,10 +13,12 @@ let gameVersion;
 
 let weapons, skins, rarities, buddies, sprays, cards, titles, bundles, battlepass;
 let prices = { timestamp: null };
+let pricesRetryAfter = 0; // don't call the offers endpoint again before this time if it failed
 
 export const clearCache = () => {
     weapons = skins = rarities = buddies = sprays = cards = titles = bundles = battlepass = null;
     prices = { timestamp: null };
+    pricesRetryAfter = 0;
 }
 
 export const getValorantVersion = async () => {
@@ -37,7 +39,7 @@ export const loadSkinsJSON = async (filename = "data/skins.json") => {
 
     weapons = jsonData.weapons;
     skins = jsonData.skins;
-    prices = jsonData.prices;
+    prices = jsonData.prices || { timestamp: null };
     rarities = jsonData.rarities;
     bundles = jsonData.bundles;
     buddies = jsonData.buddies;
@@ -63,7 +65,6 @@ export const fetchData = async (types = null, checkVersion = false) => {
         const promises = [];
 
         if (types.includes(skins) && (!skins || skins.version !== gameVersion)) promises.push(getSkinList(gameVersion));
-        if (types.includes(prices) && (!prices || prices.version !== gameVersion)) promises.push(getPrices(gameVersion));
         if (types.includes(bundles) && (!bundles || bundles.version !== gameVersion)) promises.push(getBundleList(gameVersion));
         if (types.includes(rarities) && (!rarities || rarities.version !== gameVersion)) promises.push(getRarities(gameVersion));
         if (types.includes(buddies) && (!buddies || buddies.version !== gameVersion)) promises.push(getBuddies(gameVersion));
@@ -72,7 +73,12 @@ export const fetchData = async (types = null, checkVersion = false) => {
         if (types.includes(titles) && (!titles || titles.version !== gameVersion)) promises.push(getTitles(gameVersion));
         if (types.includes(battlepass) && (!battlepass || battlepass.version !== gameVersion)) promises.push(fetchBattlepassInfo(gameVersion));
 
-        if (!prices || Date.now() - prices.timestamp > 24 * 60 * 60 * 1000) promises.push(getPrices(gameVersion)); // refresh prices every 24h
+        const pricesExpired = !prices || Date.now() - prices.timestamp > 24 * 60 * 60 * 1000;
+        const refreshPrices = pricesExpired || (types.includes(prices) && prices.version !== gameVersion);
+        if (refreshPrices && Date.now() >= pricesRetryAfter) {
+            if (getUserList().length) pricesRetryAfter = Date.now() + 60 * 60 * 1000;
+            promises.push(getPrices(gameVersion).then(success => { if (success) pricesRetryAfter = 0; }));
+        }
 
         if (promises.length === 0) return;
         await Promise.all(promises);
@@ -169,22 +175,36 @@ const getPrices = async (gameVersion, id = null) => {
             ...riotClientHeaders(),
         }
     });
-    console.assert(req.statusCode === 200, `Valorant skins prices code is ${req.statusCode}!`, req);
+    if (req.statusCode !== 200) return false;
 
-    const json = JSON.parse(req.body);
-    if (json.httpStatus === 400 && json.errorCode === "BAD_CLAIMS") {
-        return false; // user rso is invalid, should we delete the user as well?
-    } else if (isMaintenance(json)) return false;
-
-    prices = { version: gameVersion };
-    for (const offer of json.Offers) {
-        prices[offer.OfferID] = offer.Cost[Object.keys(offer.Cost)[0]];
+    let json;
+    try {
+        json = JSON.parse(req.body);
+    } catch {
+        return false;
     }
+    if (!json || isMaintenance(json) || json.errorCode === "BAD_CLAIMS") return false;
 
-    prices.timestamp = Date.now();
+    return addPrices(json.Offers, gameVersion);
+}
 
+export const addPrices = (offers, version = null) => {
+    if (!Array.isArray(offers)) return false;
+
+    // Only a full offers refresh replaces the cache and updates its timestamp.
+    const updated = version ? { version, timestamp: Date.now() } : prices;
+    let changed = false;
+    for (const offer of offers) {
+        if (!offer?.OfferID || !offer.Cost) continue;
+        const [price] = Object.values(offer.Cost);
+        if (typeof price !== "number" || updated[offer.OfferID] === price) continue;
+        updated[offer.OfferID] = price;
+        changed = true;
+    }
+    if (!changed) return false;
+
+    prices = updated;
     saveSkinsJSON();
-
     return true;
 }
 

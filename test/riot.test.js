@@ -1,0 +1,214 @@
+import { test, beforeEach, afterEach } from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import https from "node:https";
+import { Readable, Writable } from "node:stream";
+
+// Import the bot first because the auth and cache modules have circular imports.
+import { client } from "../discord/bot.js";
+import config from "../misc/config.js";
+import { s } from "../misc/languages.js";
+import { isRateLimited } from "../misc/rateLimit.js";
+import { fetchRiotVersionData } from "../misc/util.js";
+import { addUser } from "../valorant/accountSwitcher.js";
+import { getUser, redeemCookies, refreshToken, User } from "../valorant/auth.js";
+import { clearCache, fetchData, getPrice, getSkin, getSkinList, loadSkinsJSON } from "../valorant/cache.js";
+import { getShop } from "../valorant/shop.js";
+
+const root = process.cwd();
+const payload = Buffer.from(JSON.stringify({ sub: "player", exp: 4102444800 })).toString("base64url");
+const token = `test.${payload}.test`;
+const fragment = `#access_token=${token}&id_token=test&expires_in=3600`;
+const login = "https://authenticate.riotgames.com/login?client_id=play-valorant-web-prod";
+const authorization = "/api/v1/authorization";
+const storefront = "/store/v3/storefront/player";
+const offers = "/store/v1/offers/";
+let directory, responses, requests;
+
+beforeEach(t => {
+    directory = fs.mkdtempSync(path.join(os.tmpdir(), "skinpeek-test-"));
+    process.chdir(directory);
+    clearCache();
+    config.fetchSkinPrices = true;
+    requests = [];
+    responses = {
+        "/authorize": { statusCode: 303, headers: { location: login } },
+        [authorization]: { body: { type: "auth" } },
+        "/userinfo": { body: { acct: { game_name: "Player", tag_line: "123" } } },
+        "/api/token/v1": { body: { entitlements_token: "test" } },
+        "/pas/v1/product/valorant": { body: { affinities: { live: "na" } } },
+        "/v1/version": { body: { status: 200, data: { manifestId: "current", riotClientVersion: "test" } } }
+    };
+
+    t.mock.method(https, "request", (url, options, callback) => {
+        const { pathname } = new URL(url);
+        const response = responses[url] || responses[pathname];
+        assert.ok(response, "Unexpected request to " + pathname);
+        const request = { url, ...options, body: "" };
+        requests.push(request);
+        return new Writable({
+            write(chunk, encoding, done) {
+                request.body += chunk;
+                done();
+            },
+            final(done) {
+                const { statusCode = 200, headers = {}, body = "" } = response;
+                const data = typeof body === "string" ? body : JSON.stringify(body);
+                callback(Object.assign(Readable.from([Buffer.from(data)]), { statusCode, headers }));
+                done();
+            }
+        });
+    });
+});
+
+afterEach(() => {
+    process.chdir(root);
+    fs.rmSync(directory, { recursive: true });
+});
+
+for (const [reason, location, body] of [
+    ["absolute login redirect", login, { type: "auth" }],
+    ["relative login redirect", "/login", { type: "response", response: { parameters: { uri: "/login" } } }],
+    ["missing location", undefined, "<html>Unavailable</html>"]
+]) {
+    test(`rejects cookies after one fallback for ${reason}`, async () => {
+        responses["/authorize"].headers.location = location;
+        responses[authorization].body = body;
+        assert.deepEqual(await redeemCookies("1", "ssid=invalid"), { success: false });
+        assert.deepEqual(requests.map(r => r.method), ["GET", "POST"]);
+        assert.equal(getUser("1"), null);
+    });
+}
+
+test("GET login merges rotated cookies and sends a clean header on refresh", async () => {
+    responses["/authorize"].headers = {
+        location: "https://playvalorant.com/opt_in" + fragment,
+        "set-cookie": ["ssid=new==; Path=/; HttpOnly", "extra=value"]
+    };
+    assert.deepEqual(await redeemCookies("1", "a=b==; ssid=old; c=d"), { success: true });
+    assert.equal(requests.length, 4);
+    assert.deepEqual(getUser("1").auth.cookies, { a: "b==", ssid: "new==", c: "d", extra: "value" });
+    assert.deepEqual(await refreshToken("1"), { success: true });
+    assert.equal(requests[4].headers.cookie, "a=b==; ssid=new==; c=d; extra=value");
+});
+
+test("POST fallback accepts ssid alone and saves cookies from both responses", async () => {
+    responses["/authorize"].headers["set-cookie"] = ["extra=value; Secure", "keep=both; HttpOnly"];
+    responses[authorization] = {
+        headers: { "set-cookie": ["extra=updated; Path=/"] },
+        body: { type: "response", response: { parameters: { uri: "http://localhost/redirect" + fragment } } }
+    };
+    assert.deepEqual(await redeemCookies("1", "ssid=only=="), { success: true });
+    const [get, post] = requests;
+    assert.equal(post.url, "https://auth.riotgames.com" + authorization);
+    assert.equal(post.method, "POST");
+    assert.equal(post.headers.cookie, "ssid=only==");
+    assert.equal(post.headers["user-agent"], get.headers["user-agent"]);
+    assert.equal(post.headers["Content-Type"], "application/json");
+    const { nonce, ...params } = JSON.parse(post.body);
+    assert.ok(nonce);
+    assert.deepEqual(params, {
+        client_id: "riot-client", redirect_uri: "http://localhost/redirect",
+        response_type: "token id_token", scope: "account openid"
+    });
+    assert.deepEqual(getUser("1").auth.cookies, { ssid: "only==", extra: "updated", keep: "both" });
+});
+
+const registerUser = (id = "1", region = "na") => addUser(new User({
+    id, region, puuid: "player", username: "Player", auth: { rso: token, ent: "test" }
+}));
+
+test("/cookies reports rejection for an already registered user", async () => {
+    registerUser();
+    responses["/authorize"].headers.location = "/login";
+    let reply;
+    const [handleInteraction] = client.listeners("interactionCreate");
+    await handleInteraction({
+        commandName: "cookies", isCommand: () => true, user: { id: "1", tag: "Player" },
+        options: { get: () => ({ value: "ssid=invalid" }) },
+        deferReply() {}, followUp(message) { reply = message; }
+    });
+    assert.equal(reply.embeds[0].description, s().error.INVALID_COOKIES);
+});
+
+for (const endpoint of ["/authorize", authorization]) {
+    const expectedRequests = endpoint === "/authorize" ? 1 : 2;
+    test(`stops on a Cloudflare block at ${endpoint}`, async () => {
+        responses[endpoint] = { statusCode: 403, headers: { "x-frame-options": "SAMEORIGIN" } };
+        assert.deepEqual(await redeemCookies("1", "ssid=invalid"), { success: false, rateLimit: "cloudflare" });
+        assert.equal(requests.length, expectedRequests);
+    });
+
+    test(`honors the rate limit at ${endpoint} until it expires`, async t => {
+        let now = Date.now();
+        t.mock.method(Date, "now", () => now);
+        responses[endpoint] = { statusCode: 429, headers: { "retry-after": "10" } };
+        const result = await redeemCookies("1", "ssid=invalid");
+        assert.equal(result.success, false);
+        assert.ok(result.rateLimit > now);
+        assert.deepEqual(await redeemCookies("1", "ssid=invalid"), result);
+        assert.equal(requests.length, expectedRequests);
+        now = result.rateLimit + 1;
+        assert.equal(isRateLimited("auth.riotgames.com"), false);
+    });
+}
+
+test("daily prices survive missing storefront prices, a failed refresh and a cache reload", async t => {
+    registerUser();
+    await fetchRiotVersionData();
+    const panel = {
+        SingleItemOffers: ["skin", "other"],
+        SingleItemStoreOffers: [{ OfferID: "skin", Cost: { vp: 1775 } }, { OfferID: "other", Cost: { vp: 875 } }]
+    };
+    responses[storefront] = { body: { SkinsPanelLayout: panel, FeaturedBundle: { Bundles: [] } } };
+    responses[offers] = { body: { error: "unavailable" } };
+    assert.ok((await getShop("1")).success);
+    assert.equal(JSON.parse(fs.readFileSync("data/skins.json")).prices.skin, 1775);
+    const writes = t.mock.method(fs, "writeFileSync");
+    assert.ok((await getShop("1")).success);
+    delete panel.SingleItemStoreOffers;
+    assert.ok((await getShop("1")).success);
+    assert.equal(writes.mock.callCount(), 0);
+    await fetchData([]);
+    assert.ok(requests.some(r => r.url.endsWith(offers)));
+    assert.equal(await getPrice("skin"), 1775);
+    clearCache();
+    await loadSkinsJSON();
+    assert.equal(await getPrice("other"), 875);
+});
+
+test("a failed price refresh is not repeated for every skin", async t => {
+    await fetchRiotVersionData();
+    registerUser();
+    responses[offers] = { body: {} };
+    const count = () => requests.filter(r => r.url.endsWith(offers)).length;
+    await fetchData([]);
+    await fetchData([]);
+    assert.equal(count(), 1);
+    const later = Date.now() + 61 * 60 * 1000;
+    t.mock.method(Date, "now", () => later);
+    await fetchData([]);
+    assert.equal(count(), 2);
+});
+
+for (const body of [{}, "<html>Unavailable</html>"]) {
+    test(`getPrices skips ${typeof body === "string" ? "non-JSON" : "missing Offers"} and finishes loading skins`, async () => {
+        await fetchRiotVersionData();
+        await fetchData([]);
+        registerUser();
+        registerUser("2", "eu");
+        const second = "https://pd.eu.a.pvp.net" + offers;
+        responses[offers] = { body };
+        responses[second] = { body: { Offers: [{ OfferID: "skin", Cost: { vp: 875 } }] } };
+        responses["/v1/weapons"] = { body: { status: 200, data: [] } };
+        await getSkinList("old");
+        responses["/v1/weapons"].body.data = [{ uuid: "weapon", skins: [{ levels: [{ uuid: "skin" }] }] }];
+        const skin = await getSkin("skin");
+        assert.deepEqual(requests.filter(r => r.url.endsWith(offers)).map(r => r.url), [
+            "https://pd.na.a.pvp.net" + offers, second
+        ]);
+        assert.equal(skin.price, 875);
+    });
+}
