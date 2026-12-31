@@ -38,15 +38,17 @@ We are testing this fork for a full month, and still deciding where to host it s
 | | Status |
 | --- | --- |
 | Sign-in with `/cookies` | Works with a real account |
-| Daily shop, accessory shop, bundles and balance | Work with a real account |
+| Daily shop, accessory shop, bundles, balance and battle pass | Work with a real account |
+| Skin videos and right-click "View shop" | Work with a real account |
 | Night market | The command answers, but we haven't seen it with an open night market yet |
 | Sign-in with `/login` (username and password) | Expected to fail, because Riot now asks for a captcha. Use `/cookies` |
-| `/alert` and `/testalerts` | The test alert works. We haven't received a real one yet |
-| `/collection` and `/battlepass` | Not tried with a real account yet |
+| Skin alerts | Creating, removing and testing them works, but some shop skins are wrongly labelled as battle pass or not for sale. We haven't received a real alert yet |
+| `/collection` and right-click "View collection" | Fail with an error. Being fixed |
+| `/stats`, `/valstatus` and switching between accounts | Not tried yet |
 | `/profile` | Not tried yet. Needs a [HenrikDev](https://github.com/Henrik-3/unofficial-valorant-api) API key in `HDevToken` |
 | 24/7 hosting with encrypted accounts | In progress in [#1](https://github.com/FeliPrado31/SkinPeek/pull/1) |
 
-The real account results are from before the library update and the new message layout. We are repeating them in Discord with the current version, which so far has only passed the automated tests.
+Last tried in Discord on December 31, 2026. `/cookies` signed in on the version before the library update; on the current one we only checked that its private form opens.
 
 ### What's new in this fork
 
