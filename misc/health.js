@@ -6,8 +6,10 @@ export const startHealthServer = () => {
     const port = process.env.SKINPEEK_HEALTH_PORT;
     if(!port) return;
 
-    createServer((req, res) => {
+    const server = createServer((req, res) => {
         const connected = client.isReady();
         res.writeHead(connected ? 200 : 503).end(connected ? "connected" : "not connected");
-    }).listen(parseInt(port));
+    });
+    server.on("error", e => console.error("The health check server failed:", e.message));
+    return server.listen(parseInt(port));
 }

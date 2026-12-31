@@ -17,7 +17,7 @@ const startBot = async () => {
     let started = "";
     bot = spawn(process.execPath, ["--import", new URL("./support/fakeRiot.js", import.meta.url).href, path.join(root, "SkinPeek.js")], {
         cwd: folder,
-        env: {PATH: process.env.PATH, SystemRoot: process.env.SystemRoot, FAKE_DISCORD: `http://${discord.host}/api`}
+        env: {PATH: process.env.PATH, SystemRoot: process.env.SystemRoot, FAKE_DISCORD: `http://${discord.host}/api`, SKINPEEK_OWNER_ID: ids.user, SKINPEEK_HENRIKDEV_KEY: "henrik-secret"}
     });
     for(const stream of [bot.stdout, bot.stderr]) stream.on("data", data => { started += data; output += data; });
     await waitFor(() => started.includes("Skins loaded!") && discord.commands.length, "the bot to start");
@@ -123,6 +123,22 @@ test("commands and emojis are only uploaded once", async () => {
     await discord.command("shop");
     assert.equal(discord.deploys, 1);
     assert.equal(discord.emojis.length, emojis);
+});
+
+test("admins can change settings, but never see or change secrets", async () => {
+    // stop the scheduled messages, so that the only new message is the reply
+    fs.rmSync(path.join(folder, "data", "users"), {recursive: true});
+
+    const mention = `<@${ids.app}> `;
+    const config = await discord.say(mention + "!config read");
+    assert.match(config, /"HDevToken": "\[redacted\]"/);
+    assert.match(await discord.say(mention + "!config HDevToken typed-secret"), /SKINPEEK_HENRIKDEV_KEY/);
+    assert.match(await discord.say(mention + "!status hello"), /hello/);
+
+    const saved = fs.readFileSync(path.join(folder, "config.json"), "utf-8");
+    assert.match(saved, /hello/);
+    assert.doesNotMatch(saved, /henrik-secret|typed-secret/);
+    for(const secret of [token, "henrik-secret", "typed-secret"]) assert.ok(!(config + output).includes(secret));
 });
 
 test("Discord accepted everything, and nothing is deprecated", () => {

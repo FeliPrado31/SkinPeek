@@ -6,17 +6,25 @@ const INACTIVITY_TIMEOUT = 60 * 60 * 1000;
 const HEALTH_PORT = 8080;
 const MAX_FAILED_CHECKS = 5; // one per minute
 
+// Discord allows 1000 logins a day, and resets the bot's token after that. So if the bot keeps stopping, wait longer
+// before each start: 1 minute, 2, 4... up to an hour. This is forgotten once the bot runs for a while.
+const MINUTE = 60 * 1000;
+const MAX_START_DELAY = 60 * MINUTE;
+const STABLE_AFTER = 15 * MINUTE;
+
 const SIZE = {vcpu: 0.25, memoryMib: 512, diskMb: 2000};
 const REQUIRED = ["SKINPEEK_TOKEN", "SKINPEEK_OWNER_ID", "SKINPEEK_ENCRYPTION_KEY", "DATABASE_URL"];
-const OPTIONAL = ["DATABASE_CA_CERT"];
 
 /* state, kept in storage because this object can restart at any time: {
  *     started: whether the bot should be running already
  *     failedChecks: failed health checks in a row
  *     down: whether an alert was sent, and the bot hasn't recovered since
+ *     starts: how many times the bot was started since it last ran for a while
+ *     startedAt: when it was last started
+ *     image: the version that was last started
  * }
  */
-const initialState = {started: false, failedChecks: 0, down: false};
+const initialState = {started: false, failedChecks: 0, down: false, starts: 0, startedAt: 0, image: null};
 
 export class BotContainer extends DurableObject {
     constructor(ctx, env) {
@@ -42,17 +50,31 @@ export class BotContainer extends DurableObject {
         const missing = REQUIRED.filter(name => !this.env[name]);
         if(missing.length) return await this.alert(state, `The bot can't start, these secrets are missing: ${missing.join(", ")}`);
 
-        if(state.started) await this.alert(state, "The bot stopped unexpectedly, starting it again. The reason should be in the logs.");
+        if(state.started) {
+            state.started = false;
+            await this.alert(state, "The bot stopped unexpectedly, it will be started again. The reason should be in the logs.");
+        }
 
-        const env = {SKINPEEK_HEALTH_PORT: String(HEALTH_PORT)};
-        for(const name of [...REQUIRED, ...OPTIONAL]) if(this.env[name]) env[name] = this.env[name];
+        const image = this.ctx.container.images.bot;
+        if(state.image !== image) state.starts = 0; // a new version may have fixed it
+
+        const delay = state.starts ? Math.min(MINUTE * 2 ** (state.starts - 1), MAX_START_DELAY) : 0;
+        const waitMs = state.startedAt + delay - Date.now();
+        if(waitMs > 0) return console.warn(`The bot keeps stopping, waiting ${Math.ceil(waitMs / MINUTE)} more minutes before starting it`);
+
+        // every SKINPEEK_ and DATABASE_ variable is for the bot, the others are only for this Worker
+        const env = Object.fromEntries(Object.entries(this.env).filter(([name, value]) => typeof value === "string" && /^(SKINPEEK|DATABASE)_/.test(name)));
+        env.SKINPEEK_HEALTH_PORT = String(HEALTH_PORT);
 
         console.log("Starting the bot...");
-        this.ctx.container.start({image: this.ctx.container.images.bot, instance: SIZE, enableInternet: true, env});
+        this.ctx.container.start({image, instance: SIZE, enableInternet: true, env});
         await this.ctx.container.setInactivityTimeout(INACTIVITY_TIMEOUT);
 
         state.started = true;
         state.failedChecks = 0;
+        state.starts++;
+        state.startedAt = Date.now();
+        state.image = image;
     }
 
     async checkRunning(state) {
@@ -69,6 +91,7 @@ export class BotContainer extends DurableObject {
 
         if(await this.isHealthy()) {
             state.failedChecks = 0;
+            if(Date.now() - state.startedAt >= STABLE_AFTER) state.starts = 0;
             if(state.down) {
                 state.down = false;
                 await this.notify("The bot is connected to Discord again.");
@@ -81,7 +104,8 @@ export class BotContainer extends DurableObject {
         if(state.failedChecks >= MAX_FAILED_CHECKS) {
             await this.alert(state, `The bot has not been connected to Discord for ${MAX_FAILED_CHECKS} minutes, restarting it.`);
             state.started = false;
-            container.signal(15);
+            // ask it to stop, so that it can save everything. if it's still there at the next check, it's frozen
+            container.signal(state.failedChecks === MAX_FAILED_CHECKS ? 15 : 9);
         }
     }
 

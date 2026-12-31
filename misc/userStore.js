@@ -13,6 +13,7 @@ import {ensureUsersFolder, wait} from "./util.js";
  */
 
 const RETRY_DELAY = 5000;
+const QUERY_TIMEOUT = 30_000;
 const KEEPALIVE_INTERVAL = 4 * 60 * 60 * 1000;
 const userFilenameRegex = /^\d+\.json$/;
 
@@ -68,7 +69,7 @@ export const initUserStore = async () => {
     deriveKeys(process.env.SKINPEEK_ENCRYPTION_KEY);
 
     const {default: pg} = await import("pg");
-    pool = new pg.Pool({...databaseOptions(), max: 2, connectionTimeoutMillis: 15_000});
+    pool = new pg.Pool({...databaseOptions(), max: 2, keepAlive: true, connectionTimeoutMillis: 15_000, query_timeout: QUERY_TIMEOUT});
     pool.on("error", e => console.error("Lost an idle database connection:", e.message));
 
     await pool.query("CREATE TABLE IF NOT EXISTS skinpeek_users (id_hash text PRIMARY KEY, data bytea NOT NULL, updated_at timestamptz NOT NULL DEFAULT now())");
@@ -101,6 +102,11 @@ const writePending = async () => {
             if(pending.get(id) === json) pending.delete(id); // otherwise it changed in the meantime, so write it again
         } catch(e) {
             console.error("Could not save a user to the database, trying again soon:", e.message);
+
+            // move it to the end of the queue, so that it doesn't hold up everyone else
+            const latest = pending.get(id);
+            pending.delete(id);
+            pending.set(id, latest);
             await wait(RETRY_DELAY);
         }
     }

@@ -5,7 +5,7 @@ The bot runs 24/7 on [Cloudflare Containers](https://developers.cloudflare.com/c
 ## How it works
 
 - `Dockerfile` packages the bot.
-- `cloudflare/worker.js` is a small Worker that runs every minute. It starts the bot if it isn't running, tells Cloudflare not to stop it for inactivity, and checks that it is connected to Discord. After a crash, a restart or a new version, the bot is back in a minute or two.
+- `cloudflare/worker.js` is a small Worker that runs every minute. It starts the bot if it isn't running, tells Cloudflare not to stop it for inactivity, and checks that it is connected to Discord. After a crash, a restart or a new version, the bot is back in a minute or two. If it keeps crashing, the Worker waits longer each time, up to an hour, because Discord resets the token of a bot that logs in more than 1000 times a day. A new version is started right away.
 - `wrangler.jsonc` is the Cloudflare configuration.
 - `misc/userStore.js` encrypts the accounts and stores them in the database, because the container's disk is erased every time it restarts.
 
@@ -33,7 +33,9 @@ Based on the [Containers prices](https://developers.cloudflare.com/containers/pl
    - `SKINPEEK_ENCRYPTION_KEY`: the key from step 2
    - `DATABASE_URL`: the connection string from step 1
    - `DATABASE_CA_CERT`: the text inside the certificate file from step 1
-   - `ALERT_WEBHOOK_URL`: a Discord webhook for the failure alerts (see [Monitoring](#monitoring))
+   - `SKINPEEK_HENRIKDEV_KEY` (optional): your HenrikDev API key, which `/profile` needs
+   - `ALERT_WEBHOOK_URL` (optional): a Discord webhook for the failure alerts (see [Monitoring](#monitoring))
+   Any other [setting](README.md#settings) can be added the same way. The bot gets new values the next time it starts.
 5. **Stop any other copy of the bot.** Two copies with the same token would both answer every command.
 6. Within a minute or two, the container's logs should say `Logged in as ...`.
 7. In Discord, use `/cookies` and then `/shop`. Error 403 or 1020 means that Riot blocks Cloudflare's IP address. The [admin guide](https://github.com/giorgi-o/SkinPeek/wiki/SkinPeek-Admin-Guide) says this happens with some hosts, and we haven't tested Cloudflare yet.
@@ -48,7 +50,7 @@ Each restart loses the shop statistics and any change made with `@bot !config` o
 
 Every minute, the Worker asks the bot whether it is connected to Discord. It sends a message to a Discord channel when:
 
-- the bot stopped unexpectedly, and is being started again
+- the bot stopped unexpectedly, and will be started again
 - the bot has not been connected to Discord for 5 minutes, and is being restarted
 - a secret is missing, so the bot can't start
 - the bot is connected again after one of these
@@ -70,9 +72,10 @@ docker compose logs -f
 
 - Stop: `docker compose down`
 - Update: `git pull`, then `docker compose up -d --build`
-- **`docker compose down -v` deletes the saved accounts.**
+- Coming from the older `docker-compose.yml`? Your accounts are kept, because they stay in the same `data` folder. Copy your settings from `config.json` to `.env`, or move `config.json` into that folder.
+- On Linux, the container takes ownership of the `data` folder, so you may need `sudo` to open it.
 
-The bot only works while the PC is on and awake. Without `DATABASE_URL`, the accounts stay in a Docker volume, **not encrypted**.
+The bot only works while the PC is on and awake. Without `DATABASE_URL`, the accounts stay in the `data` folder, **not encrypted**. That is the same folder that `node SkinPeek.js` uses, so don't run both at once.
 
 ## How long a Riot session lasts
 

@@ -72,7 +72,7 @@ import {
     calcLength,
     fetchRiotVersionData,
 } from "../misc/util.js";
-import config, { loadConfig, saveConfig } from "../misc/config.js";
+import config, { envName, isFromEnv, loadConfig, saveConfig, secretSettings } from "../misc/config.js";
 import { localError, localLog, sendConsoleOutput } from "../misc/logger.js";
 import { DEFAULT_VALORANT_LANG, discToValLang, l, s } from "../misc/languages.js";
 import {
@@ -452,7 +452,14 @@ client.on(Events.MessageCreate, async (message) => {
 
         const content = message.content.replace(new RegExp(`<@!?${client.user.id}+> ?`), ""); // remove @bot mention
         if (!content.startsWith('!')) return;
-        console.log(`${message.author.tag} sent admin command ${content}`);
+
+        const secret = secretSettings.find(name => content.toLowerCase().startsWith(`!config ${name.toLowerCase()}`));
+        console.log(`${message.author.tag} sent admin command ${secret ? `!config ${secret} [redacted]` : content}`);
+        if (secret) {
+            await message.reply(`Secrets can't be changed from Discord! Set \`${envName(secret)}\` where the bot runs, and restart it. If you just sent a secret here, delete your message and replace the secret with a new one.`);
+            return;
+        }
+
 
         if (content === "!deploy guild") {
             if (!message.guild) return;
@@ -517,12 +524,8 @@ client.on(Events.MessageCreate, async (message) => {
                     s += "\nI noticed you changed the token. You'll have to restart the bot for that to happen."
                 await message.reply(s);
             } else if (splits[1] === "read") {
-                const s = "Here is the config.json the bot currently has loaded:```json\n" + JSON.stringify({
-                    ...config,
-                    token: "[redacted]",
-                    "githubToken": config.githubToken ? "[redacted]" : config.githubToken,
-                    "HDevToken": config.HDevToken ? "[redacted]" : config.HDevToken
-                }, null, 2) + "```";
+                const hideSecrets = (name, value) => secretSettings.includes(name) && value ? "[redacted]" : value;
+                const s = "Here is the config the bot currently has loaded:```json\n" + JSON.stringify(config, hideSecrets, 2) + "```";
                 await message.reply(s);
             } else if (splits[1] === "clearcache") {
                 await message.channel.send("Deleting all files in data/shopCache...");
@@ -560,6 +563,7 @@ client.on(Events.MessageCreate, async (message) => {
                 if (typeof config[target] === 'string') s = `Set the config value \`${target}\` to \`"${config[target]}"\`!`;
                 else s = `Set the config value \`${target}\` to \`${config[target]}\`!`;
                 s += "\nDon't forget to `!config reload` to apply your changes!";
+                if (isFromEnv(target)) s += `\n**Note:** This only lasts until the bot restarts, because \`${envName(target)}\` is set where the bot runs. Change it there too.`;
                 if (configType === 'undefined') s += "\n**Note:** That config option wasn't there before! Are you sure that's not a typo?"
                 await message.reply(s);
             }

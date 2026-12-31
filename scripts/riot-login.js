@@ -2,7 +2,7 @@
 // The bot only reads the "ssid" cookie of that temporary window: your normal browser
 // profile is never opened, and the cookie is never printed or sent anywhere but Riot.
 //
-// Usage, from the folder that holds config.json and data/:
+// Usage, from the bot's folder, which holds data/:
 //   node scripts/riot-login.js [discord user id]
 
 import {spawn} from "node:child_process";
@@ -95,7 +95,9 @@ export const captureSsid = async ({url = LOGIN_URL, args = [], timeout = 10 * 60
 }
 
 const main = async () => {
-    if(!fs.existsSync("config.json")) throw new Error("Run this from the folder that contains the bot's config.json.");
+    if(!fs.existsSync("config.json") && !fs.existsSync(".env")) throw new Error("Run this from the bot's folder, the one with the .env file.");
+    if(fs.existsSync(".env")) process.loadEnvFile(".env");
+    if(process.env.DATABASE_URL) throw new Error("This only works when the bot keeps its accounts in the data folder. With DATABASE_URL, use /cookies in Discord instead.");
 
     await import("../discord/bot.js"); // must load first, the modules have circular imports
     const {getUserList, getUser, redeemCookies} = await import("../valorant/auth.js");

@@ -7,7 +7,7 @@
     "riot-login": "node scripts/riot-login.js"
   },
   "engines": {
-    "node": ">=20.11"
+    "node": ">=20.12"
   },
   "dependencies": {
     "discord.js": "^14.29.0",

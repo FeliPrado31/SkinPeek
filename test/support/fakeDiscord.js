@@ -65,6 +65,17 @@ export class FakeDiscord {
         return interaction;
     }
 
+    // sends a normal message, and returns the bot's reply
+    async say(content) {
+        const count = this.sent.length;
+        this.#dispatch("MESSAGE_CREATE", {
+            id: this.#id(), channel_id: ids.channel, guild_id: ids.guild, author: user, member, content, type: 0, timestamp: new Date().toISOString(),
+            embeds: [], attachments: [], components: [], mentions: [bot], mention_roles: [], mention_everyone: false, pinned: false, tts: false, flags: 0
+        });
+        await waitFor(() => this.sent.length > count, `a reply to ${content}`);
+        return this.sent[count].content;
+    }
+
     command = (name, options = [], extra = {}) => this.interact(InteractionType.ApplicationCommand, {id: "1", name, type: 1, options, ...extra});
     // account buttons first show a loading message, then edit it
     click = (source, custom_id, isDone = i => i.edits > 0) => this.interact(InteractionType.MessageComponent, {custom_id, component_type: ComponentType.Button}, {source, isDone});

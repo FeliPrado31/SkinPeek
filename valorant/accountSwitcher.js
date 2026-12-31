@@ -108,9 +108,10 @@ export const deleteUser = (id, accountNumber) => {
 
     userJson.accounts.splice(indexToDelete, 1);
     if(userJson.accounts.length === 0) deleteUserFromStore(id);
-    else if(userJson.currentAccount > userJson.accounts.length) userJson.currentAccount = userJson.accounts.length;
-
-    saveUserJson(id, userJson);
+    else {
+        if(userJson.currentAccount > userJson.accounts.length) userJson.currentAccount = userJson.accounts.length;
+        saveUserJson(id, userJson);
+    }
 
     return userToDelete.username;
 }
