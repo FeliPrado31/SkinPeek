@@ -92,6 +92,19 @@
 
 - If you're bored, check out [this writeup](https://gist.github.com/giorgi-o/e0fc2f6160a5fd43f05be8567ad6fdd7) on how Riot treats third-party projects like this one.
 
+### Limits against abuse
+
+The bot limits how fast each user can go. Change these in `config.json`, or set a limit to `0` to turn it off:
+
+- `commandsPerMinute` (12): slash commands, and buttons that load a shop or an account again
+- `actionsPerMinute` (40): all commands, buttons, dropdowns and forms together
+- `loginsPer10Minutes` (5): attempts to log in to Riot
+- `totalLoginsPerMinute` (20): attempts to log in to Riot, by everyone together
+- `abuseTimeout` (600000): how long, in milliseconds, the bot ignores someone who gets told to slow down 10 times in a minute
+- `blockedUsers` (empty): Discord user IDs that the bot always ignores, separated by commas
+
+Admin commands need `ownerId`. If it is empty, nobody can use them.
+
 ### Docker
 
 For advanced users who want to deploy the bot using [Docker](https://www.docker.com/):
