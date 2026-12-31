@@ -12,8 +12,9 @@ export const discToValLang = {
     'de'   : 'de-DE',
     'en-GB': 'en-US', // :(
     'en-US': 'en-US',
-    'es-ES': 'es-ES',
+    'es-419': 'es-MX',
     'fr'   : 'fr-FR',
+    'id'   : 'id-ID',
     'it'   : 'it-IT',
     'pl'   : 'pl-PL',
     'pt-BR': 'pt-BR',
@@ -27,26 +28,16 @@ export const discToValLang = {
     'ko'   : 'ko-KR',
 
     // valorant languages, that discord doesn't support
-    'ar-AE': 'ar-AE',
-
-    // these were in the settings before discord had them
-    'es-MX': 'es-MX',
-    'id-ID': 'id-ID',
-    'es-419': 'es-MX',
-    'id'   : 'id-ID'
+    'ar-AE': 'ar-AE'
 }
-
-export const valToDiscLang = {};
-Object.keys(discToValLang).forEach(discLang => {
-    valToDiscLang[discToValLang[discLang]] = discLang;
-});
 
 export const discLanguageNames = {
     'de'   : '🇩🇪 Deutsch',
     'en-GB': '🇬🇧 English (UK)',
     'en-US': '🇺🇸 English (US)',
-    'es-ES': '🇪🇸 Español',
+    'es-419': '🌎 Español',
     'fr'   : '🇫🇷 Français',
+    'id'   : '🇮🇩 Bahasa Indonesia',
     'it'   : '🇮🇹 Italiano',
     'pl'   : '🇵🇱 Polski',
     'pt-BR': '🇧🇷 Português (Brasil)',
@@ -61,8 +52,6 @@ export const discLanguageNames = {
 
     // valorant languages, that discord doesn't support
     'ar-AE': '🇸🇦 العربية',
-    'es-MX': '🌎 Español (Latinoamérica)',
-    'id-ID': '🇮🇩 Bahasa Indonesia',
 
     // languages that neither discord nor valorant support
     'tl-PH': '🇵🇭 Tagalog',
@@ -71,14 +60,16 @@ export const discLanguageNames = {
 export const DEFAULT_LANG = 'en-GB';
 export const DEFAULT_VALORANT_LANG = 'en-US';
 
-// languages that use the text of another file
-const languageFiles = {
-    'en-US' : 'en-GB',
-    'es-419': 'es-ES',
-    'es-MX' : 'es-ES',
-    'id'    : 'id-ID',
-    'pl'    : 'pl_PL'
+// other codes for the same languages, from discord or from settings saved long ago
+const languageAliases = {
+    'es-ES': 'es-419',
+    'es-MX': 'es-419',
+    'id-ID': 'id'
 }
+export const sameLanguage = (language) => languageAliases[language] || language;
+
+// the languages of discord that have a file in the languages folder. en-US is not here because it's what discord shows by default
+export const discordLanguages = ['de', 'es-419', 'es-ES', 'fr', 'id', 'it', 'ja', 'ko', 'pl', 'pt-BR', 'ro', 'ru', 'th', 'tr', 'vi', 'zh-CN', 'zh-TW'];
 
 const languages = {};
 
@@ -127,7 +118,7 @@ String.prototype.f = function(args, interactionOrId=null, hideName=true) {
 // get the strings for a language
 export const s = (input) => {
     let discLang = config.localiseText ? resolveDiscordLanguage(input) : DEFAULT_LANG;
-    discLang = languageFiles[discLang] || discLang;
+    if(discLang === 'en-US') discLang = DEFAULT_LANG;
 
     if(!languages[discLang]) importLanguage(discLang);
     return languages[discLang] || languages[DEFAULT_LANG];
@@ -157,9 +148,7 @@ const resolveDiscordLanguage = (input) => {
     if(input instanceof BaseInteraction) discLang = getSetting(input.user.id, 'locale');
 
     if(discLang === "Automatic") discLang = input.locale;
-    if(!discLang) discLang = DEFAULT_LANG;
-
-    return discLang;
+    return sameLanguage(discLang || DEFAULT_LANG);
 }
 
 export const hideUsername = (args, interactionOrId, hideName = true) => {

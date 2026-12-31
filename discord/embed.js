@@ -462,7 +462,7 @@ export const renderBattlepass = async (battlepass, targetlevel, interaction, tar
             fields: [
                 {
                     "name": `**${s(interaction).battlepass.TYPE}:** ${rewardTypes[battlepass.nextReward.rewardType] || strings.OTHER}`,
-                    "value": `**${s(interaction).battlepass.REWARD}:** ${battlepass.nextReward.rewardName}\n**XP:** ${battlepass.bpdata.progressionTowardsNextLevel}/${battlepass.nextReward.XP}`,
+                    "value": `**${s(interaction).battlepass.REWARD}:** ${battlepass.nextReward.rewardName}\n**${s(interaction).battlepass.XP_COL}:** ${battlepass.bpdata.progressionTowardsNextLevel}/${battlepass.nextReward.XP}`,
                     "inline": true
                 },
             ],
@@ -880,7 +880,7 @@ export const botInfoEmbed = (interaction, client, guildCount, userCount, registe
         inline: true
     });
     if(interaction.client.shard) fields.push({
-        name: "Running on shard",
+        name: "Shard",
         value: interaction.client.shard.ids.join(' ') || "No shard id...?",
         inline: true
     });
@@ -926,7 +926,7 @@ const competitiveMatchEmbed = (interaction, matchData) => {
     }
 
     const mmr = matchData.player.mmr;
-    const embedDescription = `${mmr === undefined ? "" : `**\`${mmr} RR\`**・`}${roundDesc}・${hsPercentDesc}・${adsDesc}・${acsDesc}`;
+    const embedDescription = `${mmr === undefined ? "" : `**\`${mmr} ${s(interaction).match.RANKED_RATING}\`**・`}${roundDesc}・${hsPercentDesc}・${adsDesc}・${acsDesc}`;
     const embed = {
         "title": embedTitle,
         "description": embedDescription,
@@ -954,11 +954,11 @@ const careerHeaderEmbed = (interaction, {account, mmr}, targetId) => {
     const {currenttierpatched: rank, ranking_in_tier: rr, images} = mmr.current_data || {};
     const {UNRANKED, PROFILE_PEAK_RANK} = s(interaction).info;
     return {
-        title: hideUsername({u: `${account.name}\`#${account.tag}\``}, targetId).u + (account.account_level ? ` • Lv. ${account.account_level}` : ""),
+        title: hideUsername({u: `${account.name}\`#${account.tag}\``}, targetId).u + (account.account_level ? ` • ${s(interaction).info.PROFILE_LEVEL.f({n: account.account_level})}` : ""),
         description: `${PROFILE_PEAK_RANK} ┊ **${mmr.highest_rank?.patched_tier || UNRANKED}**`,
         color: 16632621, //TODO color according to account level
         author: {
-            name: rank && typeof rr === "number" ? `${rank} • ${rr} RR` : rank || UNRANKED,
+            name: rank && typeof rr === "number" ? `${rank} • ${rr} ${s(interaction).match.RANKED_RATING}` : rank || UNRANKED,
             icon_url: images?.large || undefined
         },
         thumbnail: image(account.card?.small)

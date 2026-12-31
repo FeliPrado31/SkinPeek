@@ -2,58 +2,68 @@ import {test} from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 
-import {client} from "../discord/bot.js"; // first, because of the circular imports
+import "../discord/bot.js"; // first, because of the circular imports
 import config from "../misc/config.js";
-import {l, s} from "../misc/languages.js";
+import {discLanguageNames, discordLanguages, l, s, sameLanguage} from "../misc/languages.js";
 import {humanifyValue} from "../misc/settings.js";
 
 const read = (language) => JSON.parse(fs.readFileSync(`languages/${language}.json`, "utf-8"));
-const texts = (language) => Object.entries(read(language)).flatMap(([category, strings]) => typeof strings === "object"
-    ? Object.entries(strings).map(([name, text]) => [`${category}.${name}`, text]) : []);
-const placeholders = (text) => [...new Set(text.match(/\{\w+\}/g))].sort();
-const english = Object.fromEntries(texts("en-GB"));
+const texts = (language) => Object.fromEntries(Object.entries(read(language)).flatMap(([category, strings]) => typeof strings === "object"
+    ? Object.entries(strings).map(([name, text]) => [`${category}.${name}`, text]) : []));
+const found = (text, pattern) => (text.match(pattern) || []).sort();
+const english = texts("en-GB");
+const files = fs.readdirSync("languages").map(file => file.replace(".json", ""));
 
-for(const file of fs.readdirSync("languages")) test(`${file} has no unknown texts or values`, () => {
-    for(const [name, text] of texts(file.replace(".json", ""))) {
-        if(name.startsWith("commands.")) continue;
-        assert.ok(name in english, name);
-        for(const placeholder of placeholders(text)) assert.ok(placeholders(english[name]).includes(placeholder), `${name}: ${placeholder}`);
+const limitOf = (name) => {
+    if(/^commands\.View /.test(name)) return 32;
+    if(/^(commands|settings)\.|_PLACEHOLDER$|DESCRIPTION$/.test(name) && !/^info\.|settings\.VIEW/.test(name)) return 100;
+    if(/^modal\./.test(name)) return 45;
+    if(/BUTTON/.test(name)) return 80;
+    return Infinity;
+}
+
+for(const language of files) test(`${language} has the same texts as English`, () => {
+    const translated = texts(language);
+    assert.deepEqual(Object.keys(translated).sort(), Object.keys(english).sort());
+    for(const [name, text] of Object.entries(translated)) {
+        assert.ok(text.trim(), name);
+        for(const [what, pattern] of Object.entries({
+            values: /\{\w+\}/g, commands: /<?\/[a-z]+(?: set)?(?=[`:])/g, times: /<t:[^>]+>/g, emojis: /:[a-z_]{3,}:/g, code: /`ssid`|`account`/g, bold: /\*\*/g, lines: /\n/g
+        })) assert.deepEqual(found(text, pattern), found(english[name], pattern), `${name}: ${what}`);
+        assert.ok(text.length <= limitOf(name), `${name} has ${text.length} characters`);
     }
 });
 
-test("everything is in Spanish", () => {
-    const spanish = Object.fromEntries(texts("es-ES"));
-    for(const name in english) {
-        assert.ok(spanish[name], name);
-        assert.deepEqual(placeholders(spanish[name]), placeholders(english[name]), name);
+test("every language in Discord with a file is used in the commands", t => {
+    config.localiseText = true;
+    t.after(() => delete config.localiseText);
+    assert.deepEqual([...new Set(discordLanguages.map(sameLanguage))].sort(), files.filter(file => !["en-GB", "ar-AE", "tl-PH"].includes(file)).sort());
+    for(const language of discordLanguages) assert.notEqual(s(language).error.NO_ALERTS, english["error.NO_ALERTS"], language);
+});
+
+test("every language in /settings has its own texts", t => {
+    config.localiseText = true;
+    t.after(() => delete config.localiseText);
+    for(const language of Object.keys(discLanguageNames).filter(language => !language.startsWith("en-"))) {
+        assert.ok(files.includes(language), language);
+        assert.notEqual(s(language).error.NO_ALERTS, english["error.NO_ALERTS"], language);
     }
 });
 
-test("the texts fit in Discord", () => {
-    for(const language of ["en-GB", "es-ES"]) {
-        const {info, modal, settings, commands} = read(language);
-        const limits = [[modal.PAGE_TITLE, 45], [modal.COOKIES_TITLE, 45], [modal.COOKIES_INPUT_LABEL, 45], [modal.COOKIES_INPUT_DESCRIPTION, 100], [modal.PAGE_INPUT_PLACEHOLDER, 100],
-            ...Object.entries(info).filter(([name]) => name.includes("BUTTON")).map(([, text]) => [text, 80]),
-            ...Object.values(settings).map(text => [text, 100]), ...Object.values(commands).map(text => [text, 100])];
-        for(const [text, limit] of limits) assert.ok(text.length <= limit, `${text.length} characters: ${text}`);
-    }
-});
-
-test("Latin American Spanish is not shown in English", t => {
+test("there is one Spanish, also for those who had chosen another one", t => {
     config.localiseText = config.localiseSkinNames = true;
     t.after(() => { delete config.localiseText; delete config.localiseSkinNames; });
-    assert.equal(s("es-419").error.NO_ALERTS, s("es-ES").error.NO_ALERTS);
-    assert.notEqual(s("es-419").error.NO_ALERTS, s("en-GB").error.NO_ALERTS);
-    assert.equal(l({"en-US": "a", "es-ES": "b", "es-MX": "c"}, "es-419"), "c");
-    assert.notEqual(s("pl").error.NOT_REGISTERED, s("en-GB").error.NOT_REGISTERED);
-    assert.equal(humanifyValue("es-419", "locale"), "🌎 Español (Latinoamérica)");
-    assert.equal(client.isReady(), false);
+    for(const language of ["es-419", "es-ES", "es-MX"]) {
+        assert.equal(s(language).error.NO_ALERTS, read("es-419").error.NO_ALERTS);
+        assert.equal(l({"en-US": "a", "es-ES": "b", "es-MX": "c"}, language), "c");
+        assert.equal(humanifyValue(language, "locale"), "🌎 Español");
+    }
 });
 
 test("English is the default", t => {
     config.localiseText = true;
     t.after(() => delete config.localiseText);
-    for(const language of [undefined, "en-US", "en-GB", "it", "ru", "ko", "sv-SE", "Automatic"]) assert.equal(s(language).error.NO_ALERTS, read("en-GB").error.NO_ALERTS, language);
+    for(const language of [undefined, "en-US", "en-GB", "sv-SE", "hi"]) assert.equal(s(language).error.NO_ALERTS, english["error.NO_ALERTS"], language);
 });
 
 test("names with dollar signs are shown as they are", () => assert.equal("{u}!".f({u: "a$&b"}), "a$&b!"));

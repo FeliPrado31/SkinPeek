@@ -81,7 +81,7 @@ import { checkAbuse, interactionKind } from "../misc/abuse.js";
 import config, { defaultConfig, envName, isFromEnv, loadConfig, saveConfig, secretSettings } from "../misc/config.js";
 import { flushUserStore, isUserSaved } from "../misc/userStore.js";
 import { localError, localLog, sendConsoleOutput } from "../misc/logger.js";
-import { DEFAULT_VALORANT_LANG, l, s } from "../misc/languages.js";
+import { discordLanguages, DEFAULT_VALORANT_LANG, l, s } from "../misc/languages.js";
 import {
     logoutUser,
     deleteUser,
@@ -236,106 +236,94 @@ setTimeout(() => {
         settingsChoices.push({
             name: settingName(setting),
             value: setting,
-            nameLocalizations: inSpanish(settingName(setting, "es-ES"))
+            nameLocalizations: inEveryLanguage(strings => strings.settings[setting])
         });
     }
 
     commands.forEach((command, i) => {
-        translateDescriptions(command);
-        guildCommands[i].descriptionLocalizations = command.descriptionLocalizations;
+        translateCommand(command);
+        for (const key of ["description", "descriptionLocalizations", "nameLocalizations"]) if (command[key]) guildCommands[i][key] = command[key];
     });
 });
 
-const inSpanish = (text) => ({ "es-ES": text, "es-419": text });
+// what discord shows to people who use it in another language
+const inEveryLanguage = (getText) => config.localiseText ? Object.fromEntries(discordLanguages.map(language => [language, getText(s(language))])) : null;
 
-// the translations are in the "commands" part of the language file, e.g. "settings.set.setting"
-const translateDescriptions = (command, path = command.name) => {
-    if (command.description) command.descriptionLocalizations = inSpanish(s("es-ES").commands[path]);
-    for (const option of command.options || []) translateDescriptions(option, `${path}.${option.name}`);
+const translateCommand = (command, path = command.name) => {
+    const texts = inEveryLanguage(strings => strings.commands[path]);
+    if (command.type === ApplicationCommandType.User) command.nameLocalizations = texts;
+    else {
+        command.description = s().commands[path];
+        command.descriptionLocalizations = texts;
+    }
+    for (const option of command.options || []) translateCommand(option, `${path}.${option.name}`);
 }
 
+// their descriptions are in the "commands" part of the language files, e.g. "settings.set.setting"
 const commands = [
     {
         name: "shop",
-        description: "See your shop of today",
         options: [{
             type: ApplicationCommandOptionType.User,
             name: "user",
-            description: "Optional: see someone else's shop",
             required: false
         }]
     },
     {
         name: "bundles",
-        description: "See the bundles that are featured now"
     },
     {
         name: "bundle",
-        description: "See a bundle in detail",
         options: [{
             type: ApplicationCommandOptionType.String,
             name: "bundle",
-            description: "The name of the bundle",
             required: true,
             autocomplete: true
         }]
     },
     {
         name: "nightmarket",
-        description: "See your Night Market, if there is one"
     },
     {
         name: "balance",
-        description: "See how many VALORANT Points and Radianite you have"
     },
     {
         name: "alert",
-        description: "Get a message when a skin is in your shop",
         options: [{
             type: ApplicationCommandOptionType.String,
             name: "skin",
-            description: "The name of the skin",
             required: true,
             autocomplete: true
         }]
     },
     {
         name: "alerts",
-        description: "See and remove your alerts"
     },
     {
         name: "testalerts",
-        description: "Check that alerts work in this channel"
     },
     {
         name: "update",
-        description: "Update your name and region in the bot",
     },
     {
         name: "cookies",
-        description: "Sign in with your Riot ssid cookie",
         options: [{
             type: ApplicationCommandOptionType.String,
             name: "cookies",
-            description: "The value of your ssid cookie. Leave blank to enter it in a private form.",
             required: false
         }]
     },
     {
         name: "settings",
-        description: "See or change your settings",
         options: [{
             name: "view",
-            description: "See your settings",
             type: ApplicationCommandOptionType.Subcommand,
         },
         {
             name: "set",
-            description: "Change one of your settings",
             type: ApplicationCommandOptionType.Subcommand,
             options: [{
                 name: "setting",
-                description: "The setting you want to change",
                 type: ApplicationCommandOptionType.String,
                 required: true,
                 choices: settingsChoices
@@ -345,33 +333,27 @@ const commands = [
     },
     {
         name: "logout",
-        description: "Sign out of an account, but keep your alerts",
         options: [{
             type: ApplicationCommandOptionType.String,
             name: "account",
-            description: "The account. Leave blank for the one you're using",
             required: false,
             autocomplete: true
         }]
     },
     {
         name: "forget",
-        description: "Delete your accounts from the bot forever",
         options: [{
             type: ApplicationCommandOptionType.String,
             name: "account",
-            description: "The account you want to delete. Leave blank to delete all of them",
             required: false,
             autocomplete: true
         }]
     },
     {
         name: "collection",
-        description: "Show off your skin collection",
         options: [{
             type: ApplicationCommandOptionType.String,
             name: "weapon",
-            description: "Optional: see all your skins for a specific weapon",
             required: false,
             choices: Object.values(WeaponType).map(weaponName => ({
                 name: weaponName,
@@ -381,17 +363,14 @@ const commands = [
         {
             type: ApplicationCommandOptionType.User,
             name: "user",
-            description: "Optional: see someone else's collection",
             required: false
         }]
     },
     {
         name: "battlepass",
-        description: "See what you have left of the battlepass",
         options: [{
             type: ApplicationCommandOptionType.Integer,
             name: "maxlevel",
-            description: "The level you want to reach",
             required: false,
             minValue: 2,
             maxValue: 55
@@ -399,45 +378,36 @@ const commands = [
     },
     {
         name: "stats",
-        description: "See in how many shops a skin has been",
         options: [{
             type: ApplicationCommandOptionType.String,
             name: "skin",
-            description: "The name of the skin",
             required: false,
             autocomplete: true
         }]
     },
     {
         name: "account",
-        description: "Switch the Valorant account you're using",
         options: [{
             type: ApplicationCommandOptionType.String,
             name: "account",
-            description: "The account you want to use",
             required: true,
             autocomplete: true
         }]
     },
     {
         name: "accounts",
-        description: "See all your Valorant accounts"
     },
     {
         name: "valstatus",
-        description: "See if Valorant has problems in your region"
     },
     {
         name: "info",
-        description: "Information about the bot"
     },
     {
         name: "profile",
-        description: "Check your VALORANT profile",
         options: [{
             type: ApplicationCommandOptionType.User,
             name: "user",
-            description: "Optional: see someone else's profile!",
             required: false
         }]
     },
@@ -445,12 +415,10 @@ const commands = [
     // these appear when right-clicking on a user, under "Apps"
     {
         name: "View shop",
-        nameLocalizations: { "es-ES": "Ver tienda", "es-419": "Ver tienda" },
         type: ApplicationCommandType.User
     },
     {
         name: "View collection",
-        nameLocalizations: { "es-ES": "Ver colección", "es-419": "Ver colección" },
         type: ApplicationCommandType.User
     }
 ];

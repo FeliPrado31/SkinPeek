@@ -68,13 +68,13 @@ test("/cookies opens a form, which logs you in", async () => {
 test("/shop shows the skins, and its buttons work", async () => {
     const {message} = await discord.command("shop");
     assert.ok(isV2(message));
-    for(const n of [1, 2, 3, 4]) assert.match(textOf(message), new RegExp(`Skin ${n} ES\\n<:ValPointsIcon:\\d+> 1775`));
+    for(const n of [1, 2, 3, 4]) assert.match(textOf(message), new RegExp(`Skin ${n} MX\\n<:ValPointsIcon:\\d+> 1775`));
 
     await discord.click(message, buttonId(message, "account/accessoryshop"));
-    assert.match(textOf(message), /Spray ES[^]*Flex ES[^]*Artículo nuevo/); // the last one isn't in valorant-api.com yet
+    assert.match(textOf(message), /Spray MX[^]*Flex MX[^]*Artículo nuevo/); // the last one isn't in valorant-api.com yet
 
     await discord.click(message, buttonId(message, "account/shop"));
-    assert.match(textOf(message), /Skin 1 ES/);
+    assert.match(textOf(message), /Skin 1 MX/);
 
     const levels = await discord.select(message, "select-skin-with-level", flatten(message.components).find(c => c.options).options[0].value);
     const select = flatten(levels.message.components).find(c => c.options);
@@ -85,7 +85,7 @@ test("/shop shows the skins, and its buttons work", async () => {
 test("right-clicking on a user shows their shop", async () => {
     const resolved = {users: {[ids.user]: user}, members: {[ids.user]: {roles: [], permissions: "8", joined_at: "2026-01-01T00:00:00Z", flags: 0}}};
     const {message} = await discord.command("View shop", undefined, {type: 2, target_id: ids.user, resolved});
-    assert.match(textOf(message), /Skin 1 ES/);
+    assert.match(textOf(message), /Skin 1 MX/);
 });
 
 test("/nightmarket shows the discounts", async () => {
@@ -95,13 +95,13 @@ test("/nightmarket shows the discounts", async () => {
 
 test("/bundles and /bundle", async () => {
     const {message} = await discord.command("bundles");
-    assert.match(textOf(message), /Bundle 30 ES/);
+    assert.match(textOf(message), /Bundle 30 MX/);
 
     await discord.click(message, buttonId(message, "viewbundle"), i => i.message);
-    assert.match(textOf(message), /Skin 1 ES/);
+    assert.match(textOf(message), /Skin 1 MX/);
 
     const {message: found} = await discord.command("bundle", [{name: "bundle", type: 3, value: "bundle 31"}]);
-    assert.match(textOf(found), /Bundle 31 ES/);
+    assert.match(textOf(found), /Bundle 31 MX/);
 });
 
 test("/balance", async () => {
@@ -131,7 +131,7 @@ test("skin alerts and the daily shop are sent on schedule", async () => {
 
     await waitFor(() => discord.sent.length >= 2, "the scheduled messages");
     const daily = discord.sent.find(isV2), alert = discord.sent.find(message => !isV2(message));
-    assert.match(textOf(daily), /Skin 1 ES|Skin 1/);
+    assert.match(textOf(daily), /Skin 1 MX|Skin 1/);
     assert.deepEqual(daily.allowed_mentions, {users: [ids.user]});
     assert.deepEqual(alert.allowed_mentions, {users: [ids.user]});
     assert.ok(buttonId(alert, "removealert/").endsWith("/puuid"));
@@ -266,7 +266,7 @@ test("/logout keeps alerts and settings until the user signs back in", async () 
 });
 
 test("/alert and automatic buttons remove from the original account after switching", async () => {
-    const {message} = await discord.command("alert", [{name: "skin", type: 3, value: "Skin 2 ES"}]);
+    const {message} = await discord.command("alert", [{name: "skin", type: 3, value: "Skin 2 MX"}]);
     assert.match(message.embeds[0].description, /Está en tu tienda ahora mismo/);
     const automatic = discord.sent.find(item => buttonId(item, "removealert/"));
     const json = readUser();
