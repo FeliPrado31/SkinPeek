@@ -104,8 +104,12 @@ client.on("ready", async () => {
     console.log(`Logged in as ${client.user.tag}!`);
 
     console.log("Loading skins...");
-    fetchData().then(() => console.log("Skins loaded!"));
-    fetchRiotVersionData().then(() => console.log("Fetched latest Riot user-agent!"));
+    // the price refresh needs the Riot version data, so fetch it first
+    fetchRiotVersionData()
+        .then(() => console.log("Fetched latest Riot user-agent!"))
+        .catch(e => console.error("Could not fetch the latest Riot version!", e))
+        .then(() => fetchData())
+        .then(() => console.log("Skins loaded!"));
     initProxyManager().then(() => {
         if (getProxyManager().enabled) {
             console.log(`Proxy manager loaded ${getProxyManager().allProxies.length} proxies!`);
@@ -965,7 +969,7 @@ client.on("interactionCreate", async (interaction) => {
 
                     const user = getUser(interaction.user.id);
                     let embed;
-                    if (success && user) {
+                    if (success.success && user) {
                         console.log(`${interaction.user.tag} logged in as ${user.username} using cookies`)
                         embed = basicEmbed(s(interaction).info.LOGGED_IN.f({ u: user.username }));
                     } else {

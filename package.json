@@ -2,6 +2,10 @@
   "name": "skin-peek",
   "version": "1.3",
   "main": "SkinPeek.js",
+  "scripts": {
+    "test": "node --test",
+    "riot-login": "node scripts/riot-login.js"
+  },
   "dependencies": {
     "discord.js": "^14.11.0",
     "fuzzysort": "^2.0.4",
