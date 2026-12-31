@@ -106,5 +106,13 @@
       "AVERAGE_COL": "Promedio",
       "DAILY_XP_ROW": "XP diaria",
       "WEEKLY_XP_ROW": "XP semanal"
+    },
+    "modal": {
+      "PAGE_TITLE": "Ir a una página",
+      "PAGE_INPUT_PLACEHOLDER": "Escribe solo un número.",
+      "PAGE_INPUT_LABEL": "Ir a la página (1-{max})",
+      "COOKIES_TITLE": "Iniciar sesión con cookies",
+      "COOKIES_INPUT_LABEL": "Cookies de Riot",
+      "COOKIES_INPUT_DESCRIPTION": "De auth.riotgames.com. La cookie que importa es ssid. Solo el bot ve lo que escribas."
     }
   }

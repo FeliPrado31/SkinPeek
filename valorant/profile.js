@@ -1,13 +1,5 @@
 import config from "../misc/config.js";
-import unofficialValorantApi from "unofficial-valorant-api";
-let VAPI;
-if(config.HDevToken === undefined){
-    setTimeout(() => {
-        VAPI = new unofficialValorantApi(config.HDevToken) // It was starting without config
-    }, 10000);
-}else{
-    VAPI = new unofficialValorantApi(config.HDevToken)
-}
+import {getAccountByPUUID, getMatchesByPUUID, getMMRByPUUID, getMMRHistoryByPUUID} from "./henrikApi.js";
 import { ordinalSuffix } from "../misc/util.js";
 import {s} from "../misc/languages.js"
 
@@ -45,9 +37,9 @@ export const getAccountInfo = async (user, interaction) => {
     let cache = getCache(user, 'account');
     if(cache.success) return cache;
     if(progress(user, 'acc') || progress(user, 'mmr')) return {success: false, error: s(interaction).error.WAIT_FOR_PREVIUS_REQUEST}
-    const accountData = await VAPI.getAccountByPUUID({puuid: user.puuid, force: true});
+    const accountData = await getAccountByPUUID(user.puuid);
     console.log(`Checked ACCData for ${user.id} R:${accountData?.ratelimits?.remaining} Reset: in ${accountData?.ratelimits?.reset} seconds`)
-    const mmrData = await VAPI.getMMRByPUUID({version: "v2",region: user.region, puuid: user.puuid});
+    const mmrData = await getMMRByPUUID(user.region, user.puuid);
     console.log(`Checked MMRData for ${user.id} R:${mmrData?.ratelimits?.remaining} Reset: in ${mmrData?.ratelimits?.reset} seconds`)
 
     setTimeout(() => {
@@ -73,14 +65,14 @@ export const fetchMatchHistory = async (interaction, user, mode="competitive") =
     if(cache.success) return cache;
 
     if(progress(user, 'matches') || mode==="competitive" && progress(user, 'mmrHistory')) return {success: false, error: s(interaction).error.WAIT_FOR_PREVIUS_REQUEST}
-    const matchHistory = await VAPI.getMatchesByPUUID({puuid: user.puuid, region: user.region, filter: mode});
+    const matchHistory = await getMatchesByPUUID(user.region, user.puuid, mode);
     console.log(`Checked match history for ${user.id} R:${matchHistory?.ratelimits?.remaining} Reset: in ${matchHistory?.ratelimits?.reset} seconds`)
     setTimeout(() => {progress(user, 'matches', true);}, 5000);
     if(matchHistory.error) return {success: false, error: matchHistory.error[0].message};
     else if(matchHistory.data.length === 0) return {success: false, error: s(interaction).error.NO_MATCH_DATA.f({m: mode})}
     let mmrHistory;
     if(mode === "competitive") {
-        mmrHistory = await VAPI.getMMRHistoryByPUUID({puuid: user.puuid, region: user.region})
+        mmrHistory = await getMMRHistoryByPUUID(user.region, user.puuid)
         console.log(`Checked MMRHistory for ${user.id} R:${mmrHistory?.ratelimits?.remaining} Reset: in ${mmrHistory?.ratelimits?.reset} seconds`)
         setTimeout(() => {progress(user, 'mmrHistory', true);}, 1000);
         if(mmrHistory.error) return {success: false, error: mmrHistory.error[0].message};

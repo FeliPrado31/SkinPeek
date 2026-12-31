@@ -198,7 +198,10 @@
   "modal": {
     "PAGE_TITLE": "Page Navigator",
     "PAGE_INPUT_PLACEHOLDER": "Please only input a number.",
-    "PAGE_INPUT_LABEL": "Go to page (1-{max})"
+    "PAGE_INPUT_LABEL": "Go to page (1-{max})",
+    "COOKIES_TITLE": "Log in with cookies",
+    "COOKIES_INPUT_LABEL": "Riot cookies",
+    "COOKIES_INPUT_DESCRIPTION": "From auth.riotgames.com. The ssid cookie is the one that matters. Only the bot sees this."
   },
   "match": {
     "COMPETITIVE": "Competitive",

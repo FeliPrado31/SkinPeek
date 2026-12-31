@@ -18,6 +18,7 @@ import {l, s} from "../misc/languages.js";
 import {readUserJson, saveUser} from "../valorant/accountSwitcher.js";
 import {sendShardMessage} from "../misc/shardMessage.js";
 import {VPEmoji} from "./emoji.js";
+import {toComponentsV2} from "./components.js";
 import {getSetting} from "../misc/settings.js";
 import { ActionRowBuilder } from "discord.js";
 
@@ -271,7 +272,7 @@ export const sendAlert = async (id, account, alerts, expires, tryOnOtherShard=tr
                 });
                 buttons.push(removeAlertButton(id, alert.uuid, s(valorantUser).info.REMOVE_ALERT_BUTTON))
             } else {
-                message.embeds.push(await skinEmbed(alert.uuid, skin.price, id, await VPEmoji(id, channel), channel))
+                message.embeds.push(await skinEmbed(alert.uuid, skin.price, id, await VPEmoji(id), channel))
                 let skinName = l(skin.names, id)
                 if (skinName.length > 80) skinName = skinName.slice(0, 76) + " ...";
                 buttons.push(removeAlertButton(id, alert.uuid, skinName))
@@ -351,17 +352,15 @@ export const sendDailyShop = async (id, shop, channelId, valorantUser, tryOnOthe
 
     const shouldPing = getSetting(id, "pingOnAutoDailyShop");
     const content = shouldPing ? `<@${id}>` : null;
+    const allowedMentions = {users: shouldPing ? [id] : []};
 
-    const rendered = await renderOffers(shop, id, valorantUser, await VPEmoji(id, channel));
-    await channel.send({
-        content,
-        ...rendered
-    });
+    const rendered = await renderOffers(shop, id, valorantUser, await VPEmoji(id));
+    await channel.send(toComponentsV2({content, allowedMentions, ...rendered}));
 }
 
 export const testAlerts = async (interaction) => {
     try {
-        const channel = interaction.channel || await fetchChannel(interaction.channel_id);
+        const channel = interaction.channel || await fetchChannel(interaction.channelId);
         await channel.send({
             embeds: [basicEmbed(s(interaction).info.ALERT_TEST)]
         });
@@ -379,8 +378,7 @@ export const fetchAlerts = async (interaction) => {
     const auth = await authUser(interaction.user.id);
     if(!auth.success) return authFailureMessage(interaction, auth, s(interaction).error.AUTH_ERROR_ALERTS);
 
-    const channel = interaction.channel || await fetchChannel(interaction.channelId);
-    const emojiString = await VPEmoji(interaction, channel);
+    const emojiString = await VPEmoji(interaction);
 
     return await alertsPageEmbed(interaction, await filteredAlertsForUser(interaction), 0, emojiString);
 }
