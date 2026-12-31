@@ -985,7 +985,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
                     break;
                 }
                 case "cookies": {
-                    const cookies = interaction.options.getString("cookies");
+                    const cookies = interaction.options.get("cookies")?.value;
                     if (!cookies) return await interaction.showModal(cookiesModal(interaction));
 
                     await loginWithCookies(interaction, cookies);
