@@ -109,8 +109,12 @@ client.once(Events.ClientReady, async () => {
     console.log(`Logged in as ${client.user.tag}!`);
 
     console.log("Loading skins...");
-    fetchData().then(() => console.log("Skins loaded!"));
-    fetchRiotVersionData().then(() => console.log("Fetched latest Riot user-agent!"));
+    // the price refresh needs the Riot version data, so fetch it first
+    fetchRiotVersionData()
+        .then(() => console.log("Fetched latest Riot user-agent!"))
+        .catch(e => console.error("Could not fetch the latest Riot version!", e))
+        .then(() => fetchData())
+        .then(() => console.log("Skins loaded!"));
     initProxyManager().then(() => {
         if (getProxyManager().enabled) {
             console.log(`Proxy manager loaded ${getProxyManager().allProxies.length} proxies!`);
@@ -985,7 +989,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
                     break;
                 }
                 case "cookies": {
-                    const cookies = interaction.options.getString("cookies");
+                    const cookies = interaction.options.get("cookies")?.value;
                     if (!cookies) return await interaction.showModal(cookiesModal(interaction));
 
                     await loginWithCookies(interaction, cookies);

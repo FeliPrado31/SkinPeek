@@ -1,6 +1,7 @@
 import {loadConfig} from "./misc/config.js";
 import {client, startBot} from "./discord/bot.js";
 import {flushUserStore, initUserStore} from "./misc/userStore.js";
+import {startHealthServer} from "./misc/health.js";
 import {loadLogger} from "./misc/logger.js";
 import {transferUserDataFromOldUsersJson} from "./valorant/auth.js";
 
@@ -28,6 +29,8 @@ if(config) {
         console.error("Could not load the users!", e.message);
         process.exit(1);
     }
+
+    startHealthServer();
 
     for(const signal of ["SIGINT", "SIGTERM"]) process.once(signal, async () => {
         console.log(`Received ${signal}, stopping...`);

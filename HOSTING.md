@@ -5,7 +5,7 @@ The bot runs 24/7 on [Cloudflare Containers](https://developers.cloudflare.com/c
 ## How it works
 
 - `Dockerfile` packages the bot.
-- `cloudflare/worker.js` is a small Worker that runs every minute. It starts the bot if it isn't running, and tells Cloudflare not to stop it for inactivity. After a crash, a restart or a new version, the bot is back in a minute or two.
+- `cloudflare/worker.js` is a small Worker that runs every minute. It starts the bot if it isn't running, tells Cloudflare not to stop it for inactivity, and checks that it is connected to Discord. After a crash, a restart or a new version, the bot is back in a minute or two.
 - `wrangler.jsonc` is the Cloudflare configuration.
 - `misc/userStore.js` encrypts the accounts and stores them in the database, because the container's disk is erased every time it restarts.
 
@@ -33,6 +33,7 @@ Based on the [Containers prices](https://developers.cloudflare.com/containers/pl
    - `SKINPEEK_ENCRYPTION_KEY`: the key from step 2
    - `DATABASE_URL`: the connection string from step 1
    - `DATABASE_CA_CERT`: the text inside the certificate file from step 1
+   - `ALERT_WEBHOOK_URL`: a Discord webhook for the failure alerts (see [Monitoring](#monitoring))
 5. **Stop any other copy of the bot.** Two copies with the same token would both answer every command.
 6. Within a minute or two, the container's logs should say `Logged in as ...`.
 7. In Discord, use `/cookies` and then `/shop`. Error 403 or 1020 means that Riot blocks Cloudflare's IP address. The [admin guide](https://github.com/giorgi-o/SkinPeek/wiki/SkinPeek-Admin-Guide) says this happens with some hosts, and we haven't tested Cloudflare yet.
@@ -42,6 +43,21 @@ After that, every change merged into the main branch is deployed automatically.
 To turn the bot off, delete the Worker, or it starts again within a minute. The accounts stay in the database.
 
 Each restart loses the shop statistics and any change made with `@bot !config` or `@bot !status`. Accounts, alerts and user settings are kept.
+
+## Monitoring
+
+Every minute, the Worker asks the bot whether it is connected to Discord. It sends a message to a Discord channel when:
+
+- the bot stopped unexpectedly, and is being started again
+- the bot has not been connected to Discord for 5 minutes, and is being restarted
+- a secret is missing, so the bot can't start
+- the bot is connected again after one of these
+
+You get one message per failure, not one per minute. To turn this on, create a webhook in a private channel (**Edit channel > Integrations > Webhooks**), and save its URL as the `ALERT_WEBHOOK_URL` secret. The alerts don't go through the bot, so they work when it is down.
+
+The logs of the bot and the Worker are in the Worker's **Observability** tab in Cloudflare, and are kept for 7 days. Search there for `error` to find commands that failed. Errors in a single command are only in the logs, and don't send an alert.
+
+If Cloudflare itself stops running the Worker, no alert is sent.
 
 ## Run on your PC with Docker
 
@@ -71,4 +87,4 @@ The bot only works while the PC is on and awake. Without `DATABASE_URL`, the acc
 - If the key is lost or changed, the bot won't start with the old data. Empty the `skinpeek_users` table and use `/cookies` again.
 - The connection to the database is encrypted, and the server's certificate is always checked.
 - Leave `storePasswords` off.
-- The bot runs as an unprivileged user and opens no ports.
+- The bot runs as an unprivileged user. Its health check is only reachable by the Worker.
