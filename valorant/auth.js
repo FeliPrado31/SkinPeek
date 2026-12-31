@@ -5,20 +5,31 @@ import {
     extractTokensFromUri,
     tokenExpiry,
     decodeToken,
-    wait
 } from "../misc/util.js";
 import {listUsersInStore} from "../misc/userStore.js";
 import config from "../misc/config.js";
 import {randomUUID} from "crypto";
 import fs from "fs";
 import {client} from "../discord/bot.js";
-import {addUser, getAccountWithPuuid, getNumberOfAccounts, getUserJson, readUserJson, saveUser, saveUserJson} from "./accountSwitcher.js";
+import {addUser, getAccountWithPuuid, getNumberOfAccounts, getUserJson, readUserJson, saveUser, saveUserJson, updateAccount} from "./accountSwitcher.js";
 import {checkRateLimit, isRateLimited} from "../misc/rateLimit.js";
 import {queueCookiesLogin} from "./authQueue.js";
 import {waitForAuthQueueResponse} from "../discord/authManager.js";
 
+// Riot sometimes rejects a session that still works, so it only counts as closed after several rejections in a row
+const MAX_REJECTIONS = 3;
+const REJECTION_GAP = 10 * 60 * 1000; // rejections closer together than this count as one
+
+/* User.checks: {
+ *     shopExpires: when the last shop that was checked for alerts expires, in seconds
+ *     signedInAt: when the user last signed in
+ *     rejections, lastRejection: how many times in a row Riot rejected the session, and when it last did
+ *     failingSince, lastDelayNotice: since when the shop can't be checked, and when the user was last told
+ *     lastExpiredNotice: when the user was last told that their session is closed
+ * } (timestamps are in milliseconds unless noted)
+ */
 export class User {
-    constructor({id, puuid, auth, alerts=[], username, region, authFailures, lastFetchedData, lastNoticeSeen, lastSawEasterEgg}) {
+    constructor({id, puuid, auth, alerts=[], username, region, authFailures, lastFetchedData, lastNoticeSeen, lastSawEasterEgg, checks}) {
         this.id = id;
         this.puuid = puuid;
         this.auth = auth;
@@ -29,6 +40,7 @@ export class User {
         this.lastFetchedData = lastFetchedData || 0;
         this.lastNoticeSeen =  lastNoticeSeen || "";
         this.lastSawEasterEgg = lastSawEasterEgg || 0;
+        this.checks = checks || {};
     }
 }
 
@@ -102,10 +114,9 @@ export const getUserList = () => listUsersInStore();
 export const authUser = async (id, account=null) => {
     // doesn't check if token is valid, only checks it hasn't expired
     const user = getUser(id, account);
-    if(!user || !user.auth || !user.auth.rso) return {success: false};
+    if(!user || !user.auth || !user.auth.rso && !user.auth.cookies) return {success: false};
 
-    const rsoExpiry = tokenExpiry(user.auth.rso);
-    if(rsoExpiry - Date.now() > 10_000) return {success: true};
+    if(user.auth.rso && tokenExpiry(user.auth.rso) - Date.now() > 10_000) return {success: true};
 
     return await refreshToken(id, account);
 }
@@ -130,8 +141,12 @@ const processAuthResponse = async (id, cookies, [rso, idt]) => {
     }
 
     // get username
-    const userInfo = await getUserInfo(user);
-    user.username = userInfo.username;
+    try {
+        user.username = (await getUserInfo(user)).username;
+    } catch(e) {
+        if(!existingAccount) throw e;
+        console.error(`Could not update the username of ${user.username}!`, e);
+    }
 
     // get entitlements token
     if(!user.auth.ent) user.auth.ent = await getEntitlements(user);
@@ -142,6 +157,7 @@ const processAuthResponse = async (id, cookies, [rso, idt]) => {
     user.lastFetchedData = Date.now();
 
     user.authFailures = 0;
+    user.checks = {signedInAt: Date.now()};
     return user;
 }
 
@@ -191,7 +207,10 @@ export const getRegion = async (user) => {
     return json.affinities.live;
 }
 
-export const redeemCookies = async (id, cookieHeader) => {
+const hasSession = (account, cookieHeader) => Boolean(account.auth?.cookies) && stringifyCookies(account.auth.cookies) === cookieHeader;
+
+// puuid: the account to refresh, or null if the user is signing in
+export const redeemCookies = async (id, cookieHeader, puuid=null) => {
     let rateLimit = isRateLimited("auth.riotgames.com");
     if(rateLimit) return {success: false, rateLimit: rateLimit};
 
@@ -229,16 +248,40 @@ export const redeemCookies = async (id, cookieHeader) => {
         let json;
         try {
             json = JSON.parse(fallback.body);
-        } catch {
-            return {success: false};
+        } catch {}
+        const uri = json?.response?.parameters?.uri;
+        tokens = extractTokensFromUri(uri);
+
+        // Riot is asking to sign in, with a form or by redirecting to one
+        if(json?.type === "auth" || !tokens[0] && /login/.test(uri)) return {success: false, rejected: true};
+        if(!tokens[0] || !tokens[1]) {
+            console.error(`Riot gave an unexpected answer to a sign-in! Status code ${fallback.statusCode}, type ${json?.type}, error ${json?.error || json?.errorCode}`);
+            return {success: false, temporary: true};
         }
-        if(json?.type !== "response") return {success: false};
-        tokens = extractTokensFromUri(json.response?.parameters?.uri);
-        if(!tokens[0] || !tokens[1]) return {success: false};
         Object.assign(cookies, parseSetCookie(fallback.headers['set-cookie']));
     }
 
+    // these replace the old cookies, so save them now in case something below fails
+    if(puuid) updateAccount(id, puuid, account => {
+        if(!hasSession(account, cookieHeader)) return;
+        account.auth.cookies = cookies;
+        account.checks = {...account.checks, rejections: 0, lastRejection: 0}; // the session works
+    });
+
     const user = await processAuthResponse(id, cookies, tokens);
+
+    if(puuid) {
+        // unlike addUser, this doesn't change which account is selected
+        updateAccount(id, puuid, account => {
+            if(!hasSession(account, stringifyCookies(cookies))) return; // signed in again or out in the meantime
+            account.auth = user.auth;
+            account.username = user.username;
+            account.region = user.region;
+            account.authFailures = 0;
+        });
+        return {success: Boolean(getAccountWithPuuid(id, puuid)?.auth)};
+    }
+
     if(!getAccountWithPuuid(id, user.puuid) && getNumberOfAccounts(id) >= config.maxAccountsPerUser) return {success: false, tooManyAccounts: true};
     addUser(user);
 
@@ -249,22 +292,53 @@ export const refreshToken = async (id, account=null) => {
     console.log(`Refreshing token for ${id}...`)
     let response = {success: false}
 
-    let user = getUser(id, account);
-    if(!user) return response;
+    const user = getUser(id, account);
+    if(!user?.auth) return response;
 
-    if(user.auth.cookies) {
-        response = await queueCookiesLogin(id, stringifyCookies(user.auth.cookies));
-        if(response.inQueue) response = await waitForAuthQueueResponse(response);
+    if(!user.auth.cookies) { // there is nothing to refresh it with
+        updateAccount(id, user.puuid, account => account.auth = null);
+        return response;
     }
+
+    const cookieHeader = stringifyCookies(user.auth.cookies);
+    response = await queueCookiesLogin(id, cookieHeader, user.puuid);
+    if(response.inQueue) response = await waitForAuthQueueResponse(response);
     if(response.error) throw response.error; // the request failed, so the cookies may still work
 
-    if(!response.success && !response.rateLimit) deleteUserAuth(user);
+    if(response.rejected) {
+        const saved = updateAccount(id, user.puuid, account => {
+            if(hasSession(account, cookieHeader)) countRejection(account);
+        });
+        // the user signed in again while this was running
+        if(saved?.auth?.cookies && !hasSession(saved, cookieHeader)) return {success: true};
+    }
 
     return response;
 }
 
+const countRejection = (account) => {
+    const checks = account.checks ||= {};
+    if(Date.now() - (checks.lastRejection || 0) < REJECTION_GAP) return;
 
+    checks.rejections = (checks.rejections || 0) + 1;
+    checks.lastRejection = Date.now();
+    console.log(`Riot rejected the session of ${account.username} (${checks.rejections}/${MAX_REJECTIONS})`);
+    if(checks.rejections < MAX_REJECTIONS) return;
 
+    const days = checks.signedInAt ? ((Date.now() - checks.signedInAt) / (24 * 60 * 60 * 1000)).toFixed(1) : "an unknown number of";
+    console.log(`The session of ${account.username} is closed, it lasted ${days} days`);
+    account.auth = null;
+    account.authFailures = 0; // now used to count the reminders
+    checks.rejections = checks.lastRejection = 0;
+}
+
+// Riot didn't accept the tokens. the cookies may still work, so get new tokens from them next time
+export const discardTokens = (user) => {
+    updateAccount(user.id, user.puuid, account => {
+        if(account.auth?.rso !== user.auth?.rso) return; // they were already replaced
+        account.auth = account.auth?.cookies ? {cookies: account.auth.cookies} : null;
+    });
+}
 
 const getUserAgent = async () => {
     // temporary bypass for Riot adding hCaptcha (see github issue #93)
@@ -282,9 +356,4 @@ const detectCloudflareBlock = (req) => {
     }
 
     return blocked;
-}
-
-export const deleteUserAuth = (user) => {
-    user.auth = null;
-    saveUser(user);
 }

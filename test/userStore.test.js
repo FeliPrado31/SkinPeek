@@ -19,8 +19,8 @@ const run = (code, key, options = {env: {...process.env, SKINPEEK_DATABASE_URL: 
     const result = spawnSync(process.execPath, ["--input-type=module", "-e", `
         import "${from("discord/bot.js")}"; // must be imported first, like in SkinPeek.js, because of circular imports
         import {initUserStore, flushUserStore, listUsersInStore} from "${from("misc/userStore.js")}";
-        import {addUser, deleteWholeUser, readUserJson} from "${from("valorant/accountSwitcher.js")}";
-        import {deleteUserAuth, getUser, User} from "${from("valorant/auth.js")}";
+        import {addUser, deleteWholeUser, readUserJson, updateAccount} from "${from("valorant/accountSwitcher.js")}";
+        import {getUser, User} from "${from("valorant/auth.js")}";
         const id = "${id}";
         try {
             await initUserStore();
@@ -79,7 +79,7 @@ test("users are kept encrypted in the database", {skip: !url && "TEST_DATABASE_U
     // after a restart the user is still there, and an expired session keeps the alerts
     result = run(`
         if(listUsersInStore().join() !== id || getUser(id).auth.cookies !== "${secret}") throw new Error("user was not loaded");
-        deleteUserAuth(getUser(id));`, key);
+        updateAccount(id, "p1", account => account.auth = null);`, key);
     assert.equal(result.status, 0, result.output);
     result = run(`const user = getUser(id); if(user.auth !== null || user.alerts.length !== 1) throw new Error("wrong user");`, key);
     assert.equal(result.status, 0, result.output);

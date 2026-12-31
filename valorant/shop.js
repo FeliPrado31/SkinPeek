@@ -1,5 +1,5 @@
 import fs from "fs";
-import { authUser, deleteUserAuth, getUser } from "./auth.js";
+import { authUser, discardTokens, getUser } from "./auth.js";
 import {
     discordTag,
     fetch,
@@ -13,10 +13,10 @@ import {
 import { addBundleData, addPrices, getSkin, getSkinFromSkinUuid } from "./cache.js";
 import { addStore } from "../misc/stats.js";
 import config from "../misc/config.js";
-import { deleteUser, saveUser } from "./accountSwitcher.js";
+import { saveUser } from "./accountSwitcher.js";
 import { mqGetShop, useMultiqueue } from "../misc/multiqueue.js";
 
-export const getShop = async (id, account = null) => {
+export const getShop = async (id, account = null, retry = true) => {
     if (useMultiqueue()) return await mqGetShop(id, account);
 
     const authSuccess = await authUser(id, account);
@@ -39,9 +39,14 @@ export const getShop = async (id, account = null) => {
 
     const json = JSON.parse(req.body);
     if (json.httpStatus === 400 && json.errorCode === "BAD_CLAIMS") {
-        deleteUserAuth(user);
-        return { success: false }
+        discardTokens(user);
+        return retry ? await getShop(id, account, false) : { success: false, temporary: true };
     } else if (isMaintenance(json)) return { success: false, maintenance: true };
+
+    if (!json.SkinsPanelLayout) {
+        console.error(`Riot didn't return a shop! Status code ${req.statusCode}, error ${json.errorCode}`);
+        return { success: false, temporary: true };
+    }
 
     // shop stats tracking
     try {
@@ -65,14 +70,14 @@ export const getShop = async (id, account = null) => {
     return { success: true, shop: json };
 }
 
-export const getOffers = async (id, account = null) => {
+export const getOffers = async (id, account = null, forAlerts = false) => {
     const shopCache = getShopCache(getPuuid(id, account), "offers");
     if (shopCache) return { success: true, cached: true, ...shopCache.offers };
 
     const resp = await getShop(id, account);
     if (!resp.success) return resp;
 
-    return await easterEggOffers(id, account, {
+    const offers = {
         success: true,
         offers: resp.shop.SkinsPanelLayout.SingleItemOffers,
         expires: Math.floor(Date.now() / 1000) + resp.shop.SkinsPanelLayout.SingleItemOffersRemainingDurationInSeconds,
@@ -86,7 +91,8 @@ export const getOffers = async (id, account = null) => {
             }),
             expires: Math.floor(Date.now() / 1000) + resp.shop.AccessoryStore.AccessoryStoreRemainingDurationInSeconds
         }
-    });
+    };
+    return forAlerts ? offers : await easterEggOffers(id, account, offers);
 }
 
 export const getBundles = async (id, account = null) => {
@@ -116,7 +122,7 @@ export const getNightMarket = async (id, account = null) => {
     return { success: true, ...formatNightMarket(resp.shop.BonusStore) };
 }
 
-export const getBalance = async (id, account = null) => {
+export const getBalance = async (id, account = null, retry = true) => {
     const authSuccess = await authUser(id, account);
     if (!authSuccess.success) return authSuccess;
 
@@ -135,8 +141,8 @@ export const getBalance = async (id, account = null) => {
 
     const json = JSON.parse(req.body);
     if (json.httpStatus === 400 && json.errorCode === "BAD_CLAIMS") {
-        deleteUser(id, account);
-        return { success: false };
+        discardTokens(user);
+        return retry ? await getBalance(id, account, false) : { success: false, temporary: true };
     } else if (isMaintenance(json)) return { success: false, maintenance: true };
 
     return {

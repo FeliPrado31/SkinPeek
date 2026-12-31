@@ -3,25 +3,24 @@ import {
     discordTag,
     fetchChannel,
     getChannelGuildId,
-    removeAlertActionRow,
     removeDupeAlerts,
     skinNameAndEmoji,
     wait,
     removeAlertButton
 } from "../misc/util.js";
-import {authUser, deleteUserAuth, getUser, getUserList} from "../valorant/auth.js";
+import {authUser, getUser, getUserList} from "../valorant/auth.js";
 import {getOffers} from "../valorant/shop.js";
 import {getSkin} from "../valorant/cache.js";
-import {alertsPageEmbed, authFailureMessage, basicEmbed, renderOffers, VAL_COLOR_1, skinEmbed} from "./embed.js";
+import {alertsPageEmbed, authFailureMessage, basicEmbed, renderOffers, switchAccountButtons, VAL_COLOR_1, skinEmbed} from "./embed.js";
 import {client} from "./bot.js";
 import config from "../misc/config.js";
 import {l, s} from "../misc/languages.js";
-import {readUserJson, saveUser} from "../valorant/accountSwitcher.js";
+import {readUserJson, saveUser, saveUserJson, updateAccount} from "../valorant/accountSwitcher.js";
 import {sendShardMessage} from "../misc/shardMessage.js";
 import {VPEmoji} from "./emoji.js";
 import {toComponentsV2} from "./components.js";
 import {getSetting} from "../misc/settings.js";
-import { ActionRowBuilder } from "discord.js";
+import {ActionRowBuilder, ButtonBuilder, ButtonStyle, DiscordAPIError} from "discord.js";
 
 /* Alert format: {
  *     uuid: skin uuid
@@ -33,6 +32,9 @@ import { ActionRowBuilder } from "discord.js";
 export const addAlert = (id, alert) => {
     const user = getUser(id);
     if(!user) return;
+
+    // without alerts the shop isn't checked, so an old date doesn't mean that a shop was missed
+    if(!user.alerts.length) delete user.checks.shopExpires;
 
     user.alerts.push(alert);
     saveUser(user);
@@ -96,278 +98,350 @@ export const removeAlert = (id, uuid, prefix) => {
     return alertCount > user.alerts.length;
 }
 
-export const checkAlerts = async () => {
+const HOUR = 60 * 60 * 1000;
+const DAY = 24 * HOUR;
+const DELAY_BEFORE_NOTICE = 6 * HOUR;
+
+let currentCheck = null;
+
+/* Checks the shops that weren't checked since they last changed. It runs when the shops change, but also when the bot
+ * starts, every 15 minutes and when someone signs in. So if a check fails or the bot was off, the next one makes up for it.
+ *  - onlyId: only check this user
+ *  - force: also check the shops that were already checked
+ */
+export const checkAlerts = async ({onlyId=null, force=false}={}) => {
     if(client.shard && !client.shard.ids.includes(0)) return; // only run on the first shard
 
-    console.log("Checking new shop skins for alerts...");
+    if(currentCheck && !onlyId && !force) return; // it's already running, and there is another one soon
+    while(currentCheck) await currentCheck;
 
-    try {
-        let shouldWait = false;
+    currentCheck = checkUsers(onlyId ? [onlyId] : getUserList(), force)
+        .catch(e => console.error("There was an error while trying to send alerts!", e))
+        .finally(() => currentCheck = null);
+    await currentCheck;
+}
 
-        for(const id of getUserList()) {
+const checkUsers = async (ids, force) => {
+    let checked = 0, failed = 0;
+    let shouldWait = false;
+
+    for(const id of ids) {
+        // the accounts can change during the check, so don't rely on their position
+        const puuids = readUserJson(id)?.accounts?.map(account => account.puuid) || [];
+        for(const puuid of puuids) {
             try {
-                let credsExpiredAlerts = false;
+                const due = whatToCheck(id, puuid, force);
+                if(!due) continue;
 
-                const userJson = readUserJson(id);
-                if(!userJson) continue;
-
-                const accountCount = userJson.accounts.length;
-                for(let i = 1; i <= accountCount; i++) {
-                    const {auth, authFailures} = userJson.accounts[i - 1];
-                    if(!auth && authFailures >= config.authFailureStrikes) continue; // logged out, or already told enough times
-                    const rawUserAlerts = alertsForUser(id, i);
-                    const dailyShopChannel = getSetting(id, "dailyShop");
-                    if(!rawUserAlerts?.length && !dailyShopChannel) continue;
-                    if(!rawUserAlerts?.length && dailyShopChannel && i !== userJson.currentAccount) continue;
-
-                    if(shouldWait) {
-                        await wait(config.delayBetweenAlerts); // to prevent being ratelimited
-                        shouldWait = false;
-                    }
-
-                    const valorantUser = getUser(id, i);
-                    const discordUser = client.users.cache.get(id);
-                    const discordUsername = discordUser ? discordUser.username : id;
-                    console.log(`Checking user ${discordUsername}'s ${valorantUser.username} account (${i}/${accountCount}) for alerts...`);
-
-                    const userAlerts = removeDupeAlerts(rawUserAlerts);
-                    if(userAlerts.length !== rawUserAlerts.length) {
-                        valorantUser.alerts = userAlerts;
-                        saveUser(valorantUser, i);
-                    }
-
-                    let offers;
-                    do { // retry loop in case of rate limit or maintenance
-                        offers = await getOffers(id, i);
-                        shouldWait = valorantUser.auth && !offers.cached;
-
-                        if(!offers.success) {
-                            if(offers.maintenance) {
-                                console.log("Valorant servers are under maintenance, waiting 15min before continuing alert checks...");
-                                await wait(15 * 60 * 1000);
-                            }
-
-                            else if(offers.rateLimit) {
-                                if(typeof offers.rateLimit !== "number") {
-                                    console.error("Riot is blocking this IP address, skipping this account until the next alert check!");
-                                    break;
-                                }
-
-                                const waitMs = offers.rateLimit - Date.now();
-                                console.error(`I got ratelimited while checking alerts for user ${id} #${i} for ${Math.floor(waitMs / 1000)}s!`);
-                                await wait(waitMs);
-                            }
-
-                            else {
-                                if(!credsExpiredAlerts) {
-                                    if(valorantUser.authFailures < config.authFailureStrikes) {
-                                        valorantUser.authFailures++;
-                                        credsExpiredAlerts = [...userAlerts];
-
-                                        // also tell users who only have the daily shop enabled
-                                        if(dailyShopChannel) credsExpiredAlerts.push({channel_id: dailyShopChannel});
-                                    }
-                                }
-
-                                deleteUserAuth(valorantUser);
-                                break;
-                            }
-                        }
-
-                    } while(!offers.success);
-
-                    if(offers.success && offers.offers) {
-                        if(dailyShopChannel && i === userJson.currentAccount) await sendDailyShop(id, offers, dailyShopChannel, valorantUser)
-                            .catch(e => console.error(`Could not send daily shop in ${dailyShopChannel}`, e));
-
-                        const positiveAlerts = userAlerts.filter(alert => offers.offers.includes(alert.uuid));
-                        if(positiveAlerts.length) await sendAlert(id, i, positiveAlerts, offers.expires);
-                    }
-                }
-
-                if(credsExpiredAlerts) {
-                    // user login is invalid
-                    const channelsSent = [];
-                    for(const alert of credsExpiredAlerts) {
-                        if(!channelsSent.includes(alert.channel_id)) {
-                            await sendCredentialsExpired(id, alert)
-                                .catch(e => console.error(`Could not send credentials notice in ${alert.channel_id}`, e));
-                            channelsSent.push(alert.channel_id);
-                        }
-                    }
-                }
+                if(shouldWait) await wait(config.delayBetweenAlerts); // to prevent being ratelimited
+                const result = await checkAccount(id, puuid, due);
+                shouldWait = result.usedRiot;
+                result.success ? checked++ : failed++;
             } catch(e) {
-                console.error("There was an error while trying to fetch and send alerts for user " + discordTag(id));
-                console.error(e);
+                // this shop will be checked again next time
+                failed++;
+                console.error("There was an error while trying to fetch and send alerts for user " + discordTag(id), e);
             }
         }
+    }
 
-        console.log("Finished checking alerts!");
+    if(checked || failed) console.log(`Finished checking alerts! ${checked} shops checked, ${failed} not checked`);
+}
+
+const findAccount = (id, puuid) => {
+    const json = readUserJson(id);
+    const index = json?.accounts?.findIndex(account => account.puuid === puuid) ?? -1;
+    return index === -1 ? {} : {json, number: index + 1, user: getUser(id, index + 1)};
+}
+
+const whatToCheck = (id, puuid, force) => {
+    const {json, number, user} = findAccount(id, puuid);
+    if(!user) return null;
+
+    const isDue = (expires) => force || !(expires > Date.now() / 1000);
+    const dailyShop = number === json.currentAccount && isDue(json.dailyShopExpires) && getSetting(id, "dailyShop");
+    const alerts = isDue(user.checks.shopExpires) ? removeDupeAlerts(user.alerts) : [];
+    if(!dailyShop && !alerts.length) return null;
+
+    if(!user.auth && !shouldRemind(user)) return null;
+    return {alerts, dailyShop};
+}
+
+const checkAccount = async (id, puuid, {alerts, dailyShop}) => {
+    let {number, user} = findAccount(id, puuid);
+    if(!user) return {success: false}; // it was deleted while waiting
+    console.log(`Checking user ${discordTag(id)}'s ${user.username} account for alerts...`);
+
+    const channels = [...new Set([...alerts.map(alert => alert.channel_id), dailyShop].filter(Boolean))];
+    const hadSession = Boolean(user.auth);
+
+    let offers;
+    try {
+        offers = hadSession ? await getOffers(id, number, true) : {success: false};
     } catch(e) {
-        // should I send messages in the discord channels?
-        console.error("There was an error while trying to send alerts!");
-        console.error(e);
+        console.error(`Could not fetch the shop of ${user.username}!`, e);
+        offers = {success: false};
+    }
+    const usedRiot = hadSession && !offers.cached;
+
+    // if an account was deleted in the meantime, this may be the shop of another one
+    const current = findAccount(id, puuid);
+    if(current.number !== number) return {success: false, usedRiot};
+    user = current.user;
+
+    if(!offers.success) {
+        if(!user.auth) {
+            if(shouldRemind(user)) await sendExpiredNotices(id, puuid, channels);
+        } else await noteDelay(id, puuid, channels, offers);
+        return {success: false, usedRiot};
+    }
+
+    if(alerts.length) {
+        const positiveAlerts = alerts.filter(alert => offers.offers.includes(alert.uuid));
+        if(positiveAlerts.length) await sendAlert(id, number, positiveAlerts, offers.expires);
+
+        // shops last a day, so there was at least one in between that nobody saw
+        const lastExpires = user.checks.shopExpires, thisStart = offers.expires - DAY / 1000;
+        if(lastExpires && thisStart - lastExpires > HOUR / 1000) {
+            await sendNotice(id, channels, user, s(user).info.SHOPS_MISSED.f({f: Math.floor(lastExpires), t: Math.floor(thisStart)}));
+        }
+    }
+
+    for(const key of alertsSent) if(key.startsWith(puuid + "/")) alertsSent.delete(key);
+    updateAccount(id, puuid, account => {
+        account.checks = {...account.checks, failingSince: 0, lastDelayNotice: 0};
+        if(alerts.length) account.checks.shopExpires = offers.expires;
+    });
+
+    // after saving the above, so that a problem here doesn't stop the alerts or repeat them
+    if(dailyShop) {
+        await sendDailyShop(id, offers, dailyShop, user);
+
+        const json = readUserJson(id);
+        if(json) saveUserJson(id, {...json, dailyShopExpires: offers.expires});
+    }
+    return {success: true, usedRiot};
+}
+
+// remind them on different days, and only a few times. /logout also stops the reminders
+const shouldRemind = (user) => user.authFailures < config.authFailureStrikes && Date.now() - (user.checks.lastExpiredNotice || 0) >= DAY;
+
+const sendExpiredNotices = async (id, puuid, channels) => {
+    const errors = await sendToEach(channels, channel_id => sendCredentialsExpired(id, {channel_id}, puuid));
+    if(errors.length === channels.length) throw errors[0]; // once is enough for them to know
+
+    updateAccount(id, puuid, account => {
+        if(account.auth) return; // signed in while the notices were being sent
+        account.authFailures = (account.authFailures || 0) + 1;
+        account.checks = {...account.checks, lastExpiredNotice: Date.now(), failingSince: 0};
+    });
+}
+
+// the shop couldn't be checked, but the session may still work. tell the user if this goes on for hours
+const noteDelay = async (id, puuid, channels, {maintenance, rateLimit, rejected}) => {
+    const reason = maintenance ? "maintenance" : rateLimit ? "rate limit" : rejected ? "session rejected" : "error";
+    const user = updateAccount(id, puuid, account => {
+        account.checks = {...account.checks, failingSince: account.checks?.failingSince || Date.now()};
+    });
+    if(!user) return;
+    console.log(`Could not check the shop of ${user.username} (${reason}), trying again in the next check`);
+
+    const {failingSince, lastDelayNotice} = user.checks;
+    if(Date.now() - failingSince < DELAY_BEFORE_NOTICE || Date.now() - (lastDelayNotice || 0) < DAY) return;
+
+    const saved = findAccount(id, puuid).user;
+    await sendNotice(id, channels, saved, s(saved).info.SHOP_DELAYED.f({t: Math.floor(failingSince / 1000)}));
+    updateAccount(id, puuid, account => account.checks.lastDelayNotice = Date.now());
+}
+
+const accountLine = (user) => {
+    if(readUserJson(user.id)?.accounts.length === 1) return "";
+    return "\n" + s(user).info.ACCOUNT_LINE.f({u: user.username}, user.id);
+}
+
+// one channel that fails doesn't stop the others
+const sendToEach = async (channels, send) => {
+    const errors = [];
+    for(const channel of channels) await send(channel).catch(e => errors.push(e));
+    return errors;
+}
+
+const sendNotice = async (id, channels, user, text) => {
+    const errors = await sendToEach(channels, async channel_id => deliver(id, await fetchChannel(channel_id), {
+        content: `<@${id}>`,
+        allowedMentions: {users: [id]},
+        embeds: [basicEmbed(text + accountLine(user))]
+    }));
+    if(errors.length === channels.length) throw errors[0]; // once is enough for them to know
+}
+
+const canReachUser = async (id, channel) => {
+    if(!channel) return false;
+    if(!canSendMessages(channel)) {
+        console.error(`Skipping channel ${channel.id}: cannot send messages there`);
+        return false;
+    }
+    if(!channel.guild) return true;
+
+    try {
+        await channel.guild.members.fetch(id);
+        return true;
+    } catch(e) {
+        return e.code !== 10007; // Unknown Member: the user left the server
     }
 }
 
-const writableChannel = (channel) => {
-    if(canSendMessages(channel)) return true;
-    console.error(`Skipping channel ${channel.id}: cannot send messages there`);
-    return false;
+// whether trying again later won't help, e.g. the channel was deleted. otherwise Discord or the connection is down
+const isRefusal = (e) => e instanceof DiscordAPIError && e.status < 500;
+
+// Sends a message in the channel, or in a DM if the user can't be reached there. Throws if it's worth trying again later
+const deliver = async (id, channel, message) => {
+    let channelError;
+    if(await canReachUser(id, channel)) {
+        try {
+            await channel.send(message);
+            return true;
+        } catch(e) {
+            channelError = e;
+            console.error(`Could not send a message in channel ${channel.id}, trying a DM instead`, e);
+        }
+    }
+
+    try {
+        const user = await client.users.fetch(id);
+        await user.send(message);
+        return true;
+    } catch(e) {
+        if(!isRefusal(e)) throw e;
+        if(channelError && !isRefusal(channelError)) throw channelError; // the channel may work later
+        console.error(`Could not reach user ${id} in their channel or in a DM! They won't know about this message:`, e.message);
+        return false;
+    }
 }
+
+// the channels that got an alert while another one failed, so that trying again doesn't repeat it
+const alertsSent = new Set();
 
 export const sendAlert = async (id, account, alerts, expires, tryOnOtherShard=true, alertsLength=alerts.length) => {
-    const user = client.users.cache.get(id);
-    const username = user ? user.username : id;
-
-    let filteredAlerts = {};
-    /* filteredAlerts looks like this:
-    {
-        "channelId1": [{uuid: "skinUUID", channel_id: "channelId1"}, {uuid: "skinUUID2", channel_id: "channelId1"}],
-        "channelId2": [{uuid: "skinUUID3", channel_id: "channelId2"}],
-        "channelId3": [{uuid: "skinUUID5", channel_id: "channelId3"}]
-    }
-    */
     const valorantUser = getUser(id, account);
     if(!valorantUser) return;
 
-    if(tryOnOtherShard)
-    for(const alert of alerts) {
-        if(!filteredAlerts[alert.channel_id]) filteredAlerts[alert.channel_id] = [alert];
-        else filteredAlerts[alert.channel_id].push(alert);
-    }
-    else filteredAlerts[alerts[0].channel_id] = alerts
+    const alertsPerChannel = {};
+    for(const alert of alerts) (alertsPerChannel[alert.channel_id] ||= []).push(alert);
 
-    for(const channel_id of Object.keys(filteredAlerts)) {
-        await sendToChannel(channel_id).catch(e => console.error(`Could not send alert in ${channel_id}`, e));
-    }
-
-    async function sendToChannel(channel_id) {
-        const message = {
-            content: `<@${id}>`,
-            allowedMentions: {users: [id]},
-            embeds: [],
-            components: []
-        };
-        const buttons = [];
-        const alertsArray = filteredAlerts[channel_id];
+    const errors = await sendToEach(Object.entries(alertsPerChannel), async ([channel_id, alertsArray]) => {
+        const key = `${valorantUser.puuid}/${channel_id}/${Math.round(expires / 3600)}`;
+        if(alertsSent.has(key)) return;
 
         const channel = await fetchChannel(channel_id);
-        if(!channel) {
-            if(client.shard && tryOnOtherShard) {
-                sendShardMessage({
-                    type: "alert",
-                    alerts: filteredAlerts[channel_id],
-                    id, account, expires, alertsLength
-                });
-            }
+        if(!channel && client.shard) {
+            if(tryOnOtherShard) await sendShardMessage({
+                type: "alert",
+                alerts: alertsArray,
+                id, account, expires, alertsLength
+            });
             return;
         }
-        if(!writableChannel(channel)) return;
 
-        console.log(`Sending alert for user ${username}...`);
+        console.log(`Sending alert for user ${discordTag(id)}...`);
+        await deliver(id, channel, await alertMessage(id, valorantUser, alertsArray, expires, alertsLength, channel));
+        alertsSent.add(key);
+    });
+    if(errors.length) throw errors[0]; // each channel has different skins, so try again
+}
 
-        if(alertsArray.length === alertsLength && alertsLength > 1)
+const alertMessage = async (id, valorantUser, alertsArray, expires, alertsLength, channel) => {
+    const message = {
+        content: `<@${id}>`,
+        allowedMentions: {users: [id]},
+        embeds: [],
+        components: []
+    };
+    const buttons = [];
+
+    if(alertsArray.length === alertsLength && alertsLength > 1)
+        message.embeds.push({
+            description: s(valorantUser).info.MULTIPLE_ALERT_HAPPENED.f({i: id, u: valorantUser.username, t: expires}, id),
+            color: VAL_COLOR_1
+        });
+    else if(alertsArray.length < alertsLength)
+        message.embeds.push({
+            description: s(valorantUser).info.MULTIPLE_ALERT_HAPPENED_ON_DIFF_CHANNEL.f({i: id, u: valorantUser.username, t: expires, cid: client.application?.commands.cache.find(c => c.name === "alerts")?.id || 0}, id),
+            color: VAL_COLOR_1
+        });
+
+    for(const alert of alertsArray) {
+        const skin = await getSkin(alert.uuid);
+        console.log(`User ${valorantUser.username} has the skin ${l(skin.names)} in their shop!`); //only we see it, no need to see the skin name in another language
+        if(alertsLength === 1){
             message.embeds.push({
-                description: s(valorantUser).info.MULTIPLE_ALERT_HAPPENED.f({i: id, u: valorantUser.username, t: expires}, id),
-                color: VAL_COLOR_1
+                description: s(valorantUser).info.ALERT_HAPPENED.f({i: id, u: valorantUser.username, s: await skinNameAndEmoji(skin, channel, valorantUser), t: expires}, id),
+                color: VAL_COLOR_1,
+                thumbnail: {
+                    url: skin.icon
+                }
             });
-            else if(alertsArray.length < alertsLength)
-            message.embeds.push({
-                description: s(valorantUser).info.MULTIPLE_ALERT_HAPPENED_ON_DIFF_CHANNEL.f({i: id, u: valorantUser.username, t: expires, cid: client.application.commands.cache.find(c => c.name === "alerts").id}, id),
-                color: VAL_COLOR_1
-            });
-        for(const alert of alertsArray) {
-            const skin = await getSkin(alert.uuid);
-            console.log(`User ${valorantUser.username} has the skin ${l(skin.names)} in their shop!`); //only we see it, no need to see the skin name in another language
-            if(alertsLength === 1){
-                message.embeds.push({
-                    description: s(valorantUser).info.ALERT_HAPPENED.f({i: id, u: valorantUser.username, s: await skinNameAndEmoji(skin, channel, valorantUser), t: expires}, id),
-                    color: VAL_COLOR_1,
-                    thumbnail: {
-                        url: skin.icon
-                    }
-                });
-                buttons.push(removeAlertButton(id, alert.uuid, s(valorantUser).info.REMOVE_ALERT_BUTTON, valorantUser.puuid))
-            } else {
-                message.embeds.push(await skinEmbed(alert.uuid, skin.price, id, await VPEmoji(id), channel))
-                let skinName = l(skin.names, id)
-                if (skinName.length > 80) skinName = skinName.slice(0, 76) + " ...";
-                buttons.push(removeAlertButton(id, alert.uuid, skinName, valorantUser.puuid))
-            }
+            buttons.push(removeAlertButton(id, alert.uuid, s(valorantUser).info.REMOVE_ALERT_BUTTON, valorantUser.puuid))
+        } else {
+            message.embeds.push(await skinEmbed(alert.uuid, skin.price, id, await VPEmoji(id), channel))
+            let skinName = l(skin.names, id)
+            if (skinName.length > 80) skinName = skinName.slice(0, 76) + " ...";
+            buttons.push(removeAlertButton(id, alert.uuid, skinName, valorantUser.puuid))
         }
-        message.components.push(new ActionRowBuilder().addComponents(buttons.map(i=>i)))
-        await channel.send(message);
+    }
+    message.components.push(new ActionRowBuilder().addComponents(buttons));
+    return message;
+}
+
+const signInRow = (id) => new ActionRowBuilder().addComponents(
+    new ButtonBuilder().setCustomId(`signin/${id}`).setStyle(ButtonStyle.Primary).setLabel(s(id).info.SIGN_IN_BUTTON).setEmoji("🔑"));
+
+// what someone sees when their alerts don't work because they're signed out
+export const signedOutMessage = (id, user) => {
+    const {info} = s(id), count = user.alerts.length;
+    const text = count === 0 ? info.SIGNED_OUT : count === 1 ? info.ALERTS_PAUSED_ONE : info.ALERTS_PAUSED.f({n: count});
+    return {
+        embeds: [basicEmbed(text + accountLine(user))],
+        components: [signInRow(id)]
     }
 }
 
-export const sendCredentialsExpired = async (id, alert, tryOnOtherShard=true) => {
+export const sendCredentialsExpired = async (id, alert, puuid=getUser(id)?.puuid, tryOnOtherShard=true) => {
     const channel = await fetchChannel(alert.channel_id);
-    if(!channel) {
-        if(client.shard && tryOnOtherShard) {
-            sendShardMessage({
-                type: "credentialsExpired",
-                id, alert
-            });
-            return;
-        }
-
-        const user = await client.users.fetch(id).catch(() => {});
-        if(user) console.error(`Please tell ${user.tag} that their credentials have expired, and that they should use /cookies again. (I can't find the channel where the alert was set up)`);
+    if(!channel && client.shard) {
+        if(tryOnOtherShard) await sendShardMessage({
+            type: "credentialsExpired",
+            id, alert, puuid
+        });
         return;
     }
 
-    if(!writableChannel(channel)) return;
-    if(channel.guild) {
-        const memberInGuild = await channel.guild.members.fetch(id).catch(() => {});
-        if(!memberInGuild) return; // the user is no longer in that guild
-    }
+    const {user} = findAccount(id, puuid);
+    if(!user) return;
 
-    const valorantUser = getUser(id);
-    if(!valorantUser) return;
-
-    await channel.send({
+    await deliver(id, channel, {
         content: `<@${id}>`,
         allowedMentions: {users: [id]},
-        embeds: [{
-            description: s(valorantUser).error.AUTH_ERROR_ALERTS_HAPPENED.f({u: id}),
-            color: VAL_COLOR_1,
-        }]
-    }).catch(async e => {
-        console.error(`Could not send message in #${channel.name}! Do I have the right role?`);
-
-        try { // try to log the alert to the console
-            const user = await client.users.fetch(id).catch(() => {});
-            if(user) console.error(`Please tell ${user.tag} that their credentials have expired, and that they should use /cookies again. Also tell them that they should fix their perms.`);
-        } catch(e) {}
-
-        console.error(e);
+        ...signedOutMessage(id, user)
     });
 }
 
 export const sendDailyShop = async (id, shop, channelId, valorantUser, tryOnOtherShard=true) => {
     const channel = await fetchChannel(channelId);
-    if(!channel) {
-        if(client.shard && tryOnOtherShard) {
-            sendShardMessage({
-                type: "dailyShop",
-                id, shop, channelId, valorantUser
-            });
-            return;
-        }
-
-        const user = await client.users.fetch(id).catch(() => {});
-        if(user) console.error(`Please tell ${user.tag} that the daily shop is out! (I can't find the channel where the alert was set up)`);
+    if(!channel && client.shard) {
+        if(tryOnOtherShard) await sendShardMessage({
+            type: "dailyShop",
+            id, shop, channelId, valorantUser
+        });
         return;
     }
 
-    if(!writableChannel(channel)) return;
     const shouldPing = getSetting(id, "pingOnAutoDailyShop");
     const content = shouldPing ? `<@${id}>` : null;
     const allowedMentions = {users: shouldPing ? [id] : []};
 
     const rendered = await renderOffers(shop, id, valorantUser, await VPEmoji(id));
-    await channel.send(toComponentsV2({content, allowedMentions, ...rendered}));
+    await deliver(id, channel, toComponentsV2({content, allowedMentions, ...rendered}));
 }
 
 export const testAlerts = async (interaction) => {
@@ -386,9 +460,18 @@ export const testAlerts = async (interaction) => {
     }
 }
 
-export const fetchAlerts = async (interaction) => {
+// signs the user in, and returns what to tell them if that didn't work
+export const alertsAuthFailure = async (interaction) => {
     const auth = await authUser(interaction.user.id);
-    if(!auth.success) return authFailureMessage(interaction, auth, s(interaction).error.AUTH_ERROR_ALERTS);
+    if(auth.success) return null;
+    if(auth.maintenance || auth.rateLimit || auth.temporary) return authFailureMessage(interaction, auth);
+
+    return signedOutMessage(interaction.user.id, getUser(interaction.user.id));
+}
+
+export const fetchAlerts = async (interaction) => {
+    const failure = await alertsAuthFailure(interaction);
+    if(failure) return {...failure, components: [...(failure.components || []), ...switchAccountButtons(interaction, "alerts")]};
 
     const emojiString = await VPEmoji(interaction);
 

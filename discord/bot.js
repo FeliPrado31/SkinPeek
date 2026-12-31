@@ -46,6 +46,7 @@ import { getSkin, fetchData, searchSkin, searchBundle, getBundle, clearCache } f
 import {
     addAlert,
     alertExists,
+    alertsAuthFailure,
     alertsPerChannelPerGuild,
     checkAlerts,
     fetchAlerts,
@@ -128,7 +129,9 @@ client.once(Events.ClientReady, async () => {
         .then(() => console.log("Fetched latest Riot user-agent!"))
         .catch(e => console.error("Could not fetch the latest Riot version!", e))
         .then(() => fetchData())
-        .then(() => console.log("Skins loaded!"));
+        .then(() => console.log("Skins loaded!"))
+        .catch(e => console.error("Could not load the skins!", e))
+        .then(() => { if (config.refreshSkins) return checkAlerts(); }); // in case the bot was off when the shops changed
     initProxyManager().then(() => {
         if (getProxyManager().enabled) {
             console.log(`Proxy manager loaded ${getProxyManager().allProxies.length} proxies!`);
@@ -170,7 +173,10 @@ export const scheduleTasks = () => {
     console.log("Scheduling tasks...");
 
     // check alerts every day at 00:00:10 GMT
-    if (config.refreshSkins) cronTasks.push(cron.schedule(config.refreshSkins, checkAlerts, { timezone: "GMT" }));
+    if (config.refreshSkins) cronTasks.push(cron.schedule(config.refreshSkins, () => checkAlerts(), { timezone: "GMT" }));
+
+    // check the shops that couldn't be checked before, every 15mins
+    if (config.refreshSkins && config.retryAlerts) cronTasks.push(cron.schedule(config.retryAlerts, () => checkAlerts(), { timezone: "GMT" }));
 
     // check for new valorant version every 15mins
     if (config.checkGameVersion) cronTasks.push(cron.schedule(config.checkGameVersion, () => fetchData(null, true)));
@@ -597,7 +603,7 @@ client.on(Events.MessageCreate, async (message) => {
             await message.reply("Set the status to `" + config.status + "`!");
         } else if (content === "!forcealerts") {
             if (!client.shard || client.shard.ids.includes(0)) {
-                await checkAlerts();
+                await checkAlerts({ force: true });
                 await message.reply("Checked alerts!");
             }
             else {
@@ -856,8 +862,8 @@ client.on(Events.InteractionCreate, async (interaction) => {
 
                     await defer(interaction);
 
-                    const auth = await authUser(interaction.user.id);
-                    if (!auth.success) return await answer(interaction, authFailureMessage(interaction, auth, s(interaction).error.AUTH_ERROR_ALERTS));
+                    const failure = await alertsAuthFailure(interaction);
+                    if (failure) return await answer(interaction, failure);
 
                     const searchQuery = interaction.options.get("skin").value
                     const searchResults = await searchSkin(searchQuery, interaction.locale, 25);
@@ -963,8 +969,8 @@ client.on(Events.InteractionCreate, async (interaction) => {
 
                     await defer(interaction);
 
-                    const auth = await authUser(interaction.user.id);
-                    if (!auth.success) return await answer(interaction, authFailureMessage(interaction, auth, s(interaction).error.AUTH_ERROR_ALERTS));
+                    const failure = await alertsAuthFailure(interaction);
+                    if (failure) return await answer(interaction, failure);
 
                     const success = await testAlerts(interaction);
 
@@ -1410,6 +1416,14 @@ client.on(Events.InteractionCreate, async (interaction) => {
                 } else {
                     await interaction.reply({ embeds: [basicEmbed(s(interaction).error.GHOST_ALERT)], flags: MessageFlags.Ephemeral });
                 }
+            } else if (interaction.customId.startsWith("signin/")) {
+                const [, id] = interaction.customId.split('/');
+                if (id !== interaction.user.id) return await interaction.reply({
+                    embeds: [basicEmbed(s(interaction).error.NOT_UR_MESSAGE_GENERIC)],
+                    flags: MessageFlags.Ephemeral
+                });
+
+                await interaction.showModal(cookiesModal(interaction));
             } else if (interaction.customId.startsWith("changealertspage")) {
                 const [, id, pageIndex] = interaction.customId.split('/');
 
@@ -1665,8 +1679,14 @@ const loginWithCookies = async (interaction, cookies) => {
     if (success.success && user) {
         console.log(`${interaction.user.tag} logged in as ${user.username} using cookies`)
         embed = basicEmbed(s(interaction).info.LOGGED_IN.f({ u: user.username }));
+
+        // they may have missed today's shop while signed out
+        if (config.refreshSkins) checkAlerts({ onlyId: interaction.user.id });
     } else if (success.tooManyAccounts) {
         embed = basicEmbed(s(interaction).error.TOO_MANY_ACCOUNTS.f({ n: config.maxAccountsPerUser }));
+    } else if (success.rateLimit || success.temporary) {
+        console.log(`${interaction.user.tag} could not log in, because Riot didn't answer properly`);
+        embed = basicEmbed(s(interaction).error.RIOT_UNAVAILABLE);
     } else {
         console.log(`${interaction.user.tag} cookies login failed`);
         embed = basicEmbed(s(interaction).error.INVALID_COOKIES);

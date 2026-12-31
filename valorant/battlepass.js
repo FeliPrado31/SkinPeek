@@ -1,5 +1,5 @@
 
-import {authUser, deleteUserAuth, getUser} from "./auth.js";
+import {authUser, discardTokens, getUser} from "./auth.js";
 import {fetch, isMaintenance, riotClientHeaders, userRegion} from "../misc/util.js";
 import {getBattlepassInfo, getBuddy, getCard, getSkin, getSpray, getValorantVersion} from "./cache.js";
 import {renderBattlepass} from "../discord/embed.js";
@@ -137,8 +137,8 @@ export const getBattlepassProgress = async (interaction, maxlevel, id=interactio
 
     const json = JSON.parse(req.body);
     if (json.httpStatus === 400 && json.errorCode === "BAD_CLAIMS") {
-        deleteUserAuth(user);
-        return { success: false };
+        discardTokens(user);
+        return { success: false, temporary: true };
     } else if (isMaintenance(json))
         return { success: false, maintenance: true };
 

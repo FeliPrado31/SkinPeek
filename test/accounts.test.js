@@ -3,9 +3,9 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import {Events} from "discord.js";
+import {DiscordAPIError, Events} from "discord.js";
 import {client} from "../discord/bot.js";
-import {checkAlerts, removeAlert, sendAlert, sendCredentialsExpired, sendDailyShop} from "../discord/alerts.js";
+import {checkAlerts, removeAlert, sendCredentialsExpired} from "../discord/alerts.js";
 import config from "../misc/config.js";
 import {removeSavedPasswords} from "../valorant/auth.js";
 import {deleteUser, logoutUser, findTargetAccountIndex, readUserJson, saveUserJson, switchAccount} from "../valorant/accountSwitcher.js";
@@ -69,12 +69,16 @@ test("logout targets one account and skips it during scheduled checks", async t 
 test("expired credentials are reported until the strike limit", async t => {
     config.authFailureStrikes = 2;
     saveUserJson("1", {currentAccount: 1, accounts: [player("first")]});
+    saveUserJson("1", {currentAccount: 1, accounts: [{...player("first"), auth: null}]});
     const send = t.mock.fn(async () => {});
     t.mock.method(client.channels, "fetch", async () => ({send}));
-    t.mock.method(client.users, "fetch", async () => null);
+    let now = Date.now();
+    t.mock.method(Date, "now", () => now);
     for(const expected of [1, 2, 2]) {
         await checkAlerts();
+        await checkAlerts(); // only once per day
         assert.equal(send.mock.callCount(), expected);
+        now += 24 * 60 * 60 * 1000;
     }
 });
 
@@ -86,20 +90,22 @@ test("remove buttons follow the account and old buttons use the current one", ()
     assert.deepEqual(readUserJson("1").accounts[0].alerts, []);
 });
 
-test("blocked channels are logged once per attempt without sending or fetching members", async t => {
+const refuse = async () => { throw new DiscordAPIError({code: 50007, message: "Cannot send messages to this user"}, 50007, 403, "POST", "", {}); };
+
+test("messages go to a DM when the channel is blocked", async t => {
     const request = t.mock.fn();
     const channel = {id: "channel", flags: 1 << 17, guild: {members: {fetch: request}}, send: request};
     t.mock.method(client.channels, "fetch", async () => channel);
-    const log = t.mock.method(console, "error", () => {});
-    await sendAlert("1", 1, [alert], 0);
+    t.mock.method(console, "error", () => {});
+    const dm = t.mock.fn();
+    t.mock.method(client.users, "fetch", async () => ({send: dm}));
     await sendCredentialsExpired("1", alert);
-    await sendDailyShop("1", {}, "channel", player("abc"));
     assert.equal(request.mock.callCount(), 0);
-    assert.equal(log.mock.callCount(), 3);
+    assert.equal(dm.mock.callCount(), 1);
 });
 
 test("a failed credentials notice does not stop the next destination", async t => {
-    const account = player("first");
+    const account = {...player("first"), auth: null};
     account.alerts.push({...alert, channel_id: "other", uuid: "other"});
     saveUserJson("1", {currentAccount: 1, accounts: [account]});
     config.authFailureStrikes = 3;
@@ -111,7 +117,7 @@ test("a failed credentials notice does not stop the next destination", async t =
             sent.push(message.allowedMentions);
         }
     }));
-    t.mock.method(client.users, "fetch", async () => null);
+    t.mock.method(client.users, "fetch", async () => ({send: refuse}));
     await checkAlerts();
     assert.deepEqual(sent, [{users: ["1"]}]);
 });

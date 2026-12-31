@@ -26,14 +26,15 @@ export const startAuthQueue = () => {
     if(config.useLoginQueue) authQueueInterval = setInterval(processAuthQueue, config.loginQueueInterval);
 }
 
-export const queueCookiesLogin = async (id, cookies) => {
-    if(!config.useLoginQueue) return await redeemCookies(id, cookies);
-    if(useMultiqueue()) return {inQueue: false, ...await mqLoginCookies(id, cookies)};
+// puuid: the account to refresh, or null if the user is signing in
+export const queueCookiesLogin = async (id, cookies, puuid=null) => {
+    if(!config.useLoginQueue) return await redeemCookies(id, cookies, puuid);
+    if(useMultiqueue()) return {inQueue: false, ...await mqLoginCookies(id, cookies, puuid)};
 
     const c = queueCounter++;
     queue.push({
         operation: Operations.COOKIES,
-        c, id, cookies
+        c, id, cookies, puuid
     });
     console.log(`Added cookie login to auth queue for user ${id} (c=${c})`);
 
@@ -69,7 +70,7 @@ export const processAuthQueue = async () => {
     try {
         switch (item.operation) {
             case Operations.COOKIES:
-                result = await redeemCookies(item.id, item.cookies);
+                result = await redeemCookies(item.id, item.cookies, item.puuid);
                 break;
             case Operations.NULL:
                 await wait(item.timeout);
