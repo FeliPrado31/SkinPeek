@@ -108,5 +108,4 @@ The bot only works while the PC is on and awake. Without `DATABASE_URL`, the acc
 - Anyone with access to the server or to Dokploy could reach both the key and the data. Turn on two-factor authentication.
 - If the key is lost or changed, the bot won't start with the old data. Empty the `skinpeek_users` table and use `/cookies` again.
 - The database can only be reached from the bot's container. If you use an external database instead, the connection is encrypted and its certificate is always checked.
-- Leave `storePasswords` off.
 - The bot runs as an unprivileged user. Its health check is only reachable from its own container, and it opens no ports to the internet.
