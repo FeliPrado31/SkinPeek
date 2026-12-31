@@ -148,6 +148,11 @@ export const checkAlerts = async () => {
                             }
 
                             else if(offers.rateLimit) {
+                                if(typeof offers.rateLimit !== "number") {
+                                    console.error("Riot is blocking this IP address, skipping this account until the next alert check!");
+                                    break;
+                                }
+
                                 const waitMs = offers.rateLimit - Date.now();
                                 console.error(`I got ratelimited while checking alerts for user ${id} #${i} for ${Math.floor(waitMs / 1000)}s!`);
                                 await wait(waitMs);
@@ -157,7 +162,10 @@ export const checkAlerts = async () => {
                                 if(!credsExpiredAlerts) {
                                     if(valorantUser.authFailures < config.authFailureStrikes) {
                                         valorantUser.authFailures++;
-                                        credsExpiredAlerts = userAlerts;
+                                        credsExpiredAlerts = [...userAlerts];
+
+                                        // also tell users who only have the daily shop enabled
+                                        if(dailyShopChannel) credsExpiredAlerts.push({channel_id: dailyShopChannel});
                                     }
                                 }
 

@@ -5,8 +5,9 @@ import {
     extractTokensFromUri,
     tokenExpiry,
     decodeToken,
-    ensureUsersFolder, wait
+    wait
 } from "../misc/util.js";
+import {listUsersInStore} from "../misc/userStore.js";
 import config from "../misc/config.js";
 import {randomUUID} from "crypto";
 import fs from "fs";
@@ -96,11 +97,7 @@ export const getUser = (id, account=null) => {
     }
 }
 
-const userFilenameRegex = /\d+\.json/
-export const getUserList = () => {
-    ensureUsersFolder();
-    return fs.readdirSync("data/users").filter(filename => userFilenameRegex.test(filename)).map(filename => filename.replace(".json", ""));
-}
+export const getUserList = () => listUsersInStore();
 
 export const authUser = async (id, account=null) => {
     // doesn't check if token is valid, only checks it hasn't expired

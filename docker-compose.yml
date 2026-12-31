@@ -1,10 +1,20 @@
-version: '3.8'
-
 services:
   bot:
-    image: ghcr.io/giorgi-o/skinpeek/skinpeek
-    restart: unless-stopped
-    volumes:
-      - ./config.json:/usr/app/config.json
-      - ./data:/usr/app/data
+    build: .
+    image: skinpeek
     container_name: skinpeek_bot
+    restart: unless-stopped
+    init: true
+    stop_grace_period: 30s
+    env_file:
+      - path: .env
+        required: false # the settings can also be in data/config.json
+    security_opt:
+      - no-new-privileges:true
+    volumes:
+      - ./data:/usr/app/data
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "3"

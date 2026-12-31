@@ -1,5 +1,8 @@
+import fs from "fs";
 import {loadConfig} from "./misc/config.js";
-import {startBot} from "./discord/bot.js";
+import {client, startBot} from "./discord/bot.js";
+import {flushUserStore, initUserStore} from "./misc/userStore.js";
+import {startHealthServer} from "./misc/health.js";
 import {loadLogger} from "./misc/logger.js";
 import {removeSavedPasswords, transferUserDataFromOldUsersJson} from "./valorant/auth.js";
 
@@ -19,6 +22,26 @@ import {removeSavedPasswords, transferUserDataFromOldUsersJson} from "./valorant
 const config = loadConfig();
 if(config) {
     loadLogger();
+    fs.mkdirSync("data/shopCache", {recursive: true}); // used even if the users are in a database
+
+    try {
+        await initUserStore();
+    } catch(e) {
+        console.error("Could not load the users!", e.message);
+        process.exit(1);
+    }
+
+    startHealthServer();
+
+    for(const signal of ["SIGINT", "SIGTERM"]) process.once(signal, async () => {
+        console.log(`Received ${signal}, stopping...`);
+        client.removeAllListeners("shardDisconnect"); // it exits right away, because it expects a lost connection
+        await client.destroy().catch(() => {});
+        const saved = await flushUserStore();
+        if(!saved) console.error("Some users could not be saved to the database!");
+        process.exit(saved ? 0 : 1);
+    });
+
     transferUserDataFromOldUsersJson();
     removeSavedPasswords();
     startBot();

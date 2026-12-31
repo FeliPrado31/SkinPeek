@@ -1,6 +1,7 @@
 {
   "translation_by": "Put your name here if translating :)",
   "error":{
+    "NOT_SAVED_YET": "**This change isn't saved yet**, because the bot can't reach its database. It will keep trying, but check again later and repeat the command if needed.",
     "NOT_REGISTERED": "**You're not registered with the bot!** Try `/cookies`.",
     "NOT_REGISTERED_OTHER": "**That user is not registered with the bot!**",
     "INVALID_COOKIES": "**That didn't work!** Copy the value of the `ssid` cookie from auth.riotgames.com and paste it in `/cookies`. If it still fails, sign in to Riot again to get a new one.",
@@ -20,7 +21,7 @@
     "AUTH_ERROR_COLLECTION": "**Couldn't fetch your skin collection**, most likely you got logged out. Try logging in again.",
     "AUTH_ERROR_COLLECTION_OTHER": "**Couldn't fetch {u}'s skin collection**, most likely they got logged out. Tell them to login again.",
     "AUTH_ERROR_ALERTS": "**Your alerts won't work because you got logged out!** Please `/cookies` again.",
-    "AUTH_ERROR_ALERTS_HAPPENED": "**<@{u}> I couldn't check your alerts!** Did you change your password?\nPlease `/cookies` again.",
+    "AUTH_ERROR_ALERTS_HAPPENED": "**<@{u}> I couldn't check your alerts!** Your Riot session expired.\nPlease log in again with `/cookies`.",
     "AUTH_ERROR_GENERIC": "**There was an auth error trying to do that**, most likely you got logged out. Try logging in again.",
     "SKIN_NOT_FOUND": "**Couldn't find a skin with that name!** Check the spelling and try again.",
     "BUNDLE_NOT_FOUND": "**Couldn't find a bundle with that name!** Check the spelling and try again.",

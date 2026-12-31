@@ -1,6 +1,6 @@
 import config from "../misc/config.js";
 
-/* Client for HenrikDev's unofficial Valorant API, which /profile uses. Needs a key (HDevToken in config.json).
+/* Client for HenrikDev's unofficial Valorant API, which /profile uses. Needs a key (SKINPEEK_HENRIKDEV_KEY).
  * Docs: https://docs.henrikdev.xyz
  *
  * The key allows a number of requests per minute for the whole bot. One call can use up several of them, because

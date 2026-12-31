@@ -1,6 +1,7 @@
 {
     "translation_by": "Rxven <3",
     "error":{
+      "NOT_SAVED_YET": "**Este cambio aún no se ha guardado**, porque el bot no puede conectar con su base de datos. Lo seguirá intentando, pero compruébalo más tarde y repite el comando si hace falta.",
       "NOT_REGISTERED": "**¡No estás registrado con el bot!** Prueba `/cookies`.",
       "INVALID_COOKIES": "**¡Eso no funcionó!** Copia el valor de la cookie `ssid` de auth.riotgames.com y pégalo en `/cookies`. Si sigue fallando, vuelve a iniciar sesión en Riot para obtener una nueva.",
       "TOO_FAST": "**¡Más despacio!** Podrás volver a usar el bot <t:{t}:R>.",
@@ -16,7 +17,7 @@
       "AUTH_ERROR_BALANCE": "**No se pudo obtener su saldo**, lo más probable es que se desconectó. Intente iniciar sesión de nuevo.",
       "AUTH_ERROR_BPASS": "**No se pudo obtener el progreso de tu pase de batalla**, lo más probable es que te hayas desconectado. Intente iniciar sesión de nuevo.",
       "AUTH_ERROR_ALERTS": "**¡Tus alertas no funcionarán porque te desconectaste!** Por favor `/cookies` otra vez.",
-      "AUTH_ERROR_ALERTS_HAPPENED": "**<@{u}> ¡No pude revisar tus alertas!** ¿Cambió su contraseña?\nPor favor `/cookies` otra vez.",
+      "AUTH_ERROR_ALERTS_HAPPENED": "**<@{u}> ¡No pude revisar tus alertas!** Tu sesión de Riot venció.\nVuelve a entrar con `/cookies`.",
       "SKIN_NOT_FOUND": "**¡No se pudo encontrar un aspecto con ese nombre!** Revisa la ortografía y inténtalo de nuevo.",
       "BUNDLE_NOT_FOUND": "**¡No se pudo encontrar un paquete con ese nombre!** Revisa la ortografía y inténtalo de nuevo.",
       "UNKNOWN_ITEM_TYPE": "**¡Tipo de artículo desconocido!** `{t}`",

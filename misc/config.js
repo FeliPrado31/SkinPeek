@@ -3,34 +3,51 @@ import fs from "fs";
 export let config = {};
 export default config;
 
-export const loadConfig = (filename="config.json") => {
-    let loadedConfig;
+/* Every setting can come from an environment variable, or from a .env file in the bot's folder. They are named after the
+ * setting, e.g. SKINPEEK_LOG_TO_CHANNEL for logToChannel. The defaults are at the bottom of loadConfig().
+ * config.json is optional: it holds what admins change with !config, and still works for bots that were set up with it.
+ * If a setting is in both places, the environment is used, and it is removed from config.json.
+ */
+const configPath = process.env.SKINPEEK_CONFIG || "config.json";
+const otherVariables = ["SKINPEEK_CONFIG", "SKINPEEK_HEALTH_PORT", "SKINPEEK_DATABASE_URL", "SKINPEEK_DATABASE_CA_CERT", "SKINPEEK_ENCRYPTION_KEY",
+    "SKINPEEK_ALERT_WEBHOOK_URL", "SKINPEEK_HEARTBEAT_URL"];
 
+// these can't be read or changed from Discord
+export const secretSettings = ["token", "HDevToken", "githubToken"];
+
+export const envName = (setting) => {
+    if(setting === "HDevToken") return "SKINPEEK_HENRIKDEV_KEY";
+    return "SKINPEEK_" + setting.replace(/(?<!^)[A-Z]/g, letter => "_" + letter).toUpperCase();
+}
+
+// an empty variable is the same as no variable
+export const isFromEnv = (setting) => Boolean(process.env[envName(setting)]);
+
+const defaults = {};
+let savedSettings = []; // the settings that are in config.json
+
+const loadEnvFile = () => {
     try {
-        loadedConfig = fs.readFileSync(filename, 'utf-8');
+        process.loadEnvFile(".env"); // doesn't replace variables that are already set
     } catch(e) {
-        try {
-            fs.readFileSync(filename + ".example", 'utf-8');
-            console.error(`You forgot to rename ${filename}.example to ${filename}!`);
-            console.error(`(Hint: If you can only see ${filename}, try enabling "file name extensions" in file explorer)`)
-        } catch(e1) {
-            console.error(`Could not find ${filename}!`, e);
-        }
-        return;
+        if(e.code !== "ENOENT") console.error("Could not read the .env file!", e.message);
     }
+}
 
+export const loadConfig = (filename=configPath) => {
+    loadEnvFile();
+
+    let loadedConfig = {};
     try {
-        loadedConfig = JSON.parse(loadedConfig);
-    } catch (e) {return console.error(`Could not JSON parse ${filename}! Is it corrupt?`, e)}
-
-    if(!loadedConfig.token || loadedConfig.token === "token goes here")
-        return console.error("You forgot to put your bot token in config.json!");
-
-    if(loadedConfig.HDevTokenAlert && !loadedConfig.HDevToken || loadedConfig.HDevToken === ""){
-        console.error("Looks like you didn't put a HDevToken in config.json!");
-        console.error("The /profile command won't work without one. To get a key, see https://discord.gg/B7AarTMZMK");
-        console.error("If you don't want to see this notification again, set HDevTokenAlert to false in config.json");
+        loadedConfig = JSON.parse(fs.readFileSync(filename, "utf-8"));
+    } catch(e) {
+        if(e.code !== "ENOENT") return console.error(`Could not read ${filename}! Is it corrupt?`, e);
     }
+
+    if(!isFromEnv("token") && (!loadedConfig.token || loadedConfig.token === "token goes here"))
+        return console.error("There is no bot token! Copy .env.example to .env, and put your token in SKINPEEK_TOKEN.");
+
+    savedSettings = Object.keys(loadedConfig);
 
     // backwards compatibility
     loadedConfig.fetchSkinPrices = loadedConfig.showSkinPrices;
@@ -88,16 +105,40 @@ export const loadConfig = (filename="config.json") => {
     applyConfig(loadedConfig, "logFrequency", "*/10 * * * * *");
     applyConfig(loadedConfig, "logUrls", false);
 
-    saveConfig(filename, config);
+    if(config.HDevTokenAlert && !config.HDevToken) {
+        console.error("The /profile command won't work, because SKINPEEK_HENRIKDEV_KEY is not set. To get a key, see https://discord.gg/B7AarTMZMK");
+        console.error("If you don't want to see this message again, set SKINPEEK_H_DEV_TOKEN_ALERT to false");
+    }
+
+    for(const name of Object.keys(process.env)) {
+        if(name.startsWith("SKINPEEK_") && !otherVariables.includes(name) && !Object.keys(defaults).some(setting => envName(setting) === name))
+            console.warn(`There is no setting called ${name}, is it a typo?`);
+    }
+
+    if(savedSettings.some(isFromEnv)) saveConfig(filename);
 
     return config;
 }
 
-export const saveConfig = (filename="config.json", configToSave) => {
-    fs.writeFileSync(filename, JSON.stringify(configToSave || config, null, 2));
+// only saves what was changed, and never what comes from the environment
+export const saveConfig = (filename=configPath) => {
+    const toSave = Object.entries(config).filter(([name, value]) => !isFromEnv(name) && (savedSettings.includes(name) || value !== defaults[name]));
+    fs.writeFileSync(filename, JSON.stringify(Object.fromEntries(toSave), null, 2));
 }
 
 const applyConfig = (loadedConfig, name, defaultValue) => {
-    if(loadedConfig[name] === undefined) config[name] = defaultValue;
+    defaults[name] = defaultValue;
+    if(isFromEnv(name)) config[name] = parseEnv(name, defaultValue);
+    else if(loadedConfig[name] === undefined) config[name] = defaultValue;
     else config[name] = loadedConfig[name];
+}
+
+const parseEnv = (setting, defaultValue) => {
+    const value = process.env[envName(setting)];
+    if(typeof defaultValue === "boolean" && ["true", "false"].includes(value.toLowerCase())) return value.toLowerCase() === "true";
+    if(typeof defaultValue === "number" && Number.isFinite(Number(value))) return Number(value);
+    if(typeof defaultValue === "string") return value;
+
+    console.error(`${envName(setting)} should be ${typeof defaultValue === "boolean" ? "true or false" : "a number"}, using ${defaultValue} instead!`);
+    return defaultValue;
 }

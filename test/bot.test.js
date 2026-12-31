@@ -18,7 +18,7 @@ const startBot = async () => {
     let started = "";
     bot = spawn(process.execPath, ["--import", new URL("./support/fakeRiot.js", import.meta.url).href, path.join(root, "SkinPeek.js")], {
         cwd: folder,
-        env: {PATH: process.env.PATH, SystemRoot: process.env.SystemRoot, FAKE_DISCORD: `http://${discord.host}/api`}
+        env: {PATH: process.env.PATH, SystemRoot: process.env.SystemRoot, FAKE_DISCORD: `http://${discord.host}/api`, SKINPEEK_OWNER_ID: ids.user, SKINPEEK_HENRIKDEV_KEY: "henrik-secret"}
     });
     for(const stream of [bot.stdout, bot.stderr]) stream.on("data", data => { started += data; output += data; });
     await waitFor(() => started.includes("Skins loaded!") && discord.commands.length, "the bot to start");
@@ -129,6 +129,39 @@ test("skin alerts and the daily shop are sent on schedule", async () => {
     assert.deepEqual(alert.allowed_mentions, {users: [ids.user]});
     assert.ok(buttonId(alert, "removealert/").endsWith("/puuid"));
     assert.match(alert.embeds[0].description, /Skin 1/);
+});
+
+test("the alert check survives a blocked IP address, and announces an expired session", async () => {
+    const file = path.join(folder, "data", "users", `${ids.user}.json`);
+    const original = fs.readFileSync(file, "utf-8");
+    const useCookie = (ssid) => {
+        const json = JSON.parse(original);
+        json.accounts[0].auth = {rso: "h.e30.s", cookies: {ssid}}; // the token has no expiry date, so it counts as expired
+        fs.rmSync(path.join(folder, "data", "shopCache"), {recursive: true, force: true});
+        fs.mkdirSync(path.join(folder, "data", "shopCache"));
+        fs.writeFileSync(file, JSON.stringify(json));
+    }
+    const finished = () => output.split("Finished checking alerts!").length;
+    const waitForChecks = async (n) => { const start = finished(); await waitFor(() => finished() >= start + n, `${n} alert checks`, 20_000); }
+
+    useCookie("blocked");
+    await waitForChecks(1);
+    let sent = discord.sent.length;
+    const blocks = () => output.split("skipping this account until the next alert check").length;
+    const before = blocks(), checks = finished();
+    await waitForChecks(2);
+    assert.ok(blocks() > before && blocks() - before <= finished() - checks + 1); // once per check
+    assert.equal(discord.sent.length, sent);
+    assert.equal(JSON.parse(fs.readFileSync(file, "utf-8")).accounts[0].auth.cookies.ssid, "blocked"); // still logged in
+
+    // the alert and the daily shop are in the same channel, so each check sends one message, up to authFailureStrikes
+    useCookie("bad");
+    sent = discord.sent.length;
+    await waitForChecks(4);
+    const messages = discord.sent.slice(sent).filter(message => message.embeds[0]?.description.includes("/cookies"));
+    assert.equal(messages.length, 2);
+
+    fs.writeFileSync(file, original);
 });
 
 test("commands and emojis are only uploaded once", async () => {
@@ -244,6 +277,23 @@ test("someone who spams commands is told to slow down, then ignored", async () =
 
     // the buttons don't get an answer either
     await assert.rejects(discord.click(shop, buttonId(shop, "account/accessoryshop"), i => i.message, 500), /Timed out/);
+});
+
+test("admins can change settings, but never see or change secrets", async () => {
+    // stop the scheduled messages, so that the only new message is the reply
+    fs.rmSync(path.join(folder, "data", "users"), {recursive: true});
+
+    const mention = `<@${ids.app}> `;
+    const config = await discord.say(mention + "!config read");
+    assert.match(config, /"HDevToken": "\[redacted\]"/);
+    assert.match(await discord.say(mention + "!config HDevToken typed-secret"), /SKINPEEK_HENRIKDEV_KEY/);
+    assert.match(await discord.say(mention + "!config HDevTokenAlert false"), /Set the config value `HDevTokenAlert` to `false`/);
+    assert.match(await discord.say(mention + "!status hello"), /hello/);
+
+    const saved = fs.readFileSync(path.join(folder, "config.json"), "utf-8");
+    assert.match(saved, /hello/);
+    assert.doesNotMatch(saved, /henrik-secret|typed-secret/);
+    for(const secret of [token, "henrik-secret", "typed-secret"]) assert.ok(!(config + output).includes(secret));
 });
 
 test("Discord accepted everything, and nothing is deprecated", () => {

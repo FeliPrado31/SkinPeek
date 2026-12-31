@@ -158,18 +158,19 @@ test("admin secrets are neither logged nor echoed", async t => {
     for(const key of ["token", "githubToken", "HDevToken"]) {
         const reply = t.mock.fn();
         await listener({author: {id: "1", tag: "tester"}, content: `!config ${key} secret-value`, reply});
-        assert.match(reply.mock.calls[0].arguments[0], /config\.json/);
+        assert.match(reply.mock.calls[0].arguments[0], /SKINPEEK_/);
         assert.doesNotMatch(reply.mock.calls[0].arguments[0], /secret-value/);
     }
     assert.ok(log.mock.calls.every(call => call.arguments[0].endsWith("command !config")));
 });
 
-test("client errors are logged and a standalone disconnect exits", t => {
+test("client errors are logged and a standalone disconnect exits", async t => {
     const log = t.mock.method(console, "error", () => {});
     const exit = t.mock.method(process, "exit", () => {});
     client.emit(Events.Error, new Error("client"));
     client.emit(Events.ShardError, new Error("shard"), 0);
     client.emit(Events.ShardDisconnect, {code: 4014}, 0);
+    await new Promise(resolve => setImmediate(resolve));
     assert.equal(log.mock.callCount(), 3);
     assert.match(log.mock.calls[2].arguments[0], /4014/);
     assert.deepEqual(exit.mock.calls[0].arguments, [1]);

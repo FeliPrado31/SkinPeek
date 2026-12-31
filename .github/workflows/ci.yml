@@ -16,6 +16,15 @@ jobs:
   test:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_PASSWORD: test
+          POSTGRES_DB: skinpeek_test
+        ports: [ "5432:5432" ]
+        options: >-
+          --health-cmd pg_isready --health-interval 2s --health-retries 15
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -24,3 +33,14 @@ jobs:
           cache: npm
       - run: npm ci --ignore-scripts
       - run: npm test
+        env:
+          TEST_DATABASE_URL: postgres://postgres:test@localhost:5432/skinpeek_test
+
+  # merging deploys to the server, so the image has to work
+  image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - run: docker build -t skinpeek .
+      - run: docker run --rm skinpeek node -e "import('./discord/bot.js').then(() => process.exit(0))"

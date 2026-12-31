@@ -74,7 +74,8 @@ import {
     parseCookieInput,
 } from "../misc/util.js";
 import { checkAbuse, interactionKind } from "../misc/abuse.js";
-import config, { loadConfig, saveConfig } from "../misc/config.js";
+import config, { envName, isFromEnv, loadConfig, saveConfig, secretSettings } from "../misc/config.js";
+import { flushUserStore, isUserSaved } from "../misc/userStore.js";
 import { localError, localLog, sendConsoleOutput } from "../misc/logger.js";
 import { DEFAULT_VALORANT_LANG, discToValLang, l, s } from "../misc/languages.js";
 import {
@@ -111,9 +112,11 @@ const cronTasks = [];
 
 client.on(Events.Error, error => console.error(error));
 client.on(Events.ShardError, (error, id) => console.error(`Shard ${id} error`, error));
-client.on(Events.ShardDisconnect, (event, id) => {
+client.on(Events.ShardDisconnect, async (event, id) => {
     console.error(`Shard ${id} disconnected with code ${event.code}`);
-    if (!client.shard) process.exit(1);
+    if (client.shard) return;
+    await flushUserStore();
+    process.exit(1);
 });
 
 client.once(Events.ClientReady, async () => {
@@ -433,7 +436,14 @@ client.on(Events.MessageCreate, async (message) => {
 
         const content = message.content.replace(new RegExp(`<@!?${client.user.id}+> ?`), ""); // remove @bot mention
         if (!content.startsWith('!')) return;
-        console.log(`${message.author.tag} sent admin command ${content.split(/\s+/)[0]}`);
+
+        const [command, setting] = content.split(/\s+/);
+        console.log(`${message.author.tag} sent admin command ${command}`); // only the name, the rest could have a secret
+        const secret = command === "!config" && secretSettings.find(name => name.toLowerCase() === setting?.toLowerCase());
+        if (secret) {
+            await message.reply(`Secrets can't be changed from Discord! Set \`${envName(secret)}\` where the bot runs, and restart it. If you just sent a secret here, delete your message and replace the secret with a new one.`);
+            return;
+        }
 
         if (content === "!deploy guild") {
             if (!message.guild) return;
@@ -471,9 +481,6 @@ client.on(Events.MessageCreate, async (message) => {
             }
         } else if (content.startsWith("!config")) {
             const splits = content.split(' ');
-            if (["token", "githubToken", "HDevToken"].includes(content.split(/\s+/)[1])) {
-                return await message.reply("Secrets must be edited in config.json.");
-            }
             if (splits[1] === "reload") {
                 const oldToken = config.token;
 
@@ -501,17 +508,13 @@ client.on(Events.MessageCreate, async (message) => {
                     s += "\nI noticed you changed the token. You'll have to restart the bot for that to happen."
                 await message.reply(s);
             } else if (splits[1] === "read") {
-                const s = "Here is the config.json the bot currently has loaded:```json\n" + JSON.stringify({
-                    ...config,
-                    token: "[redacted]",
-                    "githubToken": config.githubToken ? "[redacted]" : config.githubToken,
-                    "HDevToken": config.HDevToken ? "[redacted]" : config.HDevToken
-                }, null, 2) + "```";
+                const hideSecrets = (name, value) => secretSettings.includes(name) && value ? "[redacted]" : value;
+                const s = "Here is the config the bot currently has loaded:```json\n" + JSON.stringify(config, hideSecrets, 2) + "```";
                 await message.reply(s);
             } else if (splits[1] === "clearcache") {
                 await message.channel.send("Deleting all files in data/shopCache...");
                 fs.rmSync("data/shopCache", { force: true, recursive: true });
-                fs.mkdirSync("data/shopCache");
+                fs.mkdirSync("data/shopCache", { recursive: true });
 
                 // delete skins.json and reset skin cache
                 await message.channel.send("Deleting skins.json and resetting skin cache...");
@@ -544,6 +547,7 @@ client.on(Events.MessageCreate, async (message) => {
                 if (typeof config[target] === 'string') s = `Set the config value \`${target}\` to \`"${config[target]}"\`!`;
                 else s = `Set the config value \`${target}\` to \`${config[target]}\`!`;
                 s += "\nDon't forget to `!config reload` to apply your changes!";
+                if (isFromEnv(target)) s += `\n**Note:** This only lasts until the bot restarts, because \`${envName(target)}\` is set where the bot runs. Change it there too.`;
                 if (configType === 'undefined') s += "\n**Note:** That config option wasn't there before! Are you sure that's not a typo?"
                 await message.reply(s);
             }
@@ -634,6 +638,7 @@ client.on(Events.MessageCreate, async (message) => {
 
                     await sendShardMessage({ type: "processExit" });
 
+                    await flushUserStore();
                     client.destroy();
                     client.destroyed = true;
 
@@ -1021,6 +1026,11 @@ client.on(Events.InteractionCreate, async (interaction) => {
                             flags: MessageFlags.Ephemeral
                         });
                     }
+
+                    if (!await isUserSaved(interaction.user.id)) await interaction.followUp({
+                        embeds: [basicEmbed(s(interaction).error.NOT_SAVED_YET)],
+                        flags: MessageFlags.Ephemeral
+                    });
                     break;
                 }
                 case "collection": {
@@ -1690,6 +1700,12 @@ process.on("uncaughtException", (err) => {
 });
 
 export const startBot = () => {
+    if (!config.ownerId) console.warn("No ownerId set, so admin commands (@bot !...) are disabled.");
+
     console.log("Logging in...");
-    client.login(config.token);
+    client.login(config.token).catch(async e => {
+        console.error("Could not log in to Discord!", e);
+        await flushUserStore();
+        process.exit(1); // let the host restart the bot
+    });
 }

@@ -52,6 +52,7 @@ const responses = {
     "/store/v1/offers": {Offers: skins.map(n => ({OfferID: uuid(n), Cost: {[VP]: 1775}}))},
     "/store/v1/entitlements/": {Entitlements: skins.map(n => ({ItemID: uuid(n)}))},
     "/store/v1/wallet/": {Balances: {[VP]: 1000, [KC]: 500, "e59aa87c-4cbf-517a-5983-6e81511be9b7": 20}},
+    "auth.riotgames.com/api/v1/authorization": {type: "auth"}, // expired cookies
     "auth.riotgames.com/userinfo": {sub: "puuid", acct: {game_name: "Test", tag_line: "EUW"}},
     "entitlements.auth.riotgames.com": {entitlements_token: "ent"},
     "riot-geo.pas.si.riotgames.com": {token: "", affinities: {live: "eu"}}
@@ -67,7 +68,9 @@ https.request = (url, options, callback) => {
         let body = "";
 
         if(url.includes("auth.riotgames.com/authorize")) {
-            resp.statusCode = 303;
+            const blocked = options.headers.cookie.includes("ssid=blocked");
+            resp.statusCode = blocked ? 403 : 303;
+            if(blocked) resp.headers["x-frame-options"] = "SAMEORIGIN";
             resp.headers.location = options.headers.cookie.includes("ssid=good")
                 ? `https://playvalorant.com/opt_in#access_token=${token}&id_token=${token}&expires_in=3600`
                 : "/login";

@@ -33,7 +33,7 @@
 > [!WARNING]
 > **Use it at your own discretion.** SkinPeek isn't affiliated with Riot Games, and we don't know whether Riot bans accounts for using it. If you want to try it, consider using a secondary account.
 
-We are testing this fork for a full month, and still deciding where to host it so that it stays online the whole time.
+We are testing this fork for a full month. The plan is to host it on a VPS so that it stays online the whole time.
 
 | | Status |
 | --- | --- |
@@ -43,8 +43,8 @@ We are testing this fork for a full month, and still deciding where to host it s
 | Night market | The command answers, but we haven't seen it with an open night market yet |
 | Skin alerts | Creating, removing and testing them works. We haven't received a real alert yet |
 | `/stats`, `/valstatus` and switching between accounts | Not tried yet |
-| `/profile` | Not tried yet. Needs a [HenrikDev](https://github.com/Henrik-3/unofficial-valorant-api) API key in `HDevToken` |
-| 24/7 hosting with encrypted accounts | In progress in [#1](https://github.com/FeliPrado31/SkinPeek/pull/1) |
+| `/profile` | Not tried yet. Needs a [HenrikDev](https://github.com/Henrik-3/unofficial-valorant-api) API key in `SKINPEEK_HENRIKDEV_KEY` |
+| 24/7 hosting on a VPS with encrypted accounts | Ready to set up with [HOSTING.md](HOSTING.md), but not deployed yet. We don't know yet if Riot accepts connections from our VPS |
 
 Last tried in Discord on December 31, 2026. `/cookies` signed in on the version before the library update; on the current one we only checked that its private form opens.
 
@@ -85,7 +85,7 @@ These are from the original project. The shop, bundles and night market look dif
 - 🔔 Set skin alerts to be notified automatically when they are in your shop
 - 📬 Send your shop automatically every day in a text channel of your choice
 - 🔀 Account switcher to check the shop and set alerts for several accounts (5 per user by default)
-- 📊 Track which skins appear the most in your shop (turn on `trackStoreStats` in `config.json`)
+- 📊 Track which skins appear the most in your shop (set `SKINPEEK_TRACK_STORE_STATS=false` to turn it off)
 - 👀 Fetch and see the shop of your friends using the bot
 - ✔ Automatically imports new skins from the latest Valorant updates
 - ⬛ Hide your Valorant username from the message using `/settings`
@@ -94,7 +94,7 @@ These are from the original project. The shop, bundles and night market look dif
 - 🛠 For bot admins:
   - Really easy to set up
   - Optimised for performance and reliability
-  - Highly configurable in `config.json`
+  - Highly configurable with environment variables
   - Login queue and shop cache systems to prevent rate limiting
   - Fully supports sharding (required for 2500+ servers)
   
@@ -102,13 +102,13 @@ These are from the original project. The shop, bundles and night market look dif
 ## Installation
 
 - [Create a discord bot](https://discordjs.guide/preparations/setting-up-a-bot-application.html#creating-your-bot) and [add it to your server](https://discordjs.guide/preparations/adding-your-bot-to-servers.html#creating-and-using-your-invite-link) with the `bot` and `applications.commands` scope
-- Install [Node.js](https://nodejs.org/en/) v20.11 or newer
-- Clone/[Download](https://github.com/FeliPrado31/SkinPeek/archive/refs/heads/master.zip) the repo, rename the `config.json.example` file to `config.json` and put your bot token into it.
-- Put your [Discord user ID](https://support.discord.com/hc/en-us/articles/206346498) in `ownerId`. **If you leave it empty, nobody can use the admin commands.**
+- Install [Node.js](https://nodejs.org/en/) v20.12 or newer
+- Clone/[Download](https://github.com/FeliPrado31/SkinPeek/archive/refs/heads/master.zip) the repo, copy the `.env.example` file to `.env` in the same folder, and put your bot token in `SKINPEEK_TOKEN`. Never share this file.
+- Put your [Discord user ID](https://support.discord.com/hc/en-us/articles/206346498) in `SKINPEEK_OWNER_ID`. If you leave it empty, nobody can use the admin commands.
 - [Open a command prompt in the same folder](https://www.thewindowsclub.com/how-to-open-command-prompt-from-right-click-menu#:~:text=To%20open%20a%20command%20prompt%20window%20in%20any%20folder%2C%20simply,the%20same%20inside%20any%20folder.) and type `npm ci` to install dependencies
 - Run [SkinPeek.js](SkinPeek.js) using `node SkinPeek.js` in the command prompt
 - And that's it! Don't forget to give the bot a [role](https://support.discord.com/hc/en-us/articles/206029707-Setting-Up-Permissions-FAQ) that allows it to send messages.
-- Also note that you need to keep the window open for the bot to stay online. If you want it to run 24/7, consider using a [VPS](https://github.com/giorgi-o/SkinPeek/wiki/SkinPeek-Admin-Guide#which-vps-should-i-use).
+- Also note that you need to keep the window open for the bot to stay online. If you want it to run 24/7, see [HOSTING.md](HOSTING.md).
 
 ## Useful Information
 
@@ -121,7 +121,7 @@ These are from the original project. The shop, bundles and night market look dif
 
 - Sign in with `/cookies`. The original project's wiki explains [how to get your Riot cookies](https://github.com/giorgi-o/SkinPeek/wiki/How-to-get-your-Riot-cookies). Paste only the value of the `ssid` cookie.
   - Your cookies give access to your Riot session, so never share them or post them in a channel.
-  - They are stored **unencrypted** in the `data` folder of the computer that runs the bot, and are only sent to official Riot servers. Only use a bot hosted by someone you trust.
+  - By default they are stored **unencrypted** in the `data` folder of the computer that runs the bot. With a [database](HOSTING.md), they are encrypted. They are only sent to official Riot servers. The latest shops and the statistics are never encrypted. Only use a bot hosted by someone you trust.
   - You can delete your account from the bot anytime using `/forget`.
   - The [privacy policy](PRIVACY.md) lists what the bot stores and who receives it.
 
@@ -129,21 +129,31 @@ These are from the original project. The shop, bundles and night market look dif
 
 - If you're bored, check out [this writeup](https://gist.github.com/giorgi-o/e0fc2f6160a5fd43f05be8567ad6fdd7) on how Riot treats third-party projects like this one.
 
+### Settings
+
+The bot reads its settings from environment variables, or from the `.env` file. Every option in the original project's [option list](https://github.com/giorgi-o/SkinPeek/wiki/SkinPeek-Admin-Guide#the-option-list) has one: start with `SKINPEEK_` and write the name in capitals, with an underscore before each capital letter except the first. For example, `logToChannel` is `SKINPEEK_LOG_TO_CHANNEL`. The only exception is `HDevToken`, which is `SKINPEEK_HENRIKDEV_KEY`. The defaults are in [misc/config.js](misc/config.js).
+
+Already have a `config.json`? It still works. To move over, copy its values to `.env` and restart: the bot uses the ones in `.env`, and removes them from `config.json`. Anything you change with `@bot !config` is saved in `config.json`, except secrets, which can't be read or changed from Discord.
+
 ### Limits against abuse
 
-The bot limits how fast each user can go. Change these in `config.json`, or set a limit to `0` to turn it off:
+The bot limits how fast each user can go. Change these [settings](#settings), or set a limit to `0` to turn it off:
 
-- `commandsPerMinute` (12): slash commands, and buttons that load a shop or an account again
-- `actionsPerMinute` (40): all commands, buttons, dropdowns and forms together
-- `loginsPer10Minutes` (5): attempts to log in to Riot
-- `totalLoginsPerMinute` (20): attempts to log in to Riot, by everyone together
-- `HDevRequestsPerMinute` (30): calls to HenrikDev, which `/profile` uses, by everyone together. Set it to what your key allows
-- `abuseTimeout` (600000): how long, in milliseconds, the bot ignores someone who gets told to slow down 10 times in a minute
-- `blockedUsers` (empty): Discord user IDs that the bot always ignores, separated by commas
+- `SKINPEEK_COMMANDS_PER_MINUTE` (12): slash commands, and buttons that load a shop or an account again
+- `SKINPEEK_ACTIONS_PER_MINUTE` (40): all commands, buttons, dropdowns and forms together
+- `SKINPEEK_LOGINS_PER10_MINUTES` (5): attempts to log in to Riot
+- `SKINPEEK_TOTAL_LOGINS_PER_MINUTE` (20): attempts to log in to Riot, by everyone together
+- `SKINPEEK_H_DEV_REQUESTS_PER_MINUTE` (30): calls to HenrikDev, which `/profile` uses, by everyone together. Set it to what your key allows
+- `SKINPEEK_ABUSE_TIMEOUT` (600000): how long, in milliseconds, the bot ignores someone who gets told to slow down 10 times in a minute
+- `SKINPEEK_BLOCKED_USERS` (empty): Discord user IDs that the bot always ignores, separated by commas
 
 ### Docker
 
-The Docker files don't run this fork yet: `docker-compose.yml` still downloads the original project's image, without the fixes above. Until [#1](https://github.com/FeliPrado31/SkinPeek/pull/1) is merged, follow the [installation steps](#installation) instead.
+The image is built from this repository. See [HOSTING.md](HOSTING.md) for the full guide, including how to run it 24/7 on a VPS.
+
+- [Create a discord bot](https://discordjs.guide/preparations/setting-up-a-bot-application.html#creating-your-bot) and [add it to your server](https://discordjs.guide/preparations/adding-your-bot-to-servers.html#creating-and-using-your-invite-link) with the `bot` and `applications.commands` scope
+- Copy `.env.example` to `.env` and fill in your bot token and your Discord user ID
+- Use `docker compose up -d --build` to start the bot, `docker compose logs -f` to see the logs and `docker compose down` to stop it
 
 ## Contributing
 
