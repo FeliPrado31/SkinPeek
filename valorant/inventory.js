@@ -71,6 +71,34 @@ export const getSkins = async (user) => {
 
 const loadoutCache = {};
 
+const fetchPlayerData = async (user, service, name) => {
+    const req = await fetch(`https://pd.${userRegion(user)}.a.pvp.net/${service}/players/${user.puuid}/${name}`, {
+        headers: {
+            "Authorization": "Bearer " + user.auth.rso,
+            "X-Riot-Entitlements-JWT": user.auth.ent,
+            ...riotClientHeaders(),
+        }
+    });
+
+    let json = {};
+    try {
+        json = JSON.parse(req.body);
+    } catch {} // error pages are not always JSON
+
+    if(json.httpStatus === 400 && json.errorCode === "BAD_CLAIMS") {
+        deleteUserAuth(user);
+        return { success: false, badClaims: true };
+    }
+    if(isMaintenance(json)) return { success: false, maintenance: true };
+
+    if(req.statusCode !== 200) {
+        console.error(`Valorant ${name} fetch code is ${req.statusCode}!`);
+        return { success: false };
+    }
+
+    return { success: true, data: json };
+}
+
 export const getLoadout = async (user, account) => {
     // get the currently equipped skins of a user
     if(user.puuid in loadoutCache) {
@@ -90,43 +118,23 @@ export const getLoadout = async (user, account) => {
     user = getUser(user.id, account);
     console.log(`Fetching loadout for ${user.username}...`);
 
-    const req = await fetch(`https://pd.${userRegion(user)}.a.pvp.net/personalization/v2/players/${user.puuid}/playerloadout`, {
-        headers: {
-            "Authorization": "Bearer " + user.auth.rso,
-            "X-Riot-Entitlements-JWT": user.auth.ent,
-            ...riotClientHeaders(),
-        }
-    });
+    const loadoutResult = await fetchPlayerData(user, "personalization/v3", "playerloadout");
+    if(!loadoutResult.success) return loadoutResult;
 
-    console.assert(req.statusCode === 200, `Valorant loadout fetch code is ${req.statusCode}!`, req);
-
-    const json = JSON.parse(req.body);
-    if (json.httpStatus === 400 && json.errorCode === "BAD_CLAIMS") {
-        deleteUserAuth(user);
+    const loadout = loadoutResult.data;
+    if(!Array.isArray(loadout.Guns)) {
+        console.error("Valorant loadout response has no weapons!");
         return { success: false };
-    } else if (isMaintenance(json))
-        return { success: false, maintenance: true };
+    }
 
-    const req2 = await fetch(`https://pd.${userRegion(user)}.a.pvp.net/favorites/v1/players/${user.puuid}/favorites`, {
-        headers: {
-            "Authorization": "Bearer " + user.auth.rso,
-            "X-Riot-Entitlements-JWT": user.auth.ent,
-            ...riotClientHeaders(),
-        }
-    });
-
-    console.assert(req.statusCode === 200, `Valorant favorites fetch code is ${req.statusCode}!`, req);
-
-    const json2 = JSON.parse(req2.body);
-    if (json2.httpStatus === 400 && json2.errorCode === "BAD_CLAIMS") {
-        deleteUserAuth(user);
-        return { success: false };
-    } else if (isMaintenance(json2))
-        return { success: false, maintenance: true };
+    // favorites only add a star next to a skin, so the collection is still shown without them
+    const favoritesResult = await fetchPlayerData(user, "favorites/v1", "favorites");
+    if(favoritesResult.badClaims || favoritesResult.maintenance) return favoritesResult;
+    const favorites = favoritesResult.data?.FavoritedContent ? favoritesResult.data : { FavoritedContent: {} };
 
     loadoutCache[user.puuid] = {
-        loadout: json,
-        favorites: json2,
+        loadout,
+        favorites,
         timestamp: Date.now()
     }
 
@@ -134,8 +142,8 @@ export const getLoadout = async (user, account) => {
 
     return {
         success: true,
-        loadout: json,
-        favorites: json2
+        loadout,
+        favorites
     }
 }
 

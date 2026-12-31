@@ -6,7 +6,8 @@ import {
     getSkinFromSkinUuid,
     getSpray,
     getTitle,
-    getWeapon
+    getWeapon,
+    isNeverSold
 } from "../valorant/cache.js";
 import {
     skinNameAndEmoji,
@@ -88,7 +89,7 @@ export const authFailureMessage = (interactionOrId, authResponse, message="AUTH_
 export const skinChosenEmbed = async (interaction, skin) => {
     const channel = interaction.channel || await fetchChannel(interaction.channelId);
     let description = s(interaction).info.ALERT_SET.f({s: await skinNameAndEmoji(skin, channel, interaction)});
-    if(config.fetchSkinPrices && !skin.price) description += s(interaction).info.ALERT_BP_SKIN;
+    if(config.fetchSkinPrices && await isNeverSold(skin)) description += s(interaction).info.ALERT_BP_SKIN;
     return {
         description: description,
         color: VAL_COLOR_1,
@@ -1145,10 +1146,10 @@ export const switchAccountButtons = (interaction, customId, oneAccountButton=fal
     return rows
 }
 
-const alertFieldDescription = async (interaction, channel_id, emojiString, price) => {
+const alertFieldDescription = async (interaction, channel_id, emojiString, skin) => {
     if(channel_id === interaction.channelId) {
-        if(price) return `${emojiString} ${price}`;
-        if(config.fetchSkinPrices) return s(interaction).info.SKIN_NOT_FOR_SALE;
+        if(skin.price) return `${emojiString} ${skin.price}`;
+        if(config.fetchSkinPrices) return await isNeverSold(skin) ? s(interaction).info.SKIN_NOT_FOR_SALE : s(interaction).info.SKIN_PRICE_UNKNOWN;
         return s(interaction).info.SKIN_PRICES_HIDDEN;
     } else {
         const channel = await fetchChannel(channel_id);
@@ -1178,7 +1179,7 @@ export const alertsPageEmbed = async (interaction, alerts, pageIndex, emojiStrin
             embeds: [{
                 title: s(interaction).info.ONE_ALERT,
                 color: VAL_COLOR_1,
-                description: `**${await skinNameAndEmoji(skin, interaction.channel, interaction)}**\n${await alertFieldDescription(interaction, alert.channel_id, emojiString, skin.price)}`,
+                description: `**${await skinNameAndEmoji(skin, interaction.channel, interaction)}**\n${await alertFieldDescription(interaction, alert.channel_id, emojiString, skin)}`,
                 thumbnail: {
                     url: skin.icon
                 }
@@ -1209,7 +1210,7 @@ export const alertsPageEmbed = async (interaction, alerts, pageIndex, emojiStrin
         const skin = await getSkin(alert.uuid);
         embed.fields.push({
             name: `**${n+1}.** ${await skinNameAndEmoji(skin, interaction.channel, interaction)}`,
-            value: await alertFieldDescription(interaction, alert.channel_id, emojiString, skin.price),
+            value: await alertFieldDescription(interaction, alert.channel_id, emojiString, skin),
             inline: alerts.length > 5
         });
         buttons.push(removeAlertButton(interaction.user.id, alert.uuid, `${n+1}.`));

@@ -73,6 +73,7 @@
       "ALERT_TEST": "If you are reading this, **the bot has all the right permissions** to send alerts in this channel!",
       "ALERT_TEST_SUCCESSFUL": "**Your alerts should be working!**",
       "SKIN_NOT_FOR_SALE": "No para la venta",
+      "SKIN_PRICE_UNKNOWN": "Precio desconocido",
       "SKIN_PRICES_HIDDEN": "Precios no mostrados",
       "LOGGED_IN": "Inicia sesión exitosamente como **{u}**!",
       "MFA_EMAIL": "**Riot envió un código a {e}** Usa `/2fa` para completar su inicio de sesión.",

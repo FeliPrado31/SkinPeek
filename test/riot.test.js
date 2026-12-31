@@ -12,9 +12,11 @@ import config from "../misc/config.js";
 import { s } from "../misc/languages.js";
 import { isRateLimited } from "../misc/rateLimit.js";
 import { fetchRiotVersionData } from "../misc/util.js";
+import { skinChosenEmbed } from "../discord/embed.js";
 import { addUser } from "../valorant/accountSwitcher.js";
 import { getUser, redeemCookies, refreshToken, User } from "../valorant/auth.js";
-import { clearCache, fetchData, getPrice, getSkin, getSkinList, loadSkinsJSON } from "../valorant/cache.js";
+import { clearCache, fetchBattlepassInfo, fetchData, getPrice, getSkin, getSkinList, isNeverSold, loadSkinsJSON } from "../valorant/cache.js";
+import { getLoadout } from "../valorant/inventory.js";
 import { getShop } from "../valorant/shop.js";
 
 const root = process.cwd();
@@ -212,3 +214,81 @@ for (const body of [{}, "<html>Unavailable</html>"]) {
         assert.equal(skin.price, 875);
     });
 }
+
+const loadoutUrl = "/personalization/v3/players/collector/playerloadout";
+const favoritesUrl = "/favorites/v1/players/collector/favorites";
+const registerCollector = puuid => {
+    addUser(new User({ id: "1", region: "na", puuid, username: "Player", auth: { rso: token, ent: "test" } }));
+    return getUser("1");
+};
+
+test("a failed loadout request is not cached and the next one works", async () => {
+    await fetchRiotVersionData();
+    const user = registerCollector("collector");
+    responses[loadoutUrl] = { statusCode: 404, body: { httpStatus: 404, errorCode: "RESOURCE_NOT_FOUND" } };
+    assert.deepEqual(await getLoadout(user), { success: false });
+    responses[loadoutUrl] = { statusCode: 502, body: "<html>Bad gateway</html>" };
+    assert.deepEqual(await getLoadout(user), { success: false });
+    responses[loadoutUrl] = { body: {} };
+    assert.deepEqual(await getLoadout(user), { success: false });
+
+    const loadout = { Guns: [{ ID: "weapon", SkinID: "skin" }] };
+    const favorites = { FavoritedContent: { skin: {} } };
+    responses[loadoutUrl] = { body: loadout };
+    responses[favoritesUrl] = { body: favorites };
+    assert.deepEqual(await getLoadout(user), { success: true, loadout, favorites });
+    const count = requests.length;
+    assert.deepEqual(await getLoadout(user), { success: true, loadout, favorites });
+    assert.equal(requests.length, count);
+});
+
+test("the collection still loads when favorites fail", async () => {
+    await fetchRiotVersionData();
+    const user = registerCollector("no-favorites");
+    const loadout = { Guns: [] };
+    responses[loadoutUrl.replace("collector", "no-favorites")] = { body: loadout };
+    responses[favoritesUrl.replace("collector", "no-favorites")] = { statusCode: 404, body: "" };
+    assert.deepEqual(await getLoadout(user), { success: true, loadout, favorites: { FavoritedContent: {} } });
+});
+
+for (const [name, body, expected] of [
+    ["expired session", { httpStatus: 400, errorCode: "BAD_CLAIMS" }, { success: false, badClaims: true }],
+    ["maintenance", { httpStatus: 403, errorCode: "SCHEDULED_DOWNTIME" }, { success: false, maintenance: true }]
+]) {
+    test(`the loadout reports ${name}`, async () => {
+        await fetchRiotVersionData();
+        const user = registerCollector("collector-" + name.replace(" ", "-"));
+        responses[loadoutUrl.replace("collector", user.puuid)] = { statusCode: body.httpStatus, body };
+        assert.deepEqual(await getLoadout(user), expected);
+    });
+}
+
+test("only contract rewards and default skins are reported as never sold", async () => {
+    const reward = uuid => ({ type: "EquippableSkinLevel", uuid });
+    responses["/v1/seasons"] = { body: { status: 200, data: [
+        { uuid: "act", type: "EAresSeasonType::Act", startTime: "2026-01-01T00:00:00Z", endTime: "2099-01-01T00:00:00Z" }
+    ] } };
+    responses["/v1/contracts"] = { body: { status: 200, data: [
+        { uuid: "pass", content: { relationType: "Season", relationUuid: "act", chapters: [
+            { levels: [{ reward: reward("pass-skin") }], freeRewards: [reward("free-skin")] }
+        ] } },
+        { uuid: "agent", content: { relationType: "Agent", chapters: [
+            { levels: [{ reward: reward("agent-skin") }, { reward: { type: "Spray", uuid: "spray" } }], freeRewards: null }
+        ] } }
+    ] } };
+    await fetchRiotVersionData();
+    await fetchData([]);
+    await fetchBattlepassInfo("current");
+
+    const skin = (uuid, extra) => ({ uuid, rarity: "premium", names: { "en-US": uuid }, price: null, ...extra });
+    for (const uuid of ["pass-skin", "free-skin", "agent-skin"]) assert.equal(await isNeverSold(skin(uuid)), true, uuid);
+    assert.equal(await isNeverSold(skin("shop-skin")), false);
+    assert.equal(await isNeverSold(skin("pass-skin", { price: 1775 })), false);
+    assert.equal(await isNeverSold(skin("default", { rarity: null })), true);
+
+    const note = s().info.ALERT_BP_SKIN;
+    const interaction = { user: { id: "1" }, channel: { permissionsFor: () => null } };
+    config.fetchSkinRarities = false;
+    assert.ok(!(await skinChosenEmbed(interaction, skin("shop-skin"))).description.includes(note));
+    assert.ok((await skinChosenEmbed(interaction, skin("pass-skin"))).description.includes(note));
+});
