@@ -51,14 +51,14 @@ export class FakeDiscord {
     }
 
     // sends an interaction to the bot and waits until isDone returns true for it
-    async interact(type, data, {source, isDone = i => i.message && !(i.message.flags & MessageFlags.Loading), timeout} = {}) {
+    async interact(type, data, {source, isDone = i => i.message && !(i.message.flags & MessageFlags.Loading), timeout, from} = {}) {
         const interaction = {source, followUps: [], edits: 0};
         const token = `token${this.#id()}`;
         this.#interactions.set(token, interaction);
 
         this.#dispatch("INTERACTION_CREATE", {
             id: this.#id(), application_id: ids.app, type, token, version: 1, data, message: source,
-            guild_id: ids.guild, channel_id: ids.channel, channel, member, locale: "es-ES", guild_locale: "en-US",
+            guild_id: ids.guild, channel_id: ids.channel, channel, member: from ? {...member, user: {...user, id: from, username: "someone"}} : member, locale: "es-ES", guild_locale: "en-US",
             app_permissions: "8", entitlements: [], authorizing_integration_owners: {0: ids.guild}, context: 0, attachment_size_limit: 1e7
         });
         await waitFor(() => isDone(interaction), `an answer to ${JSON.stringify(data)}`, timeout);

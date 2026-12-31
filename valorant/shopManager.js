@@ -39,11 +39,11 @@ export const fetchBundles = async (interaction) => {
     return await renderBundles(bundles, interaction, await emojiPromise);
 }
 
-export const fetchNightMarket = async (interaction, user) => {
+export const fetchNightMarket = async (interaction, targetId=interaction.user.id) => {
     const emojiPromise = VPEmoji(interaction);
 
-    let market = await getNightMarket(interaction.user.id);
+    let market = await getNightMarket(targetId);
     if(market.inQueue) market = await waitForShopQueueResponse(market);
 
-    return await renderNightMarket(market, interaction, user, await emojiPromise);
+    return await renderNightMarket(market, interaction, targetId, await emojiPromise);
 }

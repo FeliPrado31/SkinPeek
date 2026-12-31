@@ -21,7 +21,7 @@ import {DEFAULT_VALORANT_LANG, discToValLang, l, s, hideUsername} from "../misc/
 import {ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder, MessageFlags, StringSelectMenuBuilder, StringSelectMenuOptionBuilder} from "discord.js";
 import {getStatsFor} from "../misc/stats.js";
 import {getUser} from "../valorant/auth.js";
-import {readUserJson, removeDupeAccounts, saveUser} from "../valorant/accountSwitcher.js";
+import {readUserJson, removeDupeAccounts, updateAccount} from "../valorant/accountSwitcher.js";
 import {getSetting, humanifyValue, settingIsVisible, settingName} from "../misc/settings.js";
 import {VPEmoji} from "./emoji.js";
 import {getNextNightMarketTimestamp, getShopCache} from "../valorant/shop.js";
@@ -128,8 +128,7 @@ export const renderOffers = async (shop, interaction, valorantUser, VPemoji, oth
             }
             else embeds.push(EmbedBuilder.from(config.notice).toJSON());
 
-            valorantUser.lastNoticeSeen = config.notice;
-            saveUser(valorantUser);
+            updateAccount(valorantUser.id, valorantUser.puuid, account => account.lastNoticeSeen = config.notice);
         }
     }
 
@@ -210,8 +209,7 @@ export const renderAccessoryOffers = async (shop, interaction, valorantUser, KCe
             }
             else embeds.push(EmbedBuilder.from(config.notice).toJSON());
 
-            valorantUser.lastNoticeSeen = config.notice;
-            saveUser(valorantUser);
+            updateAccount(valorantUser.id, valorantUser.puuid, account => account.lastNoticeSeen = config.notice);
         }
     }
 
@@ -333,7 +331,7 @@ export const renderBundle = async (bundle, interaction, emoji, includeExpires=tr
     return levels ? {embeds: [bundleTitleEmbed, ...itemEmbeds], components: [levels]} : {embeds: [bundleTitleEmbed, ...itemEmbeds], components: []};
 }
 
-export const renderNightMarket = async (market, interaction, valorantUser, emoji) => {
+export const renderNightMarket = async (market, interaction, targetId, emoji) => {
     if(!market.success) return authFailureMessage(interaction, market, s(interaction).error.AUTH_ERROR_NMARKET);
 
     if(!market.offers) {
@@ -342,8 +340,11 @@ export const renderNightMarket = async (market, interaction, valorantUser, emoji
         return {embeds: [basicEmbed(text)]};
     }
 
+    const header = s(interaction).info.NMARKET_HEADER;
     const embeds = [{
-        description: s(interaction).info.NMARKET_HEADER.f({u: valorantUser.username, t: market.expires}, interaction),
+        description: targetId === interaction.user.id
+            ? header.f({u: getUser(targetId).username, t: market.expires}, interaction)
+            : header.f({u: `<@${targetId}>`, t: market.expires}),
         color: VAL_COLOR_3
     }];
 
@@ -356,7 +357,7 @@ export const renderNightMarket = async (market, interaction, valorantUser, emoji
         embeds.push(embed);
     }
     
-    const components = switchAccountButtons(interaction, "nm", true);
+    const components = switchAccountButtons(interaction, "nm", true, false, targetId);
 
     const levels = await getSkinLevels(market.offers, interaction, true);
     if(levels) components.unshift(levels);
@@ -387,12 +388,12 @@ export const renderBattlepass = async (battlepass, targetlevel, interaction, tar
     }
     const user = getUser(targetId);
 
+    const forOtherUser = targetId !== interaction.user.id;
+
     let embeds = []
     if(battlepass.bpdata.progressionLevelReached < 55) {
-
-        const forOtherUser = targetId && targetId !== interaction.user.id;
         const otherUserMention = `<@${targetId}>`;
-    
+
         let headerText;
         if(forOtherUser) {
             const json = readUserJson(targetId);
@@ -422,7 +423,7 @@ export const renderBattlepass = async (battlepass, targetlevel, interaction, tar
                 }
             ],
             footer: {
-                text: battlepass.battlepassPurchased ? s(interaction).battlepass.BP_PURCHASED.f({u: user.username}, interaction) : ""
+                text: battlepass.battlepassPurchased && !forOtherUser ? s(interaction).battlepass.BP_PURCHASED : ""
             }
         },
         {
@@ -1010,8 +1011,7 @@ export const renderProfile = async (interaction, data1, targetId=interaction.use
             }
             else embeds.push(EmbedBuilder.from(config.notice).toJSON());
 
-            valorantUser.lastNoticeSeen = config.notice;
-            saveUser(valorantUser);
+            updateAccount(valorantUser.id, valorantUser.puuid, account => account.lastNoticeSeen = config.notice);
         }
     }
 

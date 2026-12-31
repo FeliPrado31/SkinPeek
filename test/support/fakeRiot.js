@@ -58,6 +58,9 @@ const responses = {
     "riot-geo.pas.si.riotgames.com": {token: "", affinities: {live: "eu"}}
 };
 
+// the career pages use this one, and there is no fake HenrikDev here
+globalThis.fetch = async (url) => { throw new Error(`Tests can't fetch ${url}`); };
+
 https.request = (url, options, callback) => {
     const req = new EventEmitter();
     req.write = () => {};

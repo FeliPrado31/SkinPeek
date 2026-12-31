@@ -13,7 +13,7 @@ import {
 import { addBundleData, addPrices, getSkin, getSkinFromSkinUuid } from "./cache.js";
 import { addStore } from "../misc/stats.js";
 import config from "../misc/config.js";
-import { saveUser } from "./accountSwitcher.js";
+import { updateAccount } from "./accountSwitcher.js";
 import { mqGetShop, useMultiqueue } from "../misc/multiqueue.js";
 
 export const getShop = async (id, account = null, retry = true) => {
@@ -293,8 +293,7 @@ const easterEggOffers = async (id, account, offers) => {
                 _offers.offers[i] = defaultSkin.uuid;
             }
 
-            user.lastSawEasterEgg = Date.now();
-            saveUser(user);
+            updateAccount(id, user.puuid, account => account.lastSawEasterEgg = Date.now());
             return _offers
         }
     } catch (e) {

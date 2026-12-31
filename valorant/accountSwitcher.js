@@ -12,14 +12,7 @@ import {deleteUserFromStore, readUserFromStore, writeUserToStore} from "../misc/
  * }
  */
 
-export const readUserJson = (id) => {
-    try {
-        return readUserFromStore(id);
-    } catch(e) {
-        if(e.code !== "ENOENT") console.error(`Could not read the data of user ${id}!`, e.message);
-        return null;
-    }
-}
+export const readUserJson = (id) => readUserFromStore(id);
 
 export const getUserJson = (id, account=null) => {
     const user = readUserJson(id);
@@ -29,10 +22,10 @@ export const getUserJson = (id, account=null) => {
         const userJson =  {
             accounts: [user],
             currentAccount: 1,
-            settings: defaultSettings
+            settings: {...defaultSettings}
         }
         saveUserJson(id, userJson);
-        return userJson.accounts[account || 1];
+        return user;
     }
 
     account = account || user.currentAccount || 1;
@@ -50,7 +43,7 @@ export const saveUser = (user, account=null) => {
         const objectToWrite = {
             accounts: [user],
             currentAccount: 1,
-            settings: defaultSettings
+            settings: {...defaultSettings}
         }
         saveUserJson(user.id, objectToWrite);
     } else {
@@ -107,7 +100,7 @@ export const addUser = (user) => {
         const objectToWrite = {
             accounts: [user],
             currentAccount: 1,
-            settings: defaultSettings
+            settings: {...defaultSettings}
         }
         saveUserJson(user.id, objectToWrite);
     }
@@ -140,7 +133,8 @@ export const deleteUser = (id, accountNumber) => {
     userJson.accounts.splice(indexToDelete, 1);
     if(userJson.accounts.length === 0) deleteUserFromStore(id);
     else {
-        if(userJson.currentAccount > userJson.accounts.length) userJson.currentAccount = userJson.accounts.length;
+        // keep the same account selected, even if its number changed
+        if(userJson.currentAccount > accountNumber || userJson.currentAccount > userJson.accounts.length) userJson.currentAccount--;
         saveUserJson(id, userJson);
     }
 

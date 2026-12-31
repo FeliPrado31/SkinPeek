@@ -85,7 +85,7 @@
       "LVLUP_ROW": "Levelaufstieg",
       "TIER50_ROW": "Level {t}",
       "WEEKLY_LEFT_ROW": "Wöchentliche XP übrig",
-      "BP_PURCHASED": "{u} hat den Battlepass gekauft!",
+      "BP_PURCHASED": "Du hast den Battlepass gekauft!",
       "GAMES_HEADER": "\uD83D\uDD2B Anzahl an Matches benötigt",
       "GAMEMODE_COL": "Gamemode",
       "INCL_WEEKLIES_COL": "Inklusive Wöchentliche Missionen",

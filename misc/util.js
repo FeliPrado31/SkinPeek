@@ -710,6 +710,18 @@ export const isSameDay = (t1, t2) => {
     return t1.getUTCFullYear() === t2.getUTCFullYear() && t1.getUTCMonth() === t2.getUTCMonth() && t1.getUTCDate() === t2.getUTCDate();
 }
 
+// if the computer turns off while writing, the old file is still there
+export const writeFileAtomic = (filename, text) => {
+    const temporary = filename + ".tmp";
+    fs.writeFileSync(temporary, text);
+    try {
+        fs.renameSync(temporary, filename);
+    } catch(e) { // another program has it open, or it's a single file mounted in a container
+        fs.writeFileSync(filename, text);
+        fs.rmSync(temporary, {force: true});
+    }
+}
+
 export const ensureUsersFolder = () => {
     if(!fs.existsSync("data")) fs.mkdirSync("data");
     if(!fs.existsSync("data/users")) fs.mkdirSync("data/users");

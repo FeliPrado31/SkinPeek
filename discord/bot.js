@@ -2,6 +2,8 @@ import {
     Client,
     GatewayIntentBits,
     ActionRowBuilder,
+    ButtonBuilder,
+    ButtonStyle,
     Events,
     MessageFlags,
     Partials,
@@ -86,7 +88,7 @@ import {
     getNumberOfAccounts,
     readUserJson,
     switchAccount,
-    saveUser
+    updateAccount
 } from "../valorant/accountSwitcher.js";
 import { areAllShardsReady, sendShardMessage } from "../misc/shardMessage.js";
 import { fetchBundles, fetchNightMarket, fetchShop } from "../valorant/shopManager.js";
@@ -299,7 +301,7 @@ const commands = [
     },
     {
         name: "logout",
-        description: "Delete your credentials from the bot, but keep your alerts..",
+        description: "Delete your credentials from the bot, but keep your alerts.",
         options: [{
             type: ApplicationCommandOptionType.String,
             name: "account",
@@ -807,7 +809,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
 
                     await defer(interaction);
 
-                    const message = await fetchNightMarket(interaction, valorantUser);
+                    const message = await fetchNightMarket(interaction);
                     await replyWithComponents(interaction, message);
 
                     console.log(`Sent ${interaction.user.tag}'s night market!`);
@@ -943,21 +945,27 @@ client.on(Events.InteractionCreate, async (interaction) => {
                     const authSuccess = await authUser(id);
                     if (!authSuccess.success) return await answer(interaction, authFailureMessage(interaction, authSuccess, s(interaction).error.AUTH_ERROR_GENERIC));
 
-                    let user = getUser(id);
+                    const user = getUser(id);
                     console.log(`Refreshing username & region for ${user.username}...`);
 
                     const [userInfo, region] = await Promise.all([
                         getUserInfo(user),
                         getRegion(user)
-                    ]);
+                    ]).catch(e => {
+                        console.error("Could not refresh a username & region!", e);
+                        return [];
+                    });
+                    if (!userInfo || !region) return await answer(interaction, authFailureMessage(interaction, { temporary: true }));
 
-                    user.username = userInfo.username;
-                    user.region = region;
-                    user.lastFetchedData = Date.now();
-                    saveUser(user);
+                    const updated = updateAccount(id, user.puuid, account => {
+                        account.username = userInfo.username;
+                        account.region = region;
+                        account.lastFetchedData = Date.now();
+                    });
+                    if (!updated) return await answer(interaction, { embeds: [basicEmbed(s(interaction).error.NOT_REGISTERED)] }); // forgotten in the meantime
 
                     await answer(interaction, {
-                        embeds: [basicEmbed(s(interaction).info.ACCOUNT_UPDATED.f({ u: user.username }, interaction))],
+                        embeds: [basicEmbed(s(interaction).info.ACCOUNT_UPDATED.f({ u: updated.username }, interaction))],
                     });
                     break;
                 }
@@ -1021,22 +1029,21 @@ client.on(Events.InteractionCreate, async (interaction) => {
                         const usernameOfDeleted = deleteUser(interaction.user.id, targetIndex);
 
                         await interaction.reply({
-                            embeds: [basicEmbed(s(interaction).info.SPECIFIC_ACCOUNT_DELETED.f({ n: targetIndex, u: usernameOfDeleted }, interaction))],
+                            embeds: [basicEmbed(s(interaction).info.SPECIFIC_ACCOUNT_DELETED.f({ n: targetIndex, u: usernameOfDeleted }))],
+                            flags: MessageFlags.Ephemeral
                         });
                     } else {
-                        deleteWholeUser(interaction.user.id);
-                        console.log(`${interaction.user.tag} deleted their account`);
-
-                        await interaction.reply({
-                            embeds: [basicEmbed(s(interaction).info.ACCOUNT_DELETED)],
+                        return await interaction.reply({
+                            embeds: [basicEmbed(s(interaction).info.FORGET_CONFIRM)],
+                            components: [new ActionRowBuilder().addComponents(new ButtonBuilder()
+                                .setCustomId("forget")
+                                .setStyle(ButtonStyle.Danger)
+                                .setLabel(s(interaction).info.FORGET_BUTTON))],
                             flags: MessageFlags.Ephemeral
                         });
                     }
 
-                    if (!await isUserSaved(interaction.user.id)) await interaction.followUp({
-                        embeds: [basicEmbed(s(interaction).error.NOT_SAVED_YET)],
-                        flags: MessageFlags.Ephemeral
-                    });
+                    await warnIfNotSaved(interaction);
                     break;
                 }
                 case "collection": {
@@ -1424,6 +1431,15 @@ client.on(Events.InteractionCreate, async (interaction) => {
                 });
 
                 await interaction.showModal(cookiesModal(interaction));
+            } else if (interaction.customId === "forget") { // the message is ephemeral, so nobody else can press it
+                deleteWholeUser(interaction.user.id);
+                console.log(`${interaction.user.tag} deleted their account`);
+
+                await interaction.update({
+                    embeds: [basicEmbed(s(interaction).info.ACCOUNT_DELETED)],
+                    components: []
+                });
+                await warnIfNotSaved(interaction);
             } else if (interaction.customId.startsWith("changealertspage")) {
                 const [, id, pageIndex] = interaction.customId.split('/');
 
@@ -1470,43 +1486,29 @@ client.on(Events.InteractionCreate, async (interaction) => {
 
                 const [, customId, id, accountIndex] = interaction.customId.split('/');
 
-                if (id !== interaction.user.id && !getSetting(id, "othersCanUseAccountButtons")) return await interaction.reply({
-                    embeds: [basicEmbed(s(interaction).error.NOT_UR_MESSAGE_GENERIC)],
+                const switching = !["accessory", "daily", "c"].includes(accountIndex);
+                const refusal = accountButtonRefusal(interaction, customId.split("-")[0], id, switching)
+                    || switching && !switchAccount(id, Number(accountIndex)) && s(interaction).error.ACCOUNT_NOT_FOUND;
+                if (refusal) return await interaction.reply({
+                    embeds: [basicEmbed(refusal)],
                     flags: MessageFlags.Ephemeral
                 });
 
+                const original = interaction.message.components.map(component => component.toJSON());
                 await interaction.update(matchLayout(interaction.message, {
                     components: editButton(interaction.message, interaction.customId, loadingButton(s(interaction).info.LOADING))
                 }));
-                if (accountIndex !== "accessory" && accountIndex !== "daily" && accountIndex !== "c") {
-                    const success = switchAccount(id, Number(accountIndex));
-                    if (!success) return await interaction.followUp({
-                        embeds: [basicEmbed(s(interaction).error.ACCOUNT_NOT_FOUND)],
-                        flags: MessageFlags.Ephemeral
-                    });
-                }
 
-                let newMessage;
-                switch (customId) {
-                    case "shop": newMessage = await fetchShop(interaction, getUser(id), id, "daily"); break;
-                    case "accessoryshop": newMessage = await fetchShop(interaction, getUser(id), id, "accessory"); break;
-                    case "nm": newMessage = await fetchNightMarket(interaction, getUser(id)); break;
-                    case "bp": newMessage = await renderBattlepassProgress(interaction, id); break;
-                    case "alerts": newMessage = await fetchAlerts(interaction); break;
-                    case "cl": newMessage = await renderCollection(interaction, id); break;
-                    case "profile": newMessage = await renderProfile(interaction, await getAccountInfo(getUser(id)), id); break;
-                    case "comphistory": newMessage = await renderCompetitiveMatchHistory(interaction, await getAccountInfo(getUser(id)),await fetchMatchHistory(interaction, getUser(id), "competitive"), id); break;
-                }
-                /* else */ if (customId.startsWith("clw")) {
-                    let valorantUser = getUser(id);
-                    const [, weaponTypeIndex] = interaction.customId.split('/')[1].split('-');
-                    const weaponType = Object.values(WeaponTypeUuid)[parseInt(weaponTypeIndex)];
-                    newMessage = await collectionOfWeaponEmbed(interaction, id, valorantUser, weaponType, (await getSkins(valorantUser)).skins);
-                }
+                try {
+                    const newMessage = await accountPage(interaction, customId, id);
+                    if (!newMessage.components) newMessage.components = switchAccountButtons(interaction, customId, true, false, id);
 
-                if (!newMessage.components) newMessage.components = switchAccountButtons(interaction, customId, true, false, id);
-
-                await interaction.editReply(matchLayout(interaction.message, newMessage));
+                    await interaction.editReply(matchLayout(interaction.message, newMessage));
+                } catch (e) {
+                    // otherwise the button would say that it's loading forever
+                    await interaction.editReply({ components: original }).catch(e => console.error("Could not restore a message!", e));
+                    throw e;
+                }
             } else if (interaction.customId.startsWith("gotopage")) {
                 let [, pageId, userId, max] = interaction.customId.split('/');
                 let weaponTypeIndex
@@ -1608,19 +1610,18 @@ client.on(Events.InteractionCreate, async (interaction) => {
                 if (!userJson) return await interaction.respond([]);
 
                 const values = [];
-                for (const [index, account] of Object.entries(userJson.accounts)) {
-                    const username = account.username || s(interaction).info.NO_USERNAME;
-                    if (values.find(a => a.name === username)) continue;
+                for (const [index, account] of userJson.accounts.entries()) {
+                    let name = account.username || s(interaction).info.NO_USERNAME;
+                    if (values.find(a => a.name === name)) name += ` (${index + 1})`;
 
-                    values.push({
-                        name: username,
-                        value: (parseInt(index) + 1).toString()
-                    });
+                    // not its number, which changes if another account is deleted
+                    values.push({ name, value: account.puuid });
                 }
 
                 const filteredValues = fuzzysort.go(focusedValue, values, {
                     key: "name",
                     threshold: 0.5,
+                    all: true, // show them before anything is typed
                     limit: config.maxAccountsPerUser <= 10 ? config.maxAccountsPerUser : 10
                 });
 
@@ -1632,6 +1633,54 @@ client.on(Events.InteractionCreate, async (interaction) => {
         }
     }
 });
+
+const warnIfNotSaved = async (interaction) => {
+    if (!await isUserSaved(interaction.user.id)) await interaction.followUp({
+        embeds: [basicEmbed(s(interaction).error.NOT_SAVED_YET)],
+        flags: MessageFlags.Ephemeral
+    });
+}
+
+// which setting lets other people see what each account/ button shows
+const viewSettings = {
+    shop: ["othersCanViewShop", "OTHER_SHOP_DISABLED"],
+    accessoryshop: ["othersCanViewShop", "OTHER_SHOP_DISABLED"],
+    nm: ["othersCanViewShop", "OTHER_SHOP_DISABLED"],
+    cl: ["othersCanViewColl", "OTHER_COLLECTION_DISABLED"],
+    clw: ["othersCanViewColl", "OTHER_COLLECTION_DISABLED"],
+    profile: ["othersCanViewProfile", "OTHER_PROFILE_DISABLED"],
+    comphistory: ["othersCanViewProfile", "OTHER_PROFILE_DISABLED"],
+    bp: ["othersCanViewProfile", "OTHER_PROFILE_DISABLED"]
+};
+
+// returns why someone can't press an account/ button, or null if they can
+const accountButtonRefusal = (interaction, page, id, switching) => {
+    const { error } = s(interaction);
+    if (id === interaction.user.id) return getUser(id) ? null : error.NOT_REGISTERED;
+    if (!getUser(id)) return error.NOT_REGISTERED_OTHER;
+
+    // the selected account is saved, so only its owner can change it
+    const [setting, disabledText] = viewSettings[page] || [];
+    if (!setting || switching || !getSetting(id, "othersCanUseAccountButtons")) return error.NOT_UR_MESSAGE_GENERIC;
+    return getSetting(id, setting) ? null : error[disabledText].f({ u: `<@${id}>` });
+}
+
+const accountPage = async (interaction, customId, id) => {
+    switch (customId) {
+        case "shop": return await fetchShop(interaction, getUser(id), id, "daily");
+        case "accessoryshop": return await fetchShop(interaction, getUser(id), id, "accessory");
+        case "nm": return await fetchNightMarket(interaction, id);
+        case "bp": return await renderBattlepassProgress(interaction, id);
+        case "alerts": return await fetchAlerts(interaction);
+        case "cl": return await renderCollection(interaction, id);
+        case "profile": return await renderProfile(interaction, await getAccountInfo(getUser(id)), id);
+        case "comphistory": return await renderCompetitiveMatchHistory(interaction, await getAccountInfo(getUser(id)), await fetchMatchHistory(interaction, getUser(id), "competitive"), id);
+        default: { // clw-<number>
+            const weaponName = Object.keys(WeaponTypeUuid)[parseInt(customId.split("-")[1])];
+            return await renderCollection(interaction, id, weaponName);
+        }
+    }
+}
 
 const updateCollection = async (interaction, id, page, weaponIndex, single=false) => {
     if (id !== interaction.user.id && !getSetting(id, "othersCanViewColl")) {

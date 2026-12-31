@@ -1,6 +1,6 @@
 import {createCipheriv, createDecipheriv, createHmac, hkdfSync, randomBytes} from "crypto";
 import fs from "fs";
-import {ensureUsersFolder, wait} from "./util.js";
+import {ensureUsersFolder, wait, writeFileAtomic} from "./util.js";
 
 /* Where the users' JSON is stored.
  *
@@ -176,8 +176,28 @@ export const flushUserStore = async (timeout=20_000) => {
 }
 
 export const readUserFromStore = (id) => {
-    const json = pool ? users.get(String(id)) : fs.readFileSync("data/users/" + id + ".json", "utf-8");
-    return json ? JSON.parse(json) : null;
+    if(pool) {
+        const json = users.get(String(id));
+        return json ? JSON.parse(json) : null;
+    }
+
+    const filename = "data/users/" + id + ".json";
+    let json;
+    try {
+        json = fs.readFileSync(filename, "utf-8");
+    } catch(e) {
+        if(e.code === "ENOENT") return null;
+        throw e; // the user exists, so don't let them be replaced with a new one
+    }
+
+    try {
+        return JSON.parse(json);
+    } catch(e) {
+        const backup = `${filename}.corrupt-${Date.now()}`;
+        fs.renameSync(filename, backup);
+        console.error(`${filename} is damaged! It was moved to ${backup}, and this user will have to sign in again.`, e.message);
+        return null;
+    }
 }
 
 export const writeUserToStore = (id, user) => {
@@ -189,11 +209,7 @@ export const writeUserToStore = (id, user) => {
         queueWrite(String(id), json);
     } else {
         ensureUsersFolder();
-
-        // replace the file in one step, so that stopping halfway doesn't leave a broken one
-        const file = "data/users/" + id + ".json";
-        fs.writeFileSync(file + ".tmp", JSON.stringify(user, null, 2));
-        fs.renameSync(file + ".tmp", file);
+        writeFileAtomic("data/users/" + id + ".json", JSON.stringify(user, null, 2));
     }
 }
 

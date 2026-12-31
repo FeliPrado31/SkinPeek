@@ -7,6 +7,7 @@ import {DiscordAPIError, Events} from "discord.js";
 import {client} from "../discord/bot.js";
 import {checkAlerts, removeAlert, sendCredentialsExpired} from "../discord/alerts.js";
 import config from "../misc/config.js";
+import {defaultSettings, getSetting} from "../misc/settings.js";
 import {removeSavedPasswords} from "../valorant/auth.js";
 import {deleteUser, logoutUser, findTargetAccountIndex, readUserJson, saveUserJson, switchAccount} from "../valorant/accountSwitcher.js";
 
@@ -47,6 +48,32 @@ test("deleting the last account removes both files", () => {
     assert.equal(deleteUser("1", 1), "Test");
     assert.equal(fs.existsSync("data/users/1.json"), false);
     assert.equal(fs.existsSync("data/shopCache/abc.json"), false);
+});
+
+test("deleting an account keeps the same one selected", () => {
+    const accounts = ["a", "b", "c"].map(puuid => ({username: puuid, puuid}));
+    for(const [current, deleted, expected] of [[2, 1, "b"], [3, 3, "b"], [1, 3, "a"], [2, 2, "c"]]) {
+        saveUserJson("1", {currentAccount: current, accounts});
+        deleteUser("1", deleted);
+        const json = readUserJson("1");
+        assert.equal(json.accounts[json.currentAccount - 1].username, expected);
+    }
+});
+
+test("a damaged user file is kept aside instead of being replaced", t => {
+    t.mock.method(console, "error", () => {});
+    fs.writeFileSync("data/users/1.json", '{"accounts": [');
+    assert.equal(readUserJson("1"), null);
+    saveUserJson("1", {currentAccount: 1, accounts: []});
+    const backup = fs.readdirSync("data/users").find(name => name.includes("corrupt"));
+    assert.equal(fs.readFileSync("data/users/" + backup, "utf-8"), '{"accounts": [');
+});
+
+test("reading a setting doesn't rewrite the user", t => {
+    saveUserJson("1", {currentAccount: 1, accounts: [{puuid: "abc"}], settings: {...defaultSettings}});
+    const write = t.mock.method(fs, "writeFileSync");
+    getSetting("1", "locale");
+    assert.equal(write.mock.callCount(), 0);
 });
 
 const alert = {uuid: "skin", channel_id: "channel"};
