@@ -78,16 +78,16 @@ const fetchDeployments = async (since) => {
 }
 
 const formatReport = (metrics, days) => {
-    const hours = (value) => value === null ? "sin datos" : `${value.toFixed(1)} h`;
-    const percent = (value) => value === null ? "sin datos" : `${Math.round(value * 100)} %`;
+    const hours = (value) => value === null ? "no data" : `${value.toFixed(1)} h`;
+    const percent = (value) => value === null ? "no data" : `${Math.round(value * 100)}%`;
     return [
-        `## Métricas DORA, últimos ${days} días`, "",
-        "| Métrica | Valor |", "|---|---|",
-        `| Despliegues | ${metrics.deployments} (${metrics.deploymentsPerWeek.toFixed(1)} por semana) |`,
-        `| Tiempo del commit en master a producción (mediana) | ${hours(metrics.leadTimeHours)} |`,
-        `| Despliegues que fallaron | ${percent(metrics.failRate)} |`,
-        `| Tiempo para recuperarse de un fallo (mediana) | ${hours(metrics.recoveryHours)} |`,
-        `| Despliegues hechos para arreglar algo | ${percent(metrics.reworkRate)} |`, ""
+        `## DORA metrics, last ${days} days`, "",
+        "| Metric | Value |", "|---|---|",
+        `| Deployments | ${metrics.deployments} (${metrics.deploymentsPerWeek.toFixed(1)} per week) |`,
+        `| Time from a commit on master to production (median) | ${hours(metrics.leadTimeHours)} |`,
+        `| Failed deployments | ${percent(metrics.failRate)} |`,
+        `| Time to recover from a failure (median) | ${hours(metrics.recoveryHours)} |`,
+        `| Deployments made to fix something | ${percent(metrics.reworkRate)} |`, ""
     ].join("\n");
 }
 

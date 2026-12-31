@@ -1422,7 +1422,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
                 });
 
                 const emojiString = await VPEmoji(interaction);
-                await interaction.update(await alertsPageEmbed(interaction, await filteredAlertsForUser(interaction), parseInt(pageIndex), emojiString));
+                await interaction.update(matchLayout(interaction.message, await alertsPageEmbed(interaction, await filteredAlertsForUser(interaction), parseInt(pageIndex), emojiString)));
             } else if (interaction.customId.startsWith("changestatspage")) {
                 const [, id, pageIndex] = interaction.customId.split('/');
 
@@ -1602,7 +1602,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
                 switch (pageId) {
                     case "clpage": clpage(); break;
                     case "clwpage": clwpage(); break;
-                    case "changealertspage": await interaction.update(await alertsPageEmbed(interaction, await filteredAlertsForUser(interaction), parseInt(pageIndex-1), await VPEmoji(interaction))); break;
+                    case "changealertspage": await interaction.update(matchLayout(interaction.message, await alertsPageEmbed(interaction, await filteredAlertsForUser(interaction), parseInt(pageIndex-1), await VPEmoji(interaction)))); break;
                     case "changestatspage": await interaction.update(await allStatsEmbed(interaction, await getOverallStats(), parseInt(pageIndex-1)));break;
                 }
 

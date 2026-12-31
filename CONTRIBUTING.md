@@ -1,22 +1,24 @@
-# Cómo trabajamos
+# How we work
 
-Usamos [desarrollo basado en la rama principal](https://dora.dev/capabilities/trunk-based-development/). `master` siempre debe estar lista para publicarse.
+Commits, pull requests, code and docs are written in English.
 
-1. Sal de `master` con una rama corta, de un solo cambio pequeño. Lo ideal es que dure unas horas y no más de un día.
-2. Abre un pull request. Las pruebas corren solas (`npm test`, sin token ni conexión).
-3. Con las pruebas en verde, únelo con "Squash and merge" y borra la rama.
-4. Si `master` se rompe, arreglarla va antes que cualquier otra cosa. Si no sale rápido, revierte el cambio.
+We use [trunk-based development](https://dora.dev/capabilities/trunk-based-development/). `master` should always be ready to deploy.
 
-No tengas más de tres ramas activas a la vez.
+1. Branch off `master` for a single small change. Ideally the branch lives for a few hours, and a day at most.
+2. Open a pull request. The tests run by themselves (`npm test`, no token or network needed).
+3. Once they pass, use "Squash and merge" and delete the branch.
+4. If `master` breaks, fixing it comes before anything else. If the fix isn't quick, revert the change.
 
-## Arreglos urgentes
+Keep at most three active branches.
 
-Empieza el título del pull request con `hotfix:`, o usa el botón "Revert" de GitHub. Las métricas usan ese título para saber que el despliegue anterior falló.
+## Urgent fixes
 
-## Librerías
+Start the pull request title with `hotfix:`, or use GitHub's "Revert" button. The metrics use that title to know that the previous deployment failed.
 
-Dependabot abre un pull request cuando sale una versión nueva: cada día para npm, y cada semana para Docker y GitHub Actions. Las pruebas arrancan el bot completo contra un Discord y un Riot simulados, así que avisan si una actualización lo rompe. En las versiones mayores, lee también las notas del cambio.
+## Dependencies
 
-## Métricas
+Dependabot opens a pull request when a new version comes out: daily for npm, weekly for Docker and GitHub Actions. The tests run the whole bot against a fake Discord and a fake Riot, so they catch updates that break it. For major versions, read the release notes too.
 
-El workflow "DORA" calcula cada lunes las [métricas DORA](https://dora.dev/guides/dora-metrics) de los últimos 30 días, a partir de los despliegues a producción registrados en GitHub. El resultado sale en el resumen de cada ejecución. Sirven para ver si mejoramos, no como meta.
+## Metrics
+
+Every Monday, the "DORA" workflow calculates the [DORA metrics](https://dora.dev/guides/dora-metrics) of the last 30 days from the production deployments registered in GitHub. The report is in the summary of each run. Use it to see whether we improve, not as a target.
