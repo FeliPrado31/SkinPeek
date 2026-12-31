@@ -136,6 +136,7 @@ The bot limits how fast each user can go. Change these in `config.json`, or set 
 - `actionsPerMinute` (40): all commands, buttons, dropdowns and forms together
 - `loginsPer10Minutes` (5): attempts to log in to Riot
 - `totalLoginsPerMinute` (20): attempts to log in to Riot, by everyone together
+- `HDevRequestsPerMinute` (30): calls to HenrikDev, which `/profile` uses, by everyone together. Set it to what your key allows
 - `abuseTimeout` (600000): how long, in milliseconds, the bot ignores someone who gets told to slow down 10 times in a minute
 - `blockedUsers` (empty): Discord user IDs that the bot always ignores, separated by commas
 

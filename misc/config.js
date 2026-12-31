@@ -42,6 +42,7 @@ export const loadConfig = (filename="config.json") => {
     applyConfig(loadedConfig, "token", "token goes here");
     applyConfig(loadedConfig, "HDevToken", "");
     applyConfig(loadedConfig, "HDevTokenAlert", true);
+    applyConfig(loadedConfig, "HDevRequestsPerMinute", 30);
     //TODO applyConfig(loadedConfig, "useUnofficialValorantApi", true);
     applyConfig(loadedConfig, "fetchSkinPrices", true);
     applyConfig(loadedConfig, "fetchSkinRarities", true);

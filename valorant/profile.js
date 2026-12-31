@@ -3,114 +3,84 @@ import {getAccountByPUUID, getMatchesByPUUID, getMMRByPUUID, getMMRHistoryByPUUI
 import { ordinalSuffix } from "../misc/util.js";
 import {s} from "../misc/languages.js"
 
-const xCache = {account: {}, matches:{}}
-const getCache = (user, type) => {
-    if(user.puuid in xCache[type]) {
-        const cached = xCache[type][user.puuid];
-        const expiresIn = cached.timestamp - Date.now() + config.careerCacheExpiration;
-        if(expiresIn <= 0) {
-            delete xCache[type][user.puuid];
-            return {success: false};
-        } else {
-            console.log(`Fetched ${type} from cache for user ${user.username}! It expires in ${Math.ceil(expiresIn / 1000)}s.`);
-            return {success: true, data: cached.data};
-        }
-    }
-    return {success: false};
-}
+const cache = new Map(); // "type/puuid" -> {result, timestamp}, where result is a promise of {data, error}
 
-const progressCache = {acc: {}, mmr: {}, matches: {}, mmrHistory:{}}
-const progress = (user, type, shouldBeDeleted=false) => {
-    if(shouldBeDeleted) {
-        delete progressCache[type][user.puuid];
-        return;
-    };
-    if(user.puuid in progressCache[type]){
-        return true;
-    }else{
-        progressCache[type][user.puuid] = true
-        return false;
+// people who ask for the same thing at the same time share one request, and errors aren't kept
+const cached = async (type, user, load) => {
+    const now = Date.now();
+    for(const [key, {timestamp}] of cache) if(timestamp + config.careerCacheExpiration <= now) cache.delete(key);
+
+    const key = `${type}/${user.puuid}`;
+    if(!cache.has(key)) cache.set(key, {result: load(), timestamp: now});
+    const entry = cache.get(key);
+
+    let result;
+    try {
+        return result = await entry.result;
+    } finally {
+        if((!result || result.error) && cache.get(key) === entry) cache.delete(key);
     }
 }
 
-export const getAccountInfo = async (user, interaction) => {
-    let cache = getCache(user, 'account');
-    if(cache.success) return cache;
-    if(progress(user, 'acc') || progress(user, 'mmr')) return {success: false, error: s(interaction).error.WAIT_FOR_PREVIUS_REQUEST}
-    const accountData = await getAccountByPUUID(user.puuid);
-    console.log(`Checked ACCData for ${user.id} R:${accountData?.ratelimits?.remaining} Reset: in ${accountData?.ratelimits?.reset} seconds`)
-    const mmrData = await getMMRByPUUID(user.region, user.puuid);
-    console.log(`Checked MMRData for ${user.id} R:${mmrData?.ratelimits?.remaining} Reset: in ${mmrData?.ratelimits?.reset} seconds`)
+const failure = ({message, retryAt}) => ({success: false, error: message, retryAt});
 
-    setTimeout(() => {
-        progress(user, 'acc', true);
-        progress(user, 'mmr', true);
-    }, 1000);
-    let err = accountData.error || mmrData.error
-    if(err) return {success: false, error: err[0].message};
-    
+// makes 2 calls to HenrikDev
+export const getAccountInfo = async (user) => {
+    const account = await cached("account", user, () => getAccountByPUUID(user.puuid));
+    if(account.error) return failure(account.error);
+    const mmr = await cached("mmr", user, () => getMMRByPUUID(user.region, user.puuid));
+    if(mmr.error) return failure(mmr.error);
 
-    const mmr = {current_data: mmrData.data.current_data, highest_rank: mmrData.data.highest_rank};
-    const data = {account:accountData.data, mmr: mmr};
-
-    xCache["account"][user.puuid] = {data: data, timestamp: Date.now()};
-    return {success: true, data: data};
+    return {success: true, data: {account: account.data, mmr: {current_data: mmr.data.current_data, highest_rank: mmr.data.highest_rank}}};
 }
 
-
-
-
+// makes 2 calls to HenrikDev
 export const fetchMatchHistory = async (interaction, user, mode="competitive") => {
-    let cache = getCache(user,'matches');
-    if(cache.success) return cache;
+    const mmrHistory = await cached("mmrHistory", user, () => getMMRHistoryByPUUID(user.region, user.puuid));
+    if(mmrHistory.error) return failure(mmrHistory.error);
 
-    if(progress(user, 'matches') || mode==="competitive" && progress(user, 'mmrHistory')) return {success: false, error: s(interaction).error.WAIT_FOR_PREVIUS_REQUEST}
-    const matchHistory = await getMatchesByPUUID(user.region, user.puuid, mode);
-    console.log(`Checked match history for ${user.id} R:${matchHistory?.ratelimits?.remaining} Reset: in ${matchHistory?.ratelimits?.reset} seconds`)
-    setTimeout(() => {progress(user, 'matches', true);}, 5000);
-    if(matchHistory.error) return {success: false, error: matchHistory.error[0].message};
-    else if(matchHistory.data.length === 0) return {success: false, error: s(interaction).error.NO_MATCH_DATA.f({m: mode})}
-    let mmrHistory;
-    if(mode === "competitive") {
-        mmrHistory = await getMMRHistoryByPUUID(user.region, user.puuid)
-        console.log(`Checked MMRHistory for ${user.id} R:${mmrHistory?.ratelimits?.remaining} Reset: in ${mmrHistory?.ratelimits?.reset} seconds`)
-        setTimeout(() => {progress(user, 'mmrHistory', true);}, 1000);
-        if(mmrHistory.error) return {success: false, error: mmrHistory.error[0].message};
-        const matches = []
+    const matches = await cached(`matches-${mode}`, user, async () => {
+        const {data, error} = await getMatchesByPUUID(user.region, user.puuid, mode);
+        return {data: error ? null : summarizeMatches(data, mmrHistory.data, user), error}; // the full answer is too large to keep
+    });
+    if(matches.error) return failure(matches.error);
+    if(matches.data.length === 0) return {success: false, error: s(interaction).error.NO_MATCH_DATA.f({m: mode})};
+    return {success: true, data: matches.data};
+}
 
-        for (let i = 0; i < matchHistory.data.length; i++) {
-            const match = matchHistory.data[i];
-            const data = {metadata: {}, player: {}, teams: {}};
-            const matchMMR = mmrHistory.data.find(item => item.match_id === match.metadata.matchid);
-            const player = match.players.all_players.find(player => player.puuid === user.puuid);
-            const playerPosition = match.players.all_players.slice().sort((a, b) => b.stats.score - a.stats.score).findIndex(player => player.puuid === user.puuid)+1
+const summarizeMatches = (matchHistory, mmrHistory, user) => {
+    const matches = []
 
-            data.player.hs_percent = Math.ceil(player.stats.headshots/(player.stats.headshots+player.stats.bodyshots+player.stats.legshots)*100);
-            data.player.average_damage_round = (player.damage_made/match.metadata.rounds_played).toFixed(1);
-            data.player.average_combat_score = (player.stats.score/match.metadata.rounds_played).toFixed(1);
-            data.player.agent = {name: player.character, iconUrl: player.assets.agent.small};
-            data.player.kills = player.stats.kills;
-            data.player.deaths = player.stats.deaths;
-            data.player.assists = player.stats.assists; //I know it looks horrible
-            data.player.kd = (player.stats.kills/player.stats.deaths).toFixed(1);
-            data.player.position = `${playerPosition}${ordinalSuffix(playerPosition)}`
-            data.player.team = player.team
-            data.metadata.map = match.metadata.map;
-            data.metadata.game_start = match.metadata.game_start;
-            data.metadata.game_length = match.metadata.game_length;
-            data.metadata.pt_round_won = match.teams[player.team.toLowerCase()].rounds_won;
-            data.metadata.et_round_won = match.teams[player.team.toLowerCase()].rounds_lost;
-            data.teams = match.teams
+    for (let i = 0; i < matchHistory.length; i++) {
+        const match = matchHistory[i];
+        const data = {metadata: {}, player: {}, teams: {}};
+        const matchMMR = mmrHistory.find(item => item.match_id === match.metadata.matchid);
+        const player = match.players.all_players.find(player => player.puuid === user.puuid);
+        const playerPosition = match.players.all_players.slice().sort((a, b) => b.stats.score - a.stats.score).findIndex(player => player.puuid === user.puuid)+1
 
-            if(matchMMR){
-                data.player.mmr = matchMMR.mmr_change_to_last_game;
-                if(data.player.mmr > 0) data.player.mmr = `+${data.player.mmr}`
-                data.player.currentTierImageUrl = matchMMR.images.large;
-            }
-            matches.push(data);
+        data.player.hs_percent = Math.ceil(player.stats.headshots/(player.stats.headshots+player.stats.bodyshots+player.stats.legshots)*100);
+        data.player.average_damage_round = (player.damage_made/match.metadata.rounds_played).toFixed(1);
+        data.player.average_combat_score = (player.stats.score/match.metadata.rounds_played).toFixed(1);
+        data.player.agent = {name: player.character, iconUrl: player.assets.agent.small};
+        data.player.kills = player.stats.kills;
+        data.player.deaths = player.stats.deaths;
+        data.player.assists = player.stats.assists; //I know it looks horrible
+        data.player.kd = (player.stats.kills/player.stats.deaths).toFixed(1);
+        data.player.position = `${playerPosition}${ordinalSuffix(playerPosition)}`
+        data.player.team = player.team
+        data.metadata.map = match.metadata.map;
+        data.metadata.game_start = match.metadata.game_start;
+        data.metadata.game_length = match.metadata.game_length;
+        data.metadata.pt_round_won = match.teams[player.team.toLowerCase()].rounds_won;
+        data.metadata.et_round_won = match.teams[player.team.toLowerCase()].rounds_lost;
+        data.teams = match.teams
+
+        if(matchMMR){
+            data.player.mmr = matchMMR.mmr_change_to_last_game;
+            if(data.player.mmr > 0) data.player.mmr = `+${data.player.mmr}`
+            data.player.currentTierImageUrl = matchMMR.images.large;
         }
-        const data = {success: true, data: matches, timestamp: Date.now()};
-        xCache["matches"][user.puuid] = data;
-        return {success: true, data: data.data};
+        matches.push(data);
     }
+    return matches;
 }
