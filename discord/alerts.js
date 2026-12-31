@@ -466,7 +466,9 @@ export const alertsAuthFailure = async (interaction) => {
     if(auth.success) return null;
     if(auth.maintenance || auth.rateLimit || auth.temporary) return authFailureMessage(interaction, auth);
 
-    return signedOutMessage(interaction.user.id, getUser(interaction.user.id));
+    const user = getUser(interaction.user.id);
+    if(!user) return {embeds: [basicEmbed(s(interaction).error.NOT_REGISTERED)]}; // /forget was used in the meantime
+    return signedOutMessage(interaction.user.id, user);
 }
 
 export const fetchAlerts = async (interaction) => {

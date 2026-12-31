@@ -195,6 +195,7 @@ export const findTargetAccountIndex = (id, query) => {
 }
 
 export const removeDupeAccounts = (id, json=readUserJson(id)) => {
+    if(!json) return null;
     const accounts = json.accounts;
     const newAccounts = [];
     for(let i = 0; i < accounts.length; i++) {
