@@ -15,8 +15,6 @@
     "AUTH_ERROR_BPASS": "**無法獲取您的戰鬥通行證進度**，可能是您已登出。請重新登錄。",
     "AUTH_ERROR_COLLECTION": "**無法獲取您的造型收藏資訊**，可能是您已登出。請重新登錄。",
     "AUTH_ERROR_COLLECTION_OTHER": "**無法獲取 {u} 的造型收藏資訊**，可能是該用戶已登出，麻煩請他們重新登錄。",
-    "AUTH_ERROR_ALERTS": "**您的通知將無法運作，因為您已登出！** 請使用 `/cookies` 重新登錄。",
-    "AUTH_ERROR_ALERTS_HAPPENED": "**<@{u}> 我無法檢查您的通知！** 您是否更改了密碼？\n請使用 `/cookies` 重新登錄。",
     "AUTH_ERROR_GENERIC": "**嘗試執行操作時發生身份驗證錯誤**，可能是您已登出。請重新登錄。",
     "SKIN_NOT_FOUND": "**找不到叫該名稱的造型！** 請檢查拼寫並重試。",
     "BUNDLE_NOT_FOUND": "**找不到叫該名稱的組合包！** 請檢查拼寫並重試。",

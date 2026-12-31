@@ -15,8 +15,6 @@
     "AUTH_ERROR_BPASS": "**无法获取你的通行证进度**, 可能你已经登出. 请重新登录.",
     "AUTH_ERROR_COLLECTION": "**无法获取你的皮肤收藏**, 可能你已经登出. 请重新登录.",
     "AUTH_ERROR_COLLECTION_OTHER": "**无法获取 {u} 的皮肤收藏**, 可能你已经登出. 请重新登录.",
-    "AUTH_ERROR_ALERTS": "**你的通知无法工作, 因为你已经登出!** 请重新 `/cookies`.",
-    "AUTH_ERROR_ALERTS_HAPPENED": "**<@{u}> 我无法检查你的通知!** 你是否修改了密码?\n请重新 `/cookies`.",
     "AUTH_ERROR_GENERIC": "**尝试执行时发生了验证错误**, 可能你已经登出. 请重新登录.",
     "SKIN_NOT_FOUND": "**根据名字找不到该皮肤!** 请检查你的拼写并重试.",
     "BUNDLE_NOT_FOUND": "**根据名字找不到该组合包!** 请检查你的拼写并重试.",

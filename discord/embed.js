@@ -55,16 +55,8 @@ export const authFailureMessage = (interactionOrId, authResponse, message="AUTH_
         if(typeof authResponse.rateLimit === "number") embed = basicEmbed(s(interactionOrId).error.LOGIN_RATELIMIT_UNTIL.f({t: Math.ceil(authResponse.rateLimit / 1000)}));
         else embed = basicEmbed(s(interactionOrId).error.LOGIN_RATELIMIT);
     }
-    else {
-        embed = basicEmbed(message);
-
-        // two-strike system
-        const user = getUser(id);
-        if(user) {
-            user.authFailures++;
-            saveUser(user);
-        }
-    }
+    else if(authResponse.temporary) embed = basicEmbed(s(interactionOrId).error.RIOT_UNAVAILABLE);
+    else embed = basicEmbed(message);
 
     return {
         embeds: [embed],

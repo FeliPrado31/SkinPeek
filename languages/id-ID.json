@@ -15,8 +15,6 @@
     "AUTH_ERROR_BPASS": "**aku gabisa ngintip data battlepass mu nihh**, kayaknya kamu sudah logged out, pake `/cookies` lagi dong.",
     "AUTH_ERROR_COLLECTION": "**aku gabisa ngintip koleksi skin mu nihh**, kayaknya kamu sudah logged out, pake `/cookies` lagi dong.",
     "AUTH_ERROR_COLLECTION_OTHER": "**aku gabisa ngintip koleksi skin nya {u} nih**, kayaknya kamu sudah logged out, pake `/cookies` lagi dong.",
-    "AUTH_ERROR_ALERTS": "**AKU GABISA NGINGETIN KAMU SOALNYA KAMU UDAH LOGOUT!** `/cookies` dulu donggg.",
-    "AUTH_ERROR_ALERTS_HAPPENED": "**<@{u}> aku gabisa melihat alerts mu!** apakah kamu mengganti password mu??\nPlease `/cookies` lagi dong.",
     "AUTH_ERROR_GENERIC": "**There was an auth error trying to do that**, kayaknya kamu sudah logged out.  pake `/cookies` lagi dong.",
     "SKIN_NOT_FOUND": "**gabisa nemu skin dengan nama itu** yakin nama skinnya udah bener??",
     "BUNDLE_NOT_FOUND": "**gak nemu nih bundle dengan nama itu!** yakin nama bundle nya udah bener?.",

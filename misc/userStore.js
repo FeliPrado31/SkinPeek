@@ -189,7 +189,11 @@ export const writeUserToStore = (id, user) => {
         queueWrite(String(id), json);
     } else {
         ensureUsersFolder();
-        fs.writeFileSync("data/users/" + id + ".json", JSON.stringify(user, null, 2));
+
+        // replace the file in one step, so that stopping halfway doesn't leave a broken one
+        const file = "data/users/" + id + ".json";
+        fs.writeFileSync(file + ".tmp", JSON.stringify(user, null, 2));
+        fs.renameSync(file + ".tmp", file);
     }
 }
 

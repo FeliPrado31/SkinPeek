@@ -10,8 +10,6 @@
     "AUTH_ERROR_NMARKET": "**Não consegui obter seu Mercado Noturno**, aparentemente você foi deslogado. Tente se logar novamente.",
     "AUTH_ERROR_BALANCE": "**Não consegui obter seu saldo**, aparentemente você foi deslogado. Tente se logar novamente.",
     "AUTH_ERROR_BPASS": "**Não consegui obter seu progresso do passe**, aparentemente você foi deslogado. Tente se logar novamente.",
-    "AUTH_ERROR_ALERTS": "**Seus alertas não funcionarão pois você foi deslogado!** Por favor use `/cookies` novamente.",
-    "AUTH_ERROR_ALERTS_HAPPENED": "**<@{u}> Não consegui checar seus alertas!** Você trocou sua senha?\nPor favor use `/cookies` novamente.",
     "SKIN_NOT_FOUND": "**Não encontrei uma skin com esse nome!** Verifique a ortografia e tente novamente.",
     "BUNDLE_NOT_FOUND": "**Couldn't find a bundle with that name!** Verifique a ortografia e tente novamente.",
     "UNKNOWN_ITEM_TYPE": "**Tipo do item desconhecido!** `{t}`",

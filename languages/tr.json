@@ -15,8 +15,6 @@
     "AUTH_ERROR_BPASS": "**Savaş bileti ilerlemene bakamıyorum**, büyük ihtimalle çıkış yapmışsın. Tekrar giriş yapmayı dene.",
     "AUTH_ERROR_COLLECTION": "**Kaplama koleksiyonuna bakamıyorum**, büyük ihtimalle çıkış yapmışsın. Tekrar giriş yapmayı dene.",
     "AUTH_ERROR_COLLECTION_OTHER": "**{u} kişisinin kaplama koleksiyonuna bakamıyorum**, büyük ihtimalle çıkış yapmış. Tekrar giriş yapmasını söyle.",
-    "AUTH_ERROR_ALERTS": "**Oturumunuz kapatıldığı için bildirimleriniz çalışmayacak!** `/cookies` komutunu kullanarak tekrar giriş yap.",
-    "AUTH_ERROR_ALERTS_HAPPENED": "**<@{u}> Bildirimlerini kontrol edemedim!** Şifrenimi değiştirdin?\n`/cookies` komutunu kullanarak tekrar giriş yap.",
     "AUTH_ERROR_GENERIC": "**Bunu yapmaya çalışırken bir kimlik doğrulama hatası oluştu**, büyük ihtimalle çıkış yapmışsın. Tekrar giriş yapmayı deneyin.",
     "SKIN_NOT_FOUND": "**Bu ada sahip bir kaplama bulamadım!** Yazılışını kontrol edin ve tekrar deneyin.",
     "BUNDLE_NOT_FOUND": "**Bu ada sahip bir koleksiyon bulamadım!** Yazılışını kontrol edin ve tekrar deneyin.",

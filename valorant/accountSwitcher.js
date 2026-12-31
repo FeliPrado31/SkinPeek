@@ -16,6 +16,7 @@ export const readUserJson = (id) => {
     try {
         return readUserFromStore(id);
     } catch(e) {
+        if(e.code !== "ENOENT") console.error(`Could not read the data of user ${id}!`, e.message);
         return null;
     }
 }
@@ -61,6 +62,17 @@ export const saveUser = (user, account=null) => {
     }
 }
 
+// changes one saved account, without touching what else changed since it was read. does nothing if it was deleted
+export const updateAccount = (id, puuid, change) => {
+    const userJson = readUserJson(id);
+    const account = userJson?.accounts?.find(a => a.puuid === puuid);
+    if(!account) return null;
+
+    change(account);
+    saveUserJson(id, userJson);
+    return account;
+}
+
 export const addUser = (user) => {
     const userJson = readUserJson(user.id);
     if(userJson) {
@@ -79,6 +91,7 @@ export const addUser = (user) => {
                 user.lastFetchedData = oldUser.lastFetchedData;
                 user.lastNoticeSeen = oldUser.lastNoticeSeen;
                 user.lastSawEasterEgg = oldUser.lastSawEasterEgg;
+                user.checks = {shopExpires: oldUser.checks?.shopExpires, ...user.checks};
 
                 foundDuplicate = true;
             }

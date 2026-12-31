@@ -9,8 +9,6 @@
     "AUTH_ERROR_NMARKET": "**Hindi makuha ang iyong Night Market**, malamang naka-log out ka. Subukang mag-log in muli.",
     "AUTH_ERROR_BALANCE": "**Hindi makuha ang iyong balanse**, malamang naka-log out ka. Subukang mag-log in muli.",
     "AUTH_ERROR_BPASS": "**Hindi makuha ang progression ng iyong Battlepass**, malamang naka-log out ka. Subukang mag-log in muli.",
-    "AUTH_ERROR_ALERTS": "**Hindi gagana ang iyong mga alerto dahil naka-log out ka** Subukan ang `/cookies`. muli",
-    "AUTH_ERROR_ALERTS_HAPPENED": "**<@{u}> Hindi ko makita ang mga alerto mo!** Pinalitan ba ang password mo? `/cookies` muli.",
     "SKIN_NOT_FOUND": "**Walang skin na may ganyang pangalan!** Suriin ang pagbaybay at subukan muli.",
     "BUNDLE_NOT_FOUND": "**Walang bundle na may ganyang pangalan!** Suriin ang pagbaybay at subukan muli.",
     "UNKNOWN_ITEM_TYPE": "**Di-matukoy item type!** `{t}`",

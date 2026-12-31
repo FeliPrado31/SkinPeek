@@ -1,0 +1,368 @@
+// What happens to the alerts when Riot, Discord or the bot itself fail
+import {afterEach, beforeEach, test} from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import https from "node:https";
+import {Readable, Writable} from "node:stream";
+import {DiscordAPIError} from "discord.js";
+import {client} from "../discord/bot.js";
+import config from "../misc/config.js";
+import {s} from "../misc/languages.js";
+import {fetchRiotVersionData} from "../misc/util.js";
+import {addAlert, checkAlerts, fetchAlerts} from "../discord/alerts.js";
+import {addUser, logoutUser, readUserJson, saveUserJson, updateAccount} from "../valorant/accountSwitcher.js";
+import {authUser, getUser, redeemCookies, refreshToken, User} from "../valorant/auth.js";
+import {clearCache} from "../valorant/cache.js";
+import {getBalance} from "../valorant/shop.js";
+
+const HOUR = 60 * 60 * 1000, DAY = 24 * HOUR;
+const SKIN = "00000000-0000-4000-8000-000000000001", SKIN_2 = "00000000-0000-4000-8000-000000000002";
+const root = process.cwd(), initialConfig = {...config};
+let folder, now, riot, sent, dms, requests;
+
+const jwt = (sub, seconds) => `h.${Buffer.from(JSON.stringify({sub, exp: seconds})).toString("base64url")}.s`;
+const accepted = puuid => ({statusCode: 303, headers: {
+    location: `https://playvalorant.com/opt_in#access_token=${jwt(puuid, now / 1000 + 3600)}&id_token=id`,
+    "set-cookie": [`ssid=${puuid}-renewed; Path=/`]
+}});
+const rejected = {body: {type: "auth"}};
+const shop = (...skins) => ({body: {
+    SkinsPanelLayout: {SingleItemOffers: skins.length ? skins : [SKIN], SingleItemOffersRemainingDurationInSeconds: Math.ceil((DAY - now % DAY) / 1000), SingleItemStoreOffers: []},
+    AccessoryStore: {AccessoryStoreOffers: [], AccessoryStoreRemainingDurationInSeconds: 1000},
+    FeaturedBundle: {Bundles: []}
+}});
+const riotAccepts = () => riot["/authorize"] = ({headers}) => accepted(headers.cookie.match(/ssid=(\w+)/)[1]);
+
+const account = (puuid = "p1", extra = {}) => new User({
+    id: "1", puuid, region: "na", username: puuid, alerts: [{uuid: SKIN, channel_id: "c1"}],
+    auth: {rso: jwt(puuid, 1), idt: "id", ent: "old", cookies: {ssid: puuid}}, ...extra
+});
+const saved = (index = 0) => readUserJson("1").accounts[index];
+const texts = () => sent.map(({message}) => message.embeds?.[0].description);
+const refusal = () => new DiscordAPIError({code: 50007, message: "Cannot send messages to this user"}, 50007, 403, "POST", "", {});
+
+beforeEach(async t => {
+    folder = fs.mkdtempSync(path.join(os.tmpdir(), "skinpeek-"));
+    process.chdir(folder);
+    fs.mkdirSync("data", {recursive: true});
+    clearCache();
+    Object.assign(config, {
+        authFailureStrikes: 2, maxAccountsPerUser: 5, delayBetweenAlerts: 0, useShopCache: false, trackStoreStats: false,
+        fetchSkinPrices: false, fetchSkinRarities: false, linkItemImage: false, requestTimeout: 1000, rateLimitBackoff: 60, rateLimitCap: 600
+    });
+
+    now = Date.UTC(2027, 0, 10, 0, 0, 10);
+    t.mock.method(Date, "now", () => now);
+    for(const method of ["log", "error", "assert"]) t.mock.method(console, method, () => {});
+
+    sent = []; dms = []; requests = [];
+    t.mock.method(client.channels, "fetch", async id => ({id, send: async message => sent.push({id, message})}));
+    t.mock.method(client.users, "fetch", async id => ({id, send: async message => dms.push(message)}));
+
+    const names = {"en-US": "Test skin"};
+    riot = {
+        "/authorize": () => ({statusCode: 303, headers: {location: "/login"}}),
+        "/api/v1/authorization": () => rejected,
+        "/userinfo": () => ({body: {acct: {game_name: "Player", tag_line: "1"}}}),
+        "/api/token/v1": () => ({body: {entitlements_token: "new"}}),
+        "/store/v3/storefront/": () => shop(),
+        "/v1/version": () => ({body: {status: 200, data: {manifestId: "M", riotClientVersion: "1", riotClientBuild: "1"}}}),
+        "/v1/weapons": () => ({body: {status: 200, data: [{
+            uuid: "weapon", displayName: names, defaultSkinUuid: "none",
+            skins: [{uuid: "skin", displayName: names, contentTierUuid: null, themeUuid: "theme", chromas: [],
+                levels: [{uuid: SKIN, displayName: names, displayIcon: "https://example.com/a.png"}]}, {uuid: "skin2", displayName: names, contentTierUuid: null, themeUuid: "theme", chromas: [],
+                levels: [{uuid: SKIN_2, displayName: names, displayIcon: "https://example.com/b.png"}]}]
+        }]}}),
+        "/v1/": () => ({body: {status: 200, data: []}})
+    };
+    t.mock.method(https, "request", (url, options, callback) => {
+        const {pathname} = new URL(url);
+        requests.push(pathname);
+        const answer = riot[Object.keys(riot).find(prefix => pathname.startsWith(prefix))]?.(options);
+        const request = new Writable({
+            write: (chunk, encoding, done) => done(),
+            final(done) {
+                done();
+                if(!answer) return request.destroy(new Error("ECONNRESET"));
+                const {statusCode = 200, headers = {}, body = ""} = answer;
+                callback(Object.assign(Readable.from([Buffer.from(typeof body === "string" ? body : JSON.stringify(body))]), {statusCode, headers}));
+            }
+        });
+        return request;
+    });
+    await fetchRiotVersionData();
+});
+
+afterEach(() => {
+    for(const key of Object.keys(config)) delete config[key];
+    Object.assign(config, initialConfig);
+    process.chdir(root);
+    fs.rmSync(folder, {recursive: true, force: true});
+});
+
+for(const [what, answer] of [
+    ["a network error", null],
+    ["an error page", {statusCode: 503, body: "<html>Unavailable</html>"}],
+    ["an unknown answer", {statusCode: 500, body: {error: "server_error"}}],
+    ["a Cloudflare block", {statusCode: 403, headers: {"x-frame-options": "SAMEORIGIN"}}],
+    ["a rate limit", {statusCode: 429, headers: {"retry-after": "10"}}],
+    ["one rejection", rejected]
+]) test(`${what} keeps the session, and the alert arrives on the next check`, async () => {
+    addUser(account());
+    riot["/authorize"] = riot["/api/v1/authorization"] = () => answer;
+    await checkAlerts();
+    assert.equal(saved().auth.cookies.ssid, "p1");
+    assert.equal(sent.length, 0);
+
+    now += 15 * 60 * 1000;
+    riotAccepts();
+    await checkAlerts();
+    assert.match(texts()[0], /Test skin/);
+    assert.equal(saved().checks.rejections, 0);
+
+    await checkAlerts(); // it was already sent
+    assert.equal(sent.length, 1);
+});
+
+test("the session is closed after three separate rejections, and the user is told on two different days", async () => {
+    addUser(account());
+    for(let i = 0; i < 5; i++) await refreshToken("1"); // someone trying again and again only counts once
+    assert.equal(saved().checks.rejections, 1);
+
+    for(let i = 0; i < 2; i++) {
+        now += 15 * 60 * 1000;
+        await checkAlerts();
+    }
+    assert.equal(saved().auth, null);
+    assert.equal(saved().alerts.length, 1);
+    assert.equal(texts()[0], s("1").info.ALERTS_PAUSED_ONE);
+    assert.equal(sent[0].message.components[0].components[0].data.custom_id, "signin/1");
+
+    for(let i = 0; i < 4 * 96; i++) {
+        now += 15 * 60 * 1000;
+        await checkAlerts();
+    }
+    assert.equal(sent.length, 2);
+});
+
+test("signing in again sends the alert that was missed that day", async () => {
+    addUser(account("p1", {auth: null}));
+    await checkAlerts();
+    riotAccepts();
+    assert.deepEqual(await redeemCookies("1", "ssid=p1"), {success: true});
+    await checkAlerts({onlyId: "1"});
+    assert.match(texts()[1], /Test skin/);
+    assert.equal(saved().checks.signedInAt, now);
+
+    // but not if it had already arrived
+    await redeemCookies("1", "ssid=p1");
+    await checkAlerts({onlyId: "1"});
+    assert.equal(sent.length, 2);
+});
+
+test("every signed out account gets its own notice, with its name", async () => {
+    addUser(account("p1", {auth: null}));
+    addUser(account("p2", {auth: null, alerts: [{uuid: SKIN, channel_id: "c2"}, {uuid: "other", channel_id: "c2"}]}));
+    await checkAlerts();
+    assert.deepEqual(sent.map(({id}) => id), ["c1", "c2"]);
+    assert.match(texts()[0], /p1/);
+    assert.match(texts()[1], /p2/);
+    assert.match(texts()[1], /2 alerts/);
+});
+
+test("people with only the daily shop are told too, and logging out is not a surprise", async () => {
+    addUser(account("p1", {auth: null, alerts: []}));
+    const json = readUserJson("1");
+    saveUserJson("1", {...json, settings: {...json.settings, dailyShop: "c9"}});
+    await checkAlerts();
+    assert.deepEqual(sent.map(({id}) => id), ["c9"]);
+    assert.equal(texts()[0], s("1").info.SIGNED_OUT);
+
+    now += 2 * DAY;
+    logoutUser("1");
+    await checkAlerts();
+    assert.equal(sent.length, 1);
+});
+
+for(const [what, channel] of [
+    ["was deleted", null],
+    ["belongs to a server the user left", {
+        guild: {members: {me: {}, fetch: async () => { throw Object.assign(new Error("Unknown Member"), {code: 10007}); }}},
+        permissionsFor: () => ({has: () => true}), send: () => assert.fail("nobody would see it")
+    }],
+    ["refuses the message", {send: async () => { throw refusal(); }}]
+]) test(`alerts and notices arrive in a DM when the channel ${what}`, async () => {
+    client.channels.fetch = async () => channel;
+    addUser(account());
+    riotAccepts();
+    await checkAlerts();
+    assert.match(dms[0].embeds[0].description, /Test skin/);
+
+    updateAccount("1", "p1", account => account.auth = null);
+    now += DAY;
+    await checkAlerts();
+    assert.equal(dms[1].embeds[0].description, s("1").info.ALERTS_PAUSED_ONE);
+});
+
+test("an alert is sent again if Discord was down, but not if it refuses it", async () => {
+    addUser(account());
+    riotAccepts();
+    client.channels.fetch = async () => null;
+    client.users.fetch = async () => { throw new Error("ENOTFOUND discord.com"); };
+    await checkAlerts();
+    assert.equal(saved().checks.shopExpires, undefined);
+
+    client.users.fetch = async () => ({send: async () => { throw refusal(); }});
+    await checkAlerts();
+    assert.ok(saved().checks.shopExpires > now / 1000);
+});
+
+test("an alert is sent again if the channel failed for a moment and DMs are closed", async () => {
+    addUser(account());
+    riotAccepts();
+    client.channels.fetch = async () => ({send: async () => { throw new Error("socket hang up"); }});
+    client.users.fetch = async () => ({send: async () => { throw refusal(); }});
+    await checkAlerts();
+    assert.equal(saved().checks.shopExpires, undefined);
+});
+
+test("a channel that fails doesn't repeat the alert in the others", async () => {
+    addUser(account("p1", {alerts: [{uuid: SKIN, channel_id: "c1"}, {uuid: SKIN_2, channel_id: "c2"}]}));
+    riotAccepts();
+    riot["/store/v3/storefront/"] = () => shop(SKIN, SKIN_2);
+    const channel = client.channels.fetch;
+    client.channels.fetch = async id => id === "c2" ? {id, send: async () => { throw new Error("socket hang up"); }} : channel(id);
+    client.users.fetch = async () => { throw new Error("ENOTFOUND discord.com"); };
+    for(let i = 0; i < 3; i++) await checkAlerts();
+    assert.deepEqual(sent.map(({id}) => id), ["c1"]);
+
+    client.channels.fetch = channel;
+    await checkAlerts();
+    assert.deepEqual(sent.map(({id}) => id), ["c1", "c2"]);
+});
+
+test("an account keeps its alert if another one is deleted during the check", async () => {
+    addUser(account("p1", {alerts: []}));
+    addUser(account("p2"));
+    addUser(account("p3", {alerts: []}));
+    riotAccepts();
+    riot["/userinfo"] = () => {
+        const json = readUserJson("1");
+        if(json.accounts.length === 3) saveUserJson("1", {...json, accounts: json.accounts.slice(1)});
+        return {body: {acct: {game_name: "Player", tag_line: "1"}}};
+    };
+    let calls = 0;
+    riot["/store/v3/storefront/"] = () => shop(calls++ ? SKIN : SKIN_2);
+    await checkAlerts();
+    await checkAlerts();
+    assert.match(texts()[0], /Test skin/);
+});
+
+test("a problem with the daily shop doesn't stop or repeat the alerts", async () => {
+    addUser(account());
+    const json = readUserJson("1");
+    saveUserJson("1", {...json, settings: {...json.settings, dailyShop: "c9"}});
+    riotAccepts();
+    const channel = client.channels.fetch;
+    client.channels.fetch = async id => id === "c9" ? {id, send: async () => { throw new Error("socket hang up"); }} : channel(id);
+    client.users.fetch = async () => { throw new Error("ENOTFOUND discord.com"); };
+    await checkAlerts();
+    await checkAlerts();
+    assert.equal(sent.length, 1);
+    assert.equal(readUserJson("1").dailyShopExpires, undefined);
+});
+
+test("the user is told once a day when Riot doesn't answer for hours", async () => {
+    addUser(account());
+    riot["/authorize"] = () => null;
+    for(let i = 0; i < 40 * 4; i++) { // 40 hours
+        await checkAlerts();
+        now += 15 * 60 * 1000;
+    }
+    assert.equal(sent.length, 2);
+    assert.match(texts()[0], /couldn't check your shop yet/);
+});
+
+test("the user is told which shops were missed while the bot was off", async () => {
+    addUser(account());
+    riotAccepts();
+    await checkAlerts();
+    now += DAY; // the next day is on time
+    await checkAlerts();
+    assert.equal(sent.length, 2);
+
+    now += 3 * DAY;
+    await checkAlerts();
+    assert.equal(sent.length, 4);
+    assert.match(texts()[3], new RegExp(`<t:${Date.UTC(2027, 0, 12) / 1000}:f>.*<t:${Date.UTC(2027, 0, 14) / 1000}:f>`));
+});
+
+test("the first alert after a while without alerts isn't reported as a missed shop", async () => {
+    addUser(account("p1", {alerts: [], checks: {shopExpires: 1000}}));
+    addAlert("1", {uuid: SKIN, channel_id: "c1"});
+    riotAccepts();
+    await checkAlerts();
+    assert.equal(sent.length, 1);
+    assert.match(texts()[0], /Test skin/);
+});
+
+test("checking doesn't change the selected account, and one failure doesn't stop the others", async () => {
+    addUser(account("p1"));
+    addUser(account("p2"));
+    saveUserJson("1", {...readUserJson("1"), currentAccount: 1});
+    riotAccepts();
+    let calls = 0;
+    riot["/store/v3/storefront/"] = () => calls++ ? shop() : {statusCode: 500, body: {httpStatus: 500, errorCode: "INTERNAL"}};
+    await checkAlerts();
+    assert.equal(sent.length, 1);
+    assert.equal(readUserJson("1").currentAccount, 1);
+    assert.equal(saved(0).auth.cookies.ssid, "p1-renewed");
+    assert.equal(saved(1).auth.cookies.ssid, "p2-renewed");
+});
+
+test("rejected tokens are replaced without closing the session or deleting the account", async () => {
+    addUser(account("p1", {auth: {...account().auth, rso: jwt("p1", now / 1000 + 3600)}}));
+    riotAccepts();
+    let calls = 0;
+    const badClaims = {statusCode: 400, body: {httpStatus: 400, errorCode: "BAD_CLAIMS"}};
+    riot["/store/v3/storefront/"] = () => calls++ ? shop() : badClaims;
+    await checkAlerts();
+    assert.equal(sent.length, 1);
+    assert.equal(saved().auth.ent, "new");
+
+    riot["/store/v1/wallet/"] = () => badClaims;
+    assert.deepEqual(await getBalance("1"), {success: false, temporary: true});
+    assert.equal(saved().alerts.length, 1);
+    assert.deepEqual(await authUser("1"), {success: true});
+});
+
+test("a renewed cookie is kept even if the rest of the sign-in fails", async () => {
+    addUser(account("p1", {auth: {...account().auth, ent: null}, checks: {rejections: 2, lastRejection: 1}}));
+    riotAccepts();
+    riot["/userinfo"] = riot["/api/token/v1"] = () => null;
+    await assert.rejects(refreshToken("1"));
+    assert.equal(saved().auth.cookies.ssid, "p1-renewed");
+    assert.equal(saved().checks.rejections, 0); // Riot accepted the session
+});
+
+test("a refresh doesn't undo what the user did in the meantime", async () => {
+    addUser(account());
+    const during = (change) => riot["/api/v1/authorization"] = () => { change(); return rejected; };
+
+    during(() => updateAccount("1", "p1", account => account.auth = {rso: "r", cookies: {ssid: "newer"}}));
+    assert.deepEqual(await refreshToken("1"), {success: true});
+    assert.equal(saved().auth.cookies.ssid, "newer");
+
+    during(() => fs.rmSync("data/users/1.json"));
+    await refreshToken("1");
+    assert.equal(getUser("1"), null);
+});
+
+test("/alerts explains that they are paused instead of showing a list", async () => {
+    addUser(account("p1", {auth: null}));
+    const message = await fetchAlerts({user: {id: "1"}});
+    assert.equal(message.embeds[0].description, s("1").info.ALERTS_PAUSED_ONE);
+    assert.equal(message.components[0].components[0].data.custom_id, "signin/1");
+});
