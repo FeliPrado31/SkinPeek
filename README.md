@@ -104,7 +104,7 @@ These are from the original project. The shop, bundles and night market look dif
 - [Create a discord bot](https://discordjs.guide/preparations/setting-up-a-bot-application.html#creating-your-bot) and [add it to your server](https://discordjs.guide/preparations/adding-your-bot-to-servers.html#creating-and-using-your-invite-link) with the `bot` and `applications.commands` scope
 - Install [Node.js](https://nodejs.org/en/) v20.11 or newer
 - Clone/[Download](https://github.com/FeliPrado31/SkinPeek/archive/refs/heads/master.zip) the repo, rename the `config.json.example` file to `config.json` and put your bot token into it.
-- Put your [Discord user ID](https://support.discord.com/hc/en-us/articles/206346498) in `ownerId`. **If you leave it empty, anyone who shares a server with the bot can use its admin commands.**
+- Put your [Discord user ID](https://support.discord.com/hc/en-us/articles/206346498) in `ownerId`. **If you leave it empty, nobody can use the admin commands.**
 - [Open a command prompt in the same folder](https://www.thewindowsclub.com/how-to-open-command-prompt-from-right-click-menu#:~:text=To%20open%20a%20command%20prompt%20window%20in%20any%20folder%2C%20simply,the%20same%20inside%20any%20folder.) and type `npm ci` to install dependencies
 - Run [SkinPeek.js](SkinPeek.js) using `node SkinPeek.js` in the command prompt
 - And that's it! Don't forget to give the bot a [role](https://support.discord.com/hc/en-us/articles/206029707-Setting-Up-Permissions-FAQ) that allows it to send messages.
@@ -127,6 +127,17 @@ These are from the original project. The shop, bundles and night market look dif
 - Once you're more or less familiar with how the bot works, you should read the original project's [Admin Guide](https://github.com/giorgi-o/SkinPeek/wiki/SkinPeek-Admin-Guide) for advanced usage and tips & tricks for hosting the bot.
 
 - If you're bored, check out [this writeup](https://gist.github.com/giorgi-o/e0fc2f6160a5fd43f05be8567ad6fdd7) on how Riot treats third-party projects like this one.
+
+### Limits against abuse
+
+The bot limits how fast each user can go. Change these in `config.json`, or set a limit to `0` to turn it off:
+
+- `commandsPerMinute` (12): slash commands, and buttons that load a shop or an account again
+- `actionsPerMinute` (40): all commands, buttons, dropdowns and forms together
+- `loginsPer10Minutes` (5): attempts to log in to Riot
+- `totalLoginsPerMinute` (20): attempts to log in to Riot, by everyone together
+- `abuseTimeout` (600000): how long, in milliseconds, the bot ignores someone who gets told to slow down 10 times in a minute
+- `blockedUsers` (empty): Discord user IDs that the bot always ignores, separated by commas
 
 ### Docker
 

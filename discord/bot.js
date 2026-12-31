@@ -72,6 +72,7 @@ import {
     calcLength,
     fetchRiotVersionData,
 } from "../misc/util.js";
+import { checkAbuse, interactionKind } from "../misc/abuse.js";
 import config, { loadConfig, saveConfig } from "../misc/config.js";
 import { localError, localLog, sendConsoleOutput } from "../misc/logger.js";
 import { DEFAULT_VALORANT_LANG, discToValLang, l, s } from "../misc/languages.js";
@@ -436,8 +437,8 @@ for (const command of commands) {
 client.on(Events.MessageCreate, async (message) => {
     try {
         let isAdmin = false;
-        if (!config.ownerId) isAdmin = true;
-        else for (const id of config.ownerId.split(/, ?/)) {
+        if (!config.ownerId) return; // no owner configured, so nobody is an admin
+        for (const id of config.ownerId.split(/, ?/)) {
             if (message.author.id === id || message.guildId === id) {
                 isAdmin = true;
                 break;
@@ -663,7 +664,26 @@ client.on(Events.MessageCreate, async (message) => {
     }
 });
 
+// returns true if the interaction should go no further
+const stopAbuse = async (interaction) => {
+    const kind = interactionKind(interaction);
+    const abuse = checkAbuse(interaction.user.id, kind);
+    if (!abuse) return false;
+    if (abuse.reason === "ignored") return true;
+
+    console.warn(`Stopped a ${kind} from ${interaction.user.tag} (${interaction.user.id}), reason: ${abuse.reason}, until ${new Date(abuse.until).toISOString()}`);
+
+    const { TOO_FAST, TOO_MANY_LOGINS, TOO_FAST_TIMEOUT, LOGIN_RATELIMIT_UNTIL } = s(interaction).error;
+    const text = { speed: TOO_FAST, logins: TOO_MANY_LOGINS, timeout: TOO_FAST_TIMEOUT, busy: LOGIN_RATELIMIT_UNTIL }[abuse.reason];
+    await interaction.reply({
+        embeds: [basicEmbed(text.f({ t: Math.ceil(abuse.until / 1000) }))],
+        flags: MessageFlags.Ephemeral
+    }).catch(e => console.error("Could not tell a user to slow down!", e));
+    return true;
+}
+
 client.on(Events.InteractionCreate, async (interaction) => {
+    if (await stopAbuse(interaction)) return;
 
     let maintenanceMessage;
     if (config.maintenanceMode) maintenanceMessage = config.status || "The bot is currently under maintenance! Please be patient.";
