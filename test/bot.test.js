@@ -129,6 +129,8 @@ test("skin alerts and the daily shop are sent on schedule", async () => {
     assert.deepEqual(alert.allowed_mentions, {users: [ids.user]});
     assert.ok(buttonId(alert, "removealert/").endsWith("/puuid"));
     assert.match(alert.embeds[0].description, /Skin 1/);
+    assert.match(alert.embeds[0].description, /1775/);
+    assert.doesNotMatch(alert.embeds[0].description, /<@/); // the ping is already above the box
 });
 
 test("commands and emojis are only uploaded once", async () => {
@@ -210,6 +212,7 @@ test("/logout keeps alerts and settings until the user signs back in", async () 
 
 test("/alert and automatic buttons remove from the original account after switching", async () => {
     const {message} = await discord.command("alert", [{name: "skin", type: 3, value: "Skin 2 ES"}]);
+    assert.match(message.embeds[0].description, /Está en tu tienda ahora mismo/);
     const automatic = discord.sent.find(item => buttonId(item, "removealert/"));
     const json = readUser();
     json.accounts.push({...json.accounts[0], puuid: "second-puuid", username: "Second", auth: null});

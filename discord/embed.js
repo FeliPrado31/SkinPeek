@@ -24,7 +24,7 @@ import {getUser} from "../valorant/auth.js";
 import {readUserJson, removeDupeAccounts, saveUser} from "../valorant/accountSwitcher.js";
 import {getSetting, humanifyValue, settingIsVisible, settingName} from "../misc/settings.js";
 import {VPEmoji} from "./emoji.js";
-import {getNextNightMarketTimestamp} from "../valorant/shop.js";
+import {getNextNightMarketTimestamp, getShopCache} from "../valorant/shop.js";
 import {isThereANM} from "../valorant/shopManager.js";
 
 export const VAL_COLOR_1 = 0xFD4553;
@@ -68,6 +68,11 @@ export const skinChosenEmbed = async (interaction, skin) => {
     const channel = interaction.channel || await fetchChannel(interaction.channelId);
     let description = s(interaction).info.ALERT_SET.f({s: await skinNameAndEmoji(skin, channel, interaction)});
     if(config.fetchSkinPrices && await isNeverSold(skin)) description += s(interaction).info.ALERT_BP_SKIN;
+
+    // today's shop may have been checked already, so the alert wouldn't arrive until the next time
+    const offers = getShopCache(getUser(interaction.user.id)?.puuid)?.offers;
+    if(offers?.offers.includes(skin.uuid)) description += s(interaction).info.ALERT_IN_SHOP_NOW.f({t: offers.expires});
+
     return {
         description: description,
         color: VAL_COLOR_1,
@@ -1074,7 +1079,7 @@ export const ownerMessageEmbed = (messageContent, author) => {
     }
 }
 
-const priceDescription = (VPemojiString, price) => {
+export const priceDescription = (VPemojiString, price) => {
     if(price) return `${VPemojiString} ${price}`;
 }
 

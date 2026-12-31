@@ -366,3 +366,8 @@ test("/alerts explains that they are paused instead of showing a list", async ()
     assert.equal(message.embeds[0].description, s("1").info.ALERTS_PAUSED_ONE);
     assert.equal(message.components[0].components[0].data.custom_id, "signin/1");
 });
+
+test("/alerts still answers if the account was just deleted", async () => {
+    const message = await fetchAlerts({user: {id: "1"}});
+    assert.equal(message.embeds[0].description, s("1").error.NOT_REGISTERED);
+});
