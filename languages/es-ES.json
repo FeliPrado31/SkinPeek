@@ -74,6 +74,8 @@
       "ALERT_TEST_SUCCESSFUL": "**Your alerts should be working!**",
       "SKIN_NOT_FOR_SALE": "No para la venta",
       "SKIN_PRICES_HIDDEN": "Precios no mostrados",
+      "LOGGED_OUT": "Has cerrado la sesión de **{u}**. Se han conservado tus alertas y ajustes.",
+      "INFO_PRIVACY": "Política de privacidad",
       "LOGGED_IN": "Inicia sesión exitosamente como **{u}**!",
       "MFA_EMAIL": "**Riot envió un código a {e}** Usa `/2fa` para completar su inicio de sesión.",
       "MFA_EMAIL_HIDDEN": "**¡Riot envió un código a tu dirección de correo electrónico!** Usa `/2fa` para completar su inicio de sesión.",

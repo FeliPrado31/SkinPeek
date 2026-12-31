@@ -28,7 +28,6 @@ import {
     VAL_COLOR_1,
     botInfoEmbed,
     ownerMessageEmbed,
-    alertTestResponse,
     alertsPageEmbed,
     statsForSkinEmbed,
     allStatsEmbed,
@@ -61,6 +60,7 @@ import { login2FA, loginUsernamePassword, retryFailedOperation, waitForAuthQueue
 import { renderBattlepassProgress } from "../valorant/battlepass.js";
 import { getOverallStats, getStatsFor } from "../misc/stats.js";
 import {
+    answer,
     canSendMessages,
     defer,
     fetchChannel, fetchMaintenances, getProxyManager, initProxyManager,
@@ -76,6 +76,7 @@ import config, { loadConfig, saveConfig } from "../misc/config.js";
 import { localError, localLog, sendConsoleOutput } from "../misc/logger.js";
 import { DEFAULT_VALORANT_LANG, discToValLang, l, s } from "../misc/languages.js";
 import {
+    logoutUser,
     deleteUser,
     deleteWholeUser, findTargetAccountIndex,
     getNumberOfAccounts,
@@ -99,11 +100,19 @@ import { spawn } from "child_process";
 import * as fs from "fs";
 
 export const client = new Client({
+    allowedMentions: { parse: [], repliedUser: false },
     intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMessages, GatewayIntentBits.GuildExpressions],
     partials: [Partials.Channel], // required to receive DMs
     //shards: "auto" // uncomment this to use internal sharding instead of sharding.js
 });
 const cronTasks = [];
+
+client.on(Events.Error, error => console.error(error));
+client.on(Events.ShardError, (error, id) => console.error(`Shard ${id} error`, error));
+client.on(Events.ShardDisconnect, (event, id) => {
+    console.error(`Shard ${id} disconnected with code ${event.code}`);
+    if (!client.shard) process.exit(1);
+});
 
 client.once(Events.ClientReady, async () => {
     console.log(`Logged in as ${client.user.tag}!`);
@@ -452,7 +461,7 @@ client.on(Events.MessageCreate, async (message) => {
 
         const content = message.content.replace(new RegExp(`<@!?${client.user.id}+> ?`), ""); // remove @bot mention
         if (!content.startsWith('!')) return;
-        console.log(`${message.author.tag} sent admin command ${content}`);
+        console.log(`${message.author.tag} sent admin command ${content.split(/\s+/)[0]}`);
 
         if (content === "!deploy guild") {
             if (!message.guild) return;
@@ -490,6 +499,9 @@ client.on(Events.MessageCreate, async (message) => {
             }
         } else if (content.startsWith("!config")) {
             const splits = content.split(' ');
+            if (["token", "githubToken", "HDevToken"].includes(content.split(/\s+/)[1])) {
+                return await message.reply("Secrets must be edited in config.json.");
+            }
             if (splits[1] === "reload") {
                 const oldToken = config.token;
 
@@ -665,17 +677,23 @@ client.on(Events.MessageCreate, async (message) => {
 
 client.on(Events.InteractionCreate, async (interaction) => {
 
-    let maintenanceMessage;
-    if (config.maintenanceMode) maintenanceMessage = config.status || "The bot is currently under maintenance! Please be patient.";
-    else if (!areAllShardsReady()) maintenanceMessage = s(interaction).info.SHARDS_LOADING;
-    if (maintenanceMessage) {
-        if (interaction.isAutocomplete()) return await interaction.respond([{ name: maintenanceMessage, value: maintenanceMessage }]);
-        return await interaction.reply({ content: maintenanceMessage, flags: MessageFlags.Ephemeral });
+    let valorantUser;
+    try {
+        let maintenanceMessage;
+        if (config.maintenanceMode) maintenanceMessage = config.status || "The bot is currently under maintenance! Please be patient.";
+        else if (!areAllShardsReady()) maintenanceMessage = s(interaction).info.SHARDS_LOADING;
+        if (maintenanceMessage) {
+            if (interaction.isAutocomplete()) return await interaction.respond([]);
+            return await interaction.reply({ content: maintenanceMessage, flags: MessageFlags.Ephemeral });
+        }
+
+        registerInteractionLocale(interaction);
+
+        valorantUser = getUser(interaction.user.id);
+    } catch (e) {
+        console.error(e);
+        return;
     }
-
-    registerInteractionLocale(interaction);
-
-    const valorantUser = getUser(interaction.user.id);
 
     if (interaction.isCommand()) {
         try {
@@ -738,7 +756,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
                     const nameMatchesExactly = (interaction) => searchResults.filter(r => l(r.obj.names, interaction).toLowerCase() === searchQuery.toLowerCase()).length === 1;
 
                     if (searchResults.length === 0) {
-                        return await interaction.followUp({
+                        return await answer(interaction, {
                             embeds: [basicEmbed(s(interaction).error.BUNDLE_NOT_FOUND)],
                             flags: MessageFlags.Ephemeral
                         });
@@ -808,13 +826,13 @@ client.on(Events.InteractionCreate, async (interaction) => {
 
                     const balance = await getBalance(interaction.user.id);
 
-                    if (!balance.success) return await interaction.followUp(authFailureMessage(interaction, balance, "**Could not fetch your balance**, most likely you got logged out. Try logging in again."));
+                    if (!balance.success) return await answer(interaction, authFailureMessage(interaction, balance, "**Could not fetch your balance**, most likely you got logged out. Try logging in again."));
 
                     const theVPEmoji = await VPEmojiPromise;
                     const theRadEmoji = await RadEmojiPromise || "";
                     const theKCEmoji = await KCEmojiPromise || "";
 
-                    await interaction.followUp({
+                    await answer(interaction, {
                         embeds: [{ // move this to embed.js?
                             title: s(interaction).info.WALLET_HEADER.f({ u: valorantUser.username }, interaction),
                             color: VAL_COLOR_1,
@@ -843,7 +861,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
                     await defer(interaction);
 
                     const auth = await authUser(interaction.user.id);
-                    if (!auth.success) return await interaction.followUp(authFailureMessage(interaction, auth, s(interaction).error.AUTH_ERROR_ALERTS));
+                    if (!auth.success) return await answer(interaction, authFailureMessage(interaction, auth, s(interaction).error.AUTH_ERROR_ALERTS));
 
                     const searchQuery = interaction.options.get("skin").value
                     const searchResults = await searchSkin(searchQuery, interaction.locale, 25);
@@ -856,15 +874,15 @@ client.on(Events.InteractionCreate, async (interaction) => {
                     }
 
                     if (filteredResults.length === 0) {
-                        if (searchResults.length === 0) return await interaction.followUp({
+                        if (searchResults.length === 0) return await answer(interaction, {
                             embeds: [basicEmbed(s(interaction).error.SKIN_NOT_FOUND)]
                         });
 
                         const skin = searchResults[0].obj;
                         const otherAlert = alertExists(interaction.user.id, skin.uuid);
-                        return await interaction.followUp({
+                        return await answer(interaction, {
                             embeds: [basicEmbed(s(interaction).error.DUPLICATE_ALERT.f({ s: await skinNameAndEmoji(skin, interaction.channel, interaction), c: otherAlert.channel_id }))],
-                            components: [removeAlertActionRow(interaction.user.id, skin.uuid, s(interaction).info.REMOVE_ALERT_BUTTON)],
+                            components: [removeAlertActionRow(interaction.user.id, skin.uuid, s(interaction).info.REMOVE_ALERT_BUTTON, valorantUser?.puuid)],
                             flags: MessageFlags.Ephemeral
                         });
                     } else if (filteredResults.length === 1 ||
@@ -877,9 +895,9 @@ client.on(Events.InteractionCreate, async (interaction) => {
                             channel_id: interaction.channelId
                         });
 
-                        return await interaction.followUp({
+                        return await answer(interaction, {
                             embeds: [await skinChosenEmbed(interaction, skin)],
-                            components: [removeAlertActionRow(interaction.user.id, skin.uuid, s(interaction).info.REMOVE_ALERT_BUTTON)],
+                            components: [removeAlertActionRow(interaction.user.id, skin.uuid, s(interaction).info.REMOVE_ALERT_BUTTON, valorantUser?.puuid)],
                         });
                     } else {
                         const row = new ActionRowBuilder();
@@ -891,7 +909,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
                         });
                         row.addComponents(new StringSelectMenuBuilder().setCustomId("skin-select").setPlaceholder(s(interaction).info.ALERT_CHOICE_PLACEHOLDER).addOptions(options));
 
-                        await interaction.followUp({
+                        await answer(interaction, {
                             embeds: [secondaryEmbed(s(interaction).info.ALERT_CHOICE)],
                             components: [row]
                         });
@@ -908,7 +926,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
                     await defer(interaction);
 
                     const message = await fetchAlerts(interaction);
-                    await interaction.followUp(message);
+                    await answer(interaction, message);
 
                     break;
                 }
@@ -919,8 +937,9 @@ client.on(Events.InteractionCreate, async (interaction) => {
                     });
 
                     const id = interaction.user.id;
+                    await defer(interaction);
                     const authSuccess = await authUser(id);
-                    if (!authSuccess.success) return await interaction.followUp(authFailureMessage(interaction, authSuccess, s(interaction).error.AUTH_ERROR_GENERIC));
+                    if (!authSuccess.success) return await answer(interaction, authFailureMessage(interaction, authSuccess, s(interaction).error.AUTH_ERROR_GENERIC));
 
                     let user = getUser(id);
                     console.log(`Refreshing username & region for ${user.username}...`);
@@ -935,7 +954,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
                     user.lastFetchedData = Date.now();
                     saveUser(user);
 
-                    await interaction.reply({
+                    await answer(interaction, {
                         embeds: [basicEmbed(s(interaction).info.ACCOUNT_UPDATED.f({ u: user.username }, interaction))],
                     });
                     break;
@@ -949,11 +968,12 @@ client.on(Events.InteractionCreate, async (interaction) => {
                     await defer(interaction);
 
                     const auth = await authUser(interaction.user.id);
-                    if (!auth.success) return await interaction.followUp(authFailureMessage(interaction, auth, s(interaction).error.AUTH_ERROR_ALERTS));
+                    if (!auth.success) return await answer(interaction, authFailureMessage(interaction, auth, s(interaction).error.AUTH_ERROR_ALERTS));
 
                     const success = await testAlerts(interaction);
 
-                    await alertTestResponse(interaction, success);
+                    const embed = success ? secondaryEmbed(s(interaction).info.ALERT_TEST_SUCCESSFUL) : basicEmbed(s(interaction).error.ALERT_NO_PERMS);
+                    await answer(interaction, { embeds: [embed] });
 
                     break;
                 }
@@ -962,7 +982,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
 
                     const json = readUserJson(interaction.user.id);
                     if (json && json.accounts.length >= config.maxAccountsPerUser) {
-                        return await interaction.followUp({
+                        return await answer(interaction, {
                             embeds: [basicEmbed(s(interaction).error.TOO_MANY_ACCOUNTS.f({ n: config.maxAccountsPerUser }))]
                         })
                     }
@@ -1004,9 +1024,10 @@ client.on(Events.InteractionCreate, async (interaction) => {
                         flags: MessageFlags.Ephemeral
                     });
 
-                    const targetAccount = interaction.options.get("account") && interaction.options.get("account").value;
-                    if (targetAccount) {
-                        const targetIndex = findTargetAccountIndex(interaction.user.id, targetAccount);
+                    const targetAccount = interaction.options.get("account")?.value;
+                    let targetIndex;
+                    if (targetAccount !== undefined) {
+                        targetIndex = findTargetAccountIndex(interaction.user.id, targetAccount);
 
                         if (targetIndex === null) return await interaction.reply({
                             embeds: [basicEmbed(s(interaction).error.ACCOUNT_NOT_FOUND)],
@@ -1017,7 +1038,15 @@ client.on(Events.InteractionCreate, async (interaction) => {
                             embeds: [basicEmbed(s(interaction).error.ACCOUNT_NUMBER_TOO_HIGH.f({ n: accountCount }))],
                             flags: MessageFlags.Ephemeral
                         });
+                    }
 
+                    if (interaction.commandName === "logout") {
+                        const username = logoutUser(interaction.user.id, targetIndex);
+                        await interaction.reply({
+                            embeds: [basicEmbed(s(interaction).info.LOGGED_OUT.f({ u: username }, interaction))],
+                            flags: MessageFlags.Ephemeral
+                        });
+                    } else if (targetIndex) {
                         const usernameOfDeleted = deleteUser(interaction.user.id, targetIndex);
 
                         await interaction.reply({
@@ -1059,7 +1088,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
 
                     const weaponName = interaction.options.getString("weapon");
                     const message = await renderCollection(interaction, targetUser.id, weaponName);
-                    await interaction.followUp(message);
+                    await answer(interaction, message);
 
                     console.log(`Sent ${targetUser.tag}'s collection!`);
 
@@ -1074,7 +1103,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
                     await defer(interaction);
 
                     const message = await renderBattlepassProgress(interaction);
-                    await interaction.followUp(message);
+                    await answer(interaction, message);
 
                     console.log(`Sent ${interaction.user.tag}'s battlepass!`);
 
@@ -1089,7 +1118,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
                         const skins = await searchSkin(skinName, interaction.locale, 25);
 
                         if (skins.length === 0) {
-                            return await interaction.followUp({
+                            return await answer(interaction, {
                                 embeds: [basicEmbed(s(interaction).error.SKIN_NOT_FOUND)]
                             });
                         } else if (skins.length === 1 ||
@@ -1099,7 +1128,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
 
                             const stats = getStatsFor(skin.uuid);
 
-                            return await interaction.followUp({
+                            return await answer(interaction, {
                                 embeds: [await statsForSkinEmbed(skin, stats, interaction)]
                             });
                         } else {
@@ -1112,14 +1141,14 @@ client.on(Events.InteractionCreate, async (interaction) => {
                             });
                             row.addComponents(new StringSelectMenuBuilder().setCustomId("skin-select-stats").setPlaceholder(s(interaction).info.ALERT_CHOICE_PLACEHOLDER).addOptions(options));
 
-                            await interaction.followUp({
+                            await answer(interaction, {
                                 embeds: [secondaryEmbed(s(interaction).info.STATS_CHOICE)],
                                 components: [row]
                             });
                         }
 
                     } else {
-                        await interaction.followUp(await allStatsEmbed(interaction, getOverallStats()));
+                        await answer(interaction, await allStatsEmbed(interaction, getOverallStats()));
                     }
 
                     break;
@@ -1136,14 +1165,8 @@ client.on(Events.InteractionCreate, async (interaction) => {
                     const targetAccount = interaction.options.get("account").value;
                     const targetIndex = findTargetAccountIndex(interaction.user.id, targetAccount);
 
-                    const valorantUser = switchAccount(interaction.user.id, targetIndex);
                     if (targetIndex === null) return await interaction.reply({
                         embeds: [basicEmbed(s(interaction).error.ACCOUNT_NOT_FOUND)],
-                        flags: MessageFlags.Ephemeral
-                    });
-
-                    if (targetIndex === userJson.currentAccount) return await interaction.reply({
-                        embeds: [basicEmbed(s(interaction).info.ACCOUNT_ALREADY_SELECTED.f({ u: valorantUser.username }, interaction, false))],
                         flags: MessageFlags.Ephemeral
                     });
 
@@ -1152,10 +1175,14 @@ client.on(Events.InteractionCreate, async (interaction) => {
                         flags: MessageFlags.Ephemeral
                     });
 
+                    if (targetIndex === userJson.currentAccount) return await interaction.reply({
+                        embeds: [basicEmbed(s(interaction).info.ACCOUNT_ALREADY_SELECTED.f({ u: userJson.accounts[targetIndex - 1].username }, interaction, false))],
+                        flags: MessageFlags.Ephemeral
+                    });
 
-
+                    const selected = switchAccount(interaction.user.id, targetIndex);
                     await interaction.reply({
-                        embeds: [basicEmbed(s(interaction).info.ACCOUNT_SWITCHED.f({ n: targetIndex, u: valorantUser.username }, interaction))],
+                        embeds: [basicEmbed(s(interaction).info.ACCOUNT_SWITCHED.f({ n: targetIndex, u: selected.username }, interaction))],
                     });
                     break;
                 }
@@ -1186,7 +1213,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
                     await defer(interaction);
 
                     const json = await fetchMaintenances(valorantUser.region);
-                    await interaction.followUp(valMaintenancesEmbeds(interaction, json));
+                    await answer(interaction, valMaintenancesEmbeds(interaction, json));
 
                     break;
                 }
@@ -1237,7 +1264,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
                     const user = getUser(targetUser.id)
                     const message = await renderProfile(interaction, await getAccountInfo(user, interaction), targetUser.id);
 
-                    await interaction.followUp(message);
+                    await answer(interaction, message);
 
                     console.log(`Sent ${targetUser.tag}'s profile!`); // also logged if maintenance/login failed
 
@@ -1271,7 +1298,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
                     const otherAlert = alertExists(interaction.user.id, chosenSkin);
                     if (otherAlert) return await interaction.reply({
                         embeds: [basicEmbed(s(interaction).error.DUPLICATE_ALERT.f({ s: await skinNameAndEmoji(skin, interaction.channel, interaction), c: otherAlert.channel_id }))],
-                        components: [removeAlertActionRow(interaction.user.id, otherAlert.uuid, s(interaction).info.REMOVE_ALERT_BUTTON)],
+                        components: [removeAlertActionRow(interaction.user.id, otherAlert.uuid, s(interaction).info.REMOVE_ALERT_BUTTON, valorantUser?.puuid)],
                         flags: MessageFlags.Ephemeral
                     });
 
@@ -1283,7 +1310,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
 
                     await interaction.update({
                         embeds: [await skinChosenEmbed(interaction, skin)],
-                        components: [removeAlertActionRow(interaction.user.id, chosenSkin, s(interaction).info.REMOVE_ALERT_BUTTON)]
+                        components: [removeAlertActionRow(interaction.user.id, chosenSkin, s(interaction).info.REMOVE_ALERT_BUTTON, valorantUser?.puuid)]
                     });
 
                     break;
@@ -1382,16 +1409,16 @@ client.on(Events.InteractionCreate, async (interaction) => {
         }
     } else if (interaction.isButton()) {
         try {
-            console.log(`${interaction.user.tag} clicked ${interaction.component.customId}`);
+            console.log(`${interaction.user.tag} clicked ${interaction.customId}`);
             if (interaction.customId.startsWith("removealert/")) {
-                const [, uuid, id] = interaction.customId.split('/');
+                const [, uuid, id, prefix] = interaction.customId.split('/');
 
                 if (id !== interaction.user.id) return await interaction.reply({
                     embeds: [basicEmbed(s(interaction).error.NOT_UR_ALERT)],
                     flags: MessageFlags.Ephemeral
                 });
 
-                const success = removeAlert(id, uuid);
+                const success = removeAlert(id, uuid, prefix);
                 if (success) {
                     const skin = await getSkin(uuid);
 
@@ -1414,7 +1441,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
                     await interaction.reply({ embeds: [basicEmbed(s(interaction).error.GHOST_ALERT)], flags: MessageFlags.Ephemeral });
                 }
             } else if (interaction.customId.startsWith("retry_auth")) {
-                await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+                await defer(interaction, true);
                 const [, operationIndex] = interaction.customId.split('/');
                 await retryFailedOperation(interaction, parseInt(operationIndex));
             } else if (interaction.customId.startsWith("changealertspage")) {
@@ -1436,56 +1463,15 @@ client.on(Events.InteractionCreate, async (interaction) => {
                 });
 
                 await interaction.update(await allStatsEmbed(interaction, await getOverallStats(), parseInt(pageIndex)));
-            } else if (interaction.customId.startsWith("clpage")) {
-                const [, id, pageIndex] = interaction.customId.split('/');
-
-                let user;
-                if (id !== interaction.user.id) user = getUser(id);
-                else user = valorantUser;
-
-                const loadoutResponse = await getLoadout(user);
-                if (!loadoutResponse.success) return await interaction.reply(authFailureMessage(interaction, loadoutResponse, s(interaction).error.AUTH_ERROR_COLLECTION, id !== interaction.user.id));
-
-                await interaction.update(await skinCollectionPageEmbed(interaction, id, user, loadoutResponse, parseInt(pageIndex)));
-            } else if (interaction.customId.startsWith("clswitch")) {
-                const [, switchTo, id] = interaction.customId.split('/');
-                const switchToPage = switchTo === "p";
-
-                let user;
-                if (id !== interaction.user.id) user = getUser(id);
-                else user = valorantUser;
-
-                const loadoutResponse = await getLoadout(user);
-                if (!loadoutResponse.success) return await interaction.reply(authFailureMessage(interaction, loadoutResponse, s(interaction).error.AUTH_ERROR_COLLECTION, id !== interaction.user.id));
-
-                if (switchToPage) await interaction.update(await skinCollectionPageEmbed(interaction, id, user, loadoutResponse));
-                else await interaction.update(await skinCollectionSingleEmbed(interaction, id, user, loadoutResponse));
-            } else if (interaction.customId.startsWith("clwpage")) {
-                const [, weaponTypeIndex, id, pageIndex] = interaction.customId.split('/');
-                const weaponType = Object.values(WeaponTypeUuid)[parseInt(weaponTypeIndex)];
-
-                let user;
-                if (id !== interaction.user.id) user = getUser(id);
-                else user = valorantUser;
-
-                const skinsResponse = await getSkins(user);
-                if (!skinsResponse.success) return await interaction.reply(authFailureMessage(interaction, skinsResponse, s(interaction).error.AUTH_ERROR_COLLECTION, id !== interaction.user.id));
-
-                await interaction.update(await collectionOfWeaponEmbed(interaction, id, user, weaponType, skinsResponse.skins, parseInt(pageIndex)));
-            } else if (interaction.customId.startsWith("clwswitch")) {
-                const [, weaponTypeIndex, switchTo, id] = interaction.customId.split('/');
-                const weaponType = Object.values(WeaponTypeUuid)[parseInt(weaponTypeIndex)];
-                const switchToPage = switchTo === "p";
-
-                let user;
-                if (id !== interaction.user.id) user = getUser(id);
-                else user = valorantUser;
-
-                const skinsResponse = await getSkins(user);
-                if (!skinsResponse.success) return await interaction.reply(authFailureMessage(interaction, skinsResponse, s(interaction).error.AUTH_ERROR_COLLECTION, id !== interaction.user.id));
-
-                if (switchToPage) await interaction.update(await collectionOfWeaponEmbed(interaction, id, user, weaponType, skinsResponse.skins));
-                else await interaction.update(await singleWeaponEmbed(interaction, id, user, weaponType, skinsResponse.skins));
+            } else if (interaction.customId.startsWith("clpage/")) {
+                const [, id, page] = interaction.customId.split('/');
+                await updateCollection(interaction, id, Number(page));
+            } else if (interaction.customId.startsWith("clswitch/")) {
+                const [, mode, id] = interaction.customId.split('/');
+                await updateCollection(interaction, id, 0, undefined, mode === "s");
+            } else if (interaction.customId.startsWith("clwpage/")) {
+                const [, weapon, id, page] = interaction.customId.split('/');
+                await updateCollection(interaction, id, Number(page), weapon);
             } else if (interaction.customId.startsWith("viewbundle")) {
                 const [, id, uuid] = interaction.customId.split('/');
 
@@ -1513,7 +1499,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
                     components: editButton(interaction.message, interaction.customId, loadingButton(s(interaction).info.LOADING))
                 }));
                 if (accountIndex !== "accessory" && accountIndex !== "daily" && accountIndex !== "c") {
-                    const success = switchAccount(id, parseInt(accountIndex));
+                    const success = switchAccount(id, Number(accountIndex));
                     if (!success) return await interaction.followUp({
                         embeds: [basicEmbed(s(interaction).error.ACCOUNT_NOT_FOUND)],
                         flags: MessageFlags.Ephemeral
@@ -1604,34 +1590,12 @@ client.on(Events.InteractionCreate, async (interaction) => {
                 }
 
                 switch (pageId) {
-                    case "clpage": clpage(); break;
-                    case "clwpage": clwpage(); break;
+                    case "clpage":
+                    case "clwpage":
+                        await updateCollection(interaction, userId, Number(pageIndex) - 1, weaponTypeIndex);
+                        break;
                     case "changealertspage": await interaction.update(matchLayout(interaction.message, await alertsPageEmbed(interaction, await filteredAlertsForUser(interaction), parseInt(pageIndex-1), await VPEmoji(interaction)))); break;
                     case "changestatspage": await interaction.update(await allStatsEmbed(interaction, await getOverallStats(), parseInt(pageIndex-1)));break;
-                }
-
-                async function clpage() {
-                    let user;
-                    if (userId !== interaction.user.id) user = getUser(userId);
-                    else user = valorantUser;
-
-                    const loadoutResponse = await getLoadout(user);
-                    if (!loadoutResponse.success) return await interaction.reply(authFailureMessage(interaction, loadoutResponse, s(interaction).error.AUTH_ERROR_COLLECTION, userId !== interaction.user.id));
-
-                    await interaction.update(await skinCollectionPageEmbed(interaction, userId, user, loadoutResponse, parseInt(pageIndex-1)));
-                }
-
-                async function clwpage() {
-                    const weaponType = Object.values(WeaponTypeUuid)[parseInt(weaponTypeIndex)];
-
-                    let user;
-                    if (userId !== interaction.user.id) user = getUser(userId);
-                    else user = valorantUser;
-
-                    const skinsResponse = await getSkins(user);
-                    if (!skinsResponse.success) return await interaction.reply(authFailureMessage(interaction, skinsResponse, s(interaction).error.AUTH_ERROR_COLLECTION, userId !== interaction.user.id));
-
-                    await interaction.update(await collectionOfWeaponEmbed(interaction, userId, user, weaponType, skinsResponse.skins, parseInt(pageIndex-1)));
                 }
             }
         } catch (e) {
@@ -1657,7 +1621,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
                     name: result.obj.names[discToValLang[interaction.locale] || DEFAULT_VALORANT_LANG],
                     value: result.obj.names[DEFAULT_VALORANT_LANG],
                 })));
-            } else if (interaction.commandName === "account" || interaction.commandName === "forget") {
+            } else if (["account", "forget", "logout"].includes(interaction.commandName)) {
                 const focusedValue = interaction.options.getFocused();
 
                 const userJson = readUserJson(interaction.user.id);
@@ -1689,6 +1653,31 @@ client.on(Events.InteractionCreate, async (interaction) => {
     }
 });
 
+const updateCollection = async (interaction, id, page, weaponIndex, single=false) => {
+    if (id !== interaction.user.id && !getSetting(id, "othersCanViewColl")) {
+        return await interaction.reply({
+            embeds: [basicEmbed(s(interaction).error.OTHER_COLLECTION_DISABLED.f({ u: `<@${id}>` }))],
+            flags: MessageFlags.Ephemeral
+        });
+    }
+
+    await interaction.deferUpdate();
+    const user = getUser(id);
+    const weaponPage = weaponIndex !== undefined;
+    const result = user ? await (weaponPage ? getSkins(user) : getLoadout(user)) : { success: false };
+    if (!result.success) {
+        return await interaction.followUp(authFailureMessage(interaction, result, s(interaction).error.AUTH_ERROR_COLLECTION, true));
+    }
+
+    let message;
+    if (weaponPage) {
+        const weapon = Object.values(WeaponTypeUuid)[Number(weaponIndex)];
+        message = await collectionOfWeaponEmbed(interaction, id, user, weapon, result.skins, page);
+    } else if (single) message = await skinCollectionSingleEmbed(interaction, id, user, result);
+    else message = await skinCollectionPageEmbed(interaction, id, user, result, page);
+    await interaction.editReply(message);
+}
+
 const cookiesModal = (interaction) => new ModalBuilder()
     .setCustomId("cookies")
     .setTitle(s(interaction).modal.COOKIES_TITLE)
@@ -1716,7 +1705,7 @@ const loginWithCookies = async (interaction, cookies) => {
         embed = basicEmbed(s(interaction).error.INVALID_COOKIES);
     }
 
-    await interaction.followUp({
+    await answer(interaction, {
         embeds: [embed],
         flags: MessageFlags.Ephemeral
     });
@@ -1726,7 +1715,7 @@ const handleError = async (e, interaction) => {
     const message = s(interaction).error.GENERIC_ERROR.f({ e: e.message });
     try {
         const embed = basicEmbed(message);
-        if (interaction.deferred || interaction.replied) await interaction.followUp({ embeds: [embed], flags: MessageFlags.Ephemeral });
+        if (interaction.deferred || interaction.replied) await answer(interaction, { embeds: [embed], flags: MessageFlags.Ephemeral });
         else await interaction.reply({ embeds: [embed], flags: MessageFlags.Ephemeral });
         console.error(e);
     } catch (e2) {

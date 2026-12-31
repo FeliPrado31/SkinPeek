@@ -1,12 +1,23 @@
 import {getAuthQueueItemStatus, Operations, queue2FACodeRedeem, queueUsernamePasswordLogin} from "../valorant/authQueue.js";
-import {actionRow, retryAuthButton, wait} from "../misc/util.js";
+import {actionRow, answer, retryAuthButton, wait} from "../misc/util.js";
 import {getUser} from "../valorant/auth.js";
 import {authFailureMessage, basicEmbed, secondaryEmbed} from "./embed.js";
 import {s} from "../misc/languages.js";
 import config from "../misc/config.js";
 import {MessageFlags} from "discord.js";
 
-let failedOperations = [];
+const failedOperations = new Map();
+
+const storeOperation = operation => {
+    operation.timer = setTimeout(() => failedOperations.delete(operation.c), config.loginRetryTimeout);
+    operation.timer.unref();
+    failedOperations.set(operation.c, operation);
+}
+
+const removeOperation = operation => {
+    clearTimeout(operation.timer);
+    failedOperations.delete(operation.c);
+}
 
 export const waitForAuthQueueResponse = async (queueResponse, pollRate=300) => {
     if(!queueResponse.inQueue) return queueResponse;
@@ -29,7 +40,7 @@ export const activeWaitForAuthQueueResponse = async (interaction, queueResponse,
         else embed = secondaryEmbed("Processing...");
         if(replied) await interaction.editReply({embeds: [embed]});
         else {
-            await interaction.followUp({embeds: [embed]});
+            await answer(interaction, {embeds: [embed]});
             replied = true;
         }
 
@@ -37,7 +48,7 @@ export const activeWaitForAuthQueueResponse = async (interaction, queueResponse,
     }
 }
 
-export const loginUsernamePassword = async (interaction, username, password, operationIndex=null) => {
+export const loginUsernamePassword = async (interaction, username, password) => {
     let login = await queueUsernamePasswordLogin(interaction.user.id, username, password);
     if(login.inQueue) login = await activeWaitForAuthQueueResponse(interaction, login);
 
@@ -47,16 +58,11 @@ export const loginUsernamePassword = async (interaction, username, password, ope
         await interaction.editReply({
             embeds: [basicEmbed(s(interaction).info.LOGGED_IN.f({u: user.username}, interaction, false))]
         });
-
-        if(operationIndex !== null) {
-            const index = failedOperations.findIndex(o => o.index === operationIndex);
-            if(index > -1) failedOperations.splice(operationIndex, 1);
-        }
     } else if(login.error) {
         console.error(`${interaction.user.tag} login error`);
         console.error(login.error);
-        const index = operationIndex || generateOperationIndex();
-        failedOperations.push({
+        const index = generateOperationIndex();
+        storeOperation({
             c: index,
             operation: Operations.USERNAME_PASSWORD,
             id: interaction.user.id,
@@ -75,21 +81,21 @@ export const loginUsernamePassword = async (interaction, username, password, ope
     }
 }
 
-export const login2FA = async (interaction, code, operationIndex=null) => {
+export const login2FA = async (interaction, code) => {
     let login = await queue2FACodeRedeem(interaction.user.id, code);
     if(login.inQueue) login = await waitForAuthQueueResponse(login);
 
     const user = getUser(interaction.user.id);
     if(login.success && user) {
         console.log(`${interaction.user.tag} logged in as ${user.username} with 2FA code`);
-        await interaction.followUp({
+        await answer(interaction, {
             embeds: [basicEmbed(s(interaction).info.LOGGED_IN.f({u: user.username}, interaction, false))]
         });
     } else if(login.error) {
         console.error(`${interaction.user.tag} 2FA error`);
         console.error(login.error);
-        const index = operationIndex || generateOperationIndex();
-        failedOperations.push({
+        const index = generateOperationIndex();
+        storeOperation({
             c: index,
             operation: Operations.MFA,
             id: interaction.user.id,
@@ -97,39 +103,43 @@ export const login2FA = async (interaction, code, operationIndex=null) => {
             code
         });
 
-        await interaction.followUp({
+        await answer(interaction, {
             embeds: [basicEmbed(s(interaction).error.GENERIC_ERROR.f({e: login.error.message}))],
             components: [actionRow(retryAuthButton(interaction.user.id, index, s(interaction).info.AUTH_ERROR_RETRY))]
         });
     } else {
         console.log(`${interaction.user.tag} 2FA code failed`);
-        await interaction.followUp(authFailureMessage(interaction, login, s(interaction).error.INVALID_2FA, true));
+        await answer(interaction, authFailureMessage(interaction, login, s(interaction).error.INVALID_2FA, true));
     }
 }
 
 export const retryFailedOperation = async (interaction, index) => {
-    const operation = failedOperations.find(o => o.c === index);
-    if(!operation) return await interaction.followUp({
+    const operation = failedOperations.get(index);
+    if(operation && Date.now() - operation.timestamp >= config.loginRetryTimeout) removeOperation(operation);
+    if(!failedOperations.has(index) || operation.id !== interaction.user.id) return await answer(interaction, {
         embeds: [basicEmbed(s(interaction).error.AUTH_ERROR_RETRY_EXPIRED)],
         flags: MessageFlags.Ephemeral
     });
 
+    removeOperation(operation);
     switch(operation.operation) {
         case Operations.USERNAME_PASSWORD:
-            await loginUsernamePassword(interaction, operation.username, operation.password, operation.c);
+            await loginUsernamePassword(interaction, operation.username, operation.password);
             break;
         case Operations.MFA:
-            await login2FA(interaction, operation.code, operation.c);
+            await login2FA(interaction, operation.code);
             break;
     }
 }
 
 export const cleanupFailedOperations = () => {
-    failedOperations = failedOperations.filter(o => Date.now() - o.timestamp < config.loginRetryTimeout);
+    for(const operation of failedOperations.values()) {
+        if(Date.now() - operation.timestamp >= config.loginRetryTimeout) removeOperation(operation);
+    }
 }
 
 const generateOperationIndex = () => {
     let index = Math.floor(Math.random() * 100000);
-    while(failedOperations.find(o => o.c === index)) index = Math.floor(Math.random() * 100000);
+    while(failedOperations.has(index)) index = Math.floor(Math.random() * 100000);
     return index;
 }

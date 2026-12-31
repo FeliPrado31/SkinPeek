@@ -1,4 +1,5 @@
 import fs from "fs";
+import config from "../misc/config.js";
 import {ensureUsersFolder, removeDupeAlerts} from "../misc/util.js";
 import {defaultSettings} from "../misc/settings.js";
 
@@ -101,18 +102,38 @@ export const addUser = (user) => {
     }
 }
 
+const validAccount = (user, number) => Number.isInteger(number) && number >= 1 && number <= user.accounts.length;
+
+export const logoutUser = (id, accountNumber) => {
+    const user = readUserJson(id);
+    if(!user) return;
+    accountNumber ??= user.currentAccount;
+    if(!validAccount(user, accountNumber)) return;
+
+    const account = user.accounts[accountNumber - 1];
+    account.auth = null;
+    account.authFailures = config.authFailureStrikes; // they know, so don't remind them
+    saveUserJson(id, user);
+    return account.username;
+}
+
 export const deleteUser = (id, accountNumber) => {
     const userJson = readUserJson(id);
     if(!userJson) return;
 
-    const indexToDelete = (accountNumber || userJson.currentAccount) - 1;
+    accountNumber ??= userJson.currentAccount;
+    if(!validAccount(userJson, accountNumber)) return;
+    const indexToDelete = accountNumber - 1;
     const userToDelete = userJson.accounts[indexToDelete];
 
     userJson.accounts.splice(indexToDelete, 1);
     if(userJson.accounts.length === 0) fs.unlinkSync("data/users/" + id + ".json");
-    else if(userJson.currentAccount > userJson.accounts.length) userJson.currentAccount = userJson.accounts.length;
+    else {
+        if(userJson.currentAccount > userJson.accounts.length) userJson.currentAccount = userJson.accounts.length;
+        saveUserJson(id, userJson);
+    }
 
-    saveUserJson(id, userJson);
+    fs.rmSync(`data/shopCache/${userToDelete.puuid}.json`, {force: true});
 
     return userToDelete.username;
 }
@@ -142,7 +163,7 @@ export const getNumberOfAccounts = (id) => {
 
 export const switchAccount = (id, accountNumber) => {
     const userJson = readUserJson(id);
-    if(!userJson) return;
+    if(!userJson || !validAccount(userJson, accountNumber)) return;
     userJson.currentAccount = accountNumber;
     saveUserJson(id, userJson);
     return userJson.accounts[accountNumber - 1];
@@ -161,7 +182,7 @@ export const findTargetAccountIndex = (id, query) => {
     let index = userJson.accounts.findIndex(a => a.username === query || a.puuid === query);
     if(index !== -1) return index + 1;
 
-    return parseInt(query) || null;
+    return /^[1-9][0-9]*$/.test(query) ? Number(query) : null;
 }
 
 export const removeDupeAccounts = (id, json=readUserJson(id)) => {

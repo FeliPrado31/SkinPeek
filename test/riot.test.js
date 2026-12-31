@@ -128,7 +128,7 @@ test("/cookies reports rejection for an already registered user", async () => {
     await handleInteraction({
         commandName: "cookies", isCommand: () => true, user: { id: "1", tag: "Player" },
         options: { get: () => ({ value: "ssid=invalid" }) },
-        deferReply() {}, followUp(message) { reply = message; }
+        deferReply() {}, editReply(message) { reply = message; }
     });
     assert.equal(reply.embeds[0].description, s().error.INVALID_COOKIES);
 });

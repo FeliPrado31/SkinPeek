@@ -890,6 +890,11 @@ export const botInfoEmbed = (interaction, client, guildCount, userCount, registe
             name: s(interaction).info.INFO_SOURCE,
             value: "[SkinPeek](https://github.com/giorgi-o/SkinPeek) by [Giorgio](https://github.com/giorgi-o)",
             inline: true
+        },
+        {
+            name: s(interaction).info.INFO_PRIVACY,
+            value: "[PRIVACY.md](https://github.com/FeliPrado31/SkinPeek/blob/master/PRIVACY.md)",
+            inline: true
         }
     ];
     if(ownerString) fields.push({
@@ -1159,6 +1164,7 @@ const alertFieldDescription = async (interaction, channel_id, emojiString, price
 
 export const alertsPageEmbed = async (interaction, alerts, pageIndex, emojiString) => {
     const components = switchAccountButtons(interaction, "alerts");
+    const puuid = getUser(interaction.user.id)?.puuid;
 
     alerts = alerts.filter(alert => alert.uuid);
 
@@ -1183,7 +1189,7 @@ export const alertsPageEmbed = async (interaction, alerts, pageIndex, emojiStrin
                     url: skin.icon
                 }
             }],
-            components: [removeAlertActionRow(interaction.user.id, alert.uuid, s(interaction).info.REMOVE_ALERT_BUTTON)].concat(components),
+            components: [removeAlertActionRow(interaction.user.id, alert.uuid, s(interaction).info.REMOVE_ALERT_BUTTON, puuid)].concat(components),
             flags: MessageFlags.Ephemeral
         }
     }
@@ -1212,7 +1218,7 @@ export const alertsPageEmbed = async (interaction, alerts, pageIndex, emojiStrin
             value: await alertFieldDescription(interaction, alert.channel_id, emojiString, skin.price),
             inline: alerts.length > 5
         });
-        buttons.push(removeAlertButton(interaction.user.id, alert.uuid, `${n+1}.`));
+        buttons.push(removeAlertButton(interaction.user.id, alert.uuid, `${n+1}.`, puuid));
         n++;
     }
 
@@ -1231,18 +1237,6 @@ export const alertsPageEmbed = async (interaction, alerts, pageIndex, emojiStrin
     return {
         embeds: [embed],
         components: actionRows
-    }
-}
-
-export const alertTestResponse = async (interaction, success) => {
-    if(success) {
-        await interaction.followUp({
-            embeds: [secondaryEmbed(s(interaction).info.ALERT_TEST_SUCCESSFUL)]
-        });
-    } else {
-        await interaction.followUp({
-            embeds: [basicEmbed(s(interaction).error.ALERT_NO_PERMS)]
-        });
     }
 }
 
