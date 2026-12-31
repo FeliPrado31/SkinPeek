@@ -81,6 +81,12 @@ export const loadConfig = (filename=configPath) => {
     applyConfig(loadedConfig, "userDataCacheExpiration", 168);
     applyConfig(loadedConfig, "rateLimitBackoff", 60);
     applyConfig(loadedConfig, "rateLimitCap", 10 * 60);
+    applyConfig(loadedConfig, "actionsPerMinute", 40);
+    applyConfig(loadedConfig, "commandsPerMinute", 12);
+    applyConfig(loadedConfig, "loginsPer10Minutes", 5);
+    applyConfig(loadedConfig, "totalLoginsPerMinute", 20);
+    applyConfig(loadedConfig, "abuseTimeout", 10 * 60 * 1000);
+    applyConfig(loadedConfig, "blockedUsers", "");
     applyConfig(loadedConfig, "useMultiqueue", false);
     applyConfig(loadedConfig, "storePasswords", false);
     applyConfig(loadedConfig, "trackStoreStats", true);

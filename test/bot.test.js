@@ -125,6 +125,22 @@ test("commands and emojis are only uploaded once", async () => {
     assert.equal(discord.emojis.length, emojis);
 });
 
+test("someone who spams commands is told to slow down, then ignored", async () => {
+    const {message: shop} = await discord.command("shop");
+    let answers = [];
+    for(let i = 0; i < 25 && !/te ignoraré/.test(answers.at(-1)); i++) {
+        const {message} = await discord.command("bundles");
+        answers.push(message.embeds[0]?.description || "");
+        if(/despacio|ignoraré/.test(answers.at(-1))) assert.ok(message.flags & MessageFlags.Ephemeral);
+    }
+    assert.equal(answers.filter(text => /Más despacio/.test(text)).length, 9);
+    assert.match(answers.at(-1), /te ignoraré/);
+    assert.match(output, /Stopped a command from tester/);
+
+    // the buttons don't get an answer either
+    await assert.rejects(discord.click(shop, buttonId(shop, "account/accessoryshop"), i => i.message, 500), /Timed out/);
+});
+
 test("admins can change settings, but never see or change secrets", async () => {
     // stop the scheduled messages, so that the only new message is the reply
     fs.rmSync(path.join(folder, "data", "users"), {recursive: true});

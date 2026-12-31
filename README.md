@@ -39,11 +39,10 @@ We are testing this fork for a full month. The plan is to host it on a VPS so th
 | --- | --- |
 | Sign-in with `/cookies` | Works with a real account |
 | Daily shop, accessory shop, bundles, balance and battle pass | Work with a real account |
-| Skin videos and right-click "View shop" | Work with a real account |
+| `/collection`, skin videos, and right-click "View shop" and "View collection" | Work with a real account |
 | Night market | The command answers, but we haven't seen it with an open night market yet |
 | Sign-in with `/login` (username and password) | Expected to fail, because Riot now asks for a captcha. Use `/cookies` |
-| Skin alerts | Creating, removing and testing them works, but some shop skins are wrongly labelled as battle pass or not for sale. We haven't received a real alert yet |
-| `/collection` and right-click "View collection" | Fail with an error. Being fixed |
+| Skin alerts | Creating, removing and testing them works. We haven't received a real alert yet |
 | `/stats`, `/valstatus` and switching between accounts | Not tried yet |
 | `/profile` | Not tried yet. Needs a [HenrikDev](https://github.com/Henrik-3/unofficial-valorant-api) API key in `SKINPEEK_HENRIKDEV_KEY` |
 | 24/7 hosting on a VPS with encrypted accounts | Ready to set up with [HOSTING.md](HOSTING.md), but not deployed yet. We don't know yet if Riot accepts connections from our VPS |
@@ -134,6 +133,17 @@ These are from the original project. The shop, bundles and night market look dif
 The bot reads its settings from environment variables, or from the `.env` file. Every option in the original project's [option list](https://github.com/giorgi-o/SkinPeek/wiki/SkinPeek-Admin-Guide#the-option-list) has one: start with `SKINPEEK_` and write the name in capitals, with an underscore before each capital letter. For example, `logToChannel` is `SKINPEEK_LOG_TO_CHANNEL`. The only exception is `HDevToken`, which is `SKINPEEK_HENRIKDEV_KEY`. The defaults are in [misc/config.js](misc/config.js).
 
 Already have a `config.json`? It still works. To move over, copy its values to `.env` and restart: the bot uses the ones in `.env`, and removes them from `config.json`. Anything you change with `@bot !config` is saved in `config.json`, except secrets, which can't be read or changed from Discord.
+
+### Limits against abuse
+
+The bot limits how fast each user can go. Change these [settings](#settings), or set a limit to `0` to turn it off:
+
+- `SKINPEEK_COMMANDS_PER_MINUTE` (12): slash commands, and buttons that load a shop or an account again
+- `SKINPEEK_ACTIONS_PER_MINUTE` (40): all commands, buttons, dropdowns and forms together
+- `SKINPEEK_LOGINS_PER10_MINUTES` (5): attempts to log in to Riot
+- `SKINPEEK_TOTAL_LOGINS_PER_MINUTE` (20): attempts to log in to Riot, by everyone together
+- `SKINPEEK_ABUSE_TIMEOUT` (600000): how long, in milliseconds, the bot ignores someone who gets told to slow down 10 times in a minute
+- `SKINPEEK_BLOCKED_USERS` (empty): Discord user IDs that the bot always ignores, separated by commas
 
 ### Docker
 

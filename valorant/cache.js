@@ -71,7 +71,7 @@ export const fetchData = async (types = null, checkVersion = false) => {
         if (types.includes(cards) && (!cards || cards.version !== gameVersion)) promises.push(getCards(gameVersion));
         if (types.includes(sprays) && (!sprays || sprays.version !== gameVersion)) promises.push(getSprays(gameVersion));
         if (types.includes(titles) && (!titles || titles.version !== gameVersion)) promises.push(getTitles(gameVersion));
-        if (types.includes(battlepass) && (!battlepass || battlepass.version !== gameVersion)) promises.push(fetchBattlepassInfo(gameVersion));
+        if (types.includes(battlepass) && (!battlepass || battlepass.version !== gameVersion || !battlepass.rewardSkins)) promises.push(fetchBattlepassInfo(gameVersion));
 
         const pricesExpired = !prices || Date.now() - prices.timestamp > 24 * 60 * 60 * 1000;
         const refreshPrices = pricesExpired || (types.includes(prices) && prices.version !== gameVersion);
@@ -424,12 +424,20 @@ export const fetchBattlepassInfo = async (gameVersion) => {
         }
     }
 
+    // skins from battlepasses, agent contracts and events, which are never sold in the shop
+    const rewardSkins = contracts_json.data
+        .flatMap(contract => contract.content.chapters)
+        .flatMap(chapter => [...chapter.levels.map(level => level.reward), ...(chapter.freeRewards || [])])
+        .filter(reward => reward.type === "EquippableSkinLevel")
+        .map(reward => reward.uuid);
+
     // save data
     battlepass = {
         version: gameVersion,
         uuid: currentBattlepass.uuid,
         end: currentSeason.endTime,
-        chapters: currentBattlepass.content.chapters
+        chapters: currentBattlepass.content.chapters,
+        rewardSkins
     }
 
     saveSkinsJSON();
@@ -487,6 +495,15 @@ export const getPrice = async (uuid) => {
 
     return null;
 
+}
+
+// a missing price only means that the bot hasn't seen the skin in a shop yet
+export const isNeverSold = async (skin) => {
+    if (skin.price) return false;
+    if (!skin.rarity) return true; // default skins
+
+    await fetchData([battlepass]);
+    return battlepass?.rewardSkins?.includes(skin.uuid) || false;
 }
 
 export const getRarity = async (uuid) => {
