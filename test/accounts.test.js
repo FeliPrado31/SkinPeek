@@ -161,7 +161,7 @@ test("maintenance autocomplete stays empty and failed replies are logged", async
     const listener = client.listeners(Events.InteractionCreate)[0];
     const log = t.mock.method(console, "error", () => {});
     const respond = t.mock.fn(async () => { throw new Error("expired"); });
-    await listener({isAutocomplete: () => true, respond});
+    await listener({user: {id: "1"}, isCommand: () => false, isAutocomplete: () => true, respond});
     assert.deepEqual(respond.mock.calls[0].arguments, [[]]);
     assert.equal(log.mock.callCount(), 1);
 });
@@ -172,9 +172,10 @@ test("admin secrets are neither logged nor echoed", async t => {
     const previous = client.user;
     client.user = {id: "bot"};
     t.after(() => { client.user = previous; });
+    config.ownerId = "1";
     for(const key of ["token", "githubToken", "HDevToken"]) {
         const reply = t.mock.fn();
-        await listener({author: {tag: "tester"}, content: `!config ${key} secret-value`, reply});
+        await listener({author: {id: "1", tag: "tester"}, content: `!config ${key} secret-value`, reply});
         assert.match(reply.mock.calls[0].arguments[0], /config\.json/);
         assert.doesNotMatch(reply.mock.calls[0].arguments[0], /secret-value/);
     }

@@ -211,6 +211,25 @@ test("/forget deletes the selected account and then all remaining accounts", asy
     assert.deepEqual(readUser().accounts.map(a => a.puuid), ["puuid"]);
     await discord.command("forget");
     assert.equal(fs.existsSync(userFile()), false);
+    await discord.submit("cookies", "cookies", "ssid=good");
+});
+
+test("someone who spams commands is told to slow down, then ignored", async () => {
+    await stopBot(); // the counts are kept in memory
+    await startBot();
+    const {message: shop} = await discord.command("shop");
+    let answers = [];
+    for(let i = 0; i < 25 && !/te ignoraré/.test(answers.at(-1)); i++) {
+        const {message} = await discord.command("bundles");
+        answers.push(message.embeds[0]?.description || "");
+        if(/despacio|ignoraré/.test(answers.at(-1))) assert.ok(message.flags & MessageFlags.Ephemeral);
+    }
+    assert.equal(answers.filter(text => /Más despacio/.test(text)).length, 9);
+    assert.match(answers.at(-1), /te ignoraré/);
+    assert.match(output, /Stopped a command from tester/);
+
+    // the buttons don't get an answer either
+    await assert.rejects(discord.click(shop, buttonId(shop, "account/accessoryshop"), i => i.message, 500), /Timed out/);
 });
 
 test("Discord accepted everything, and nothing is deprecated", () => {

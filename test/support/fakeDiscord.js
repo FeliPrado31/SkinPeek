@@ -51,7 +51,7 @@ export class FakeDiscord {
     }
 
     // sends an interaction to the bot and waits until isDone returns true for it
-    async interact(type, data, {source, isDone = i => i.message && !(i.message.flags & MessageFlags.Loading)} = {}) {
+    async interact(type, data, {source, isDone = i => i.message && !(i.message.flags & MessageFlags.Loading), timeout} = {}) {
         const interaction = {source, followUps: [], edits: 0};
         const token = `token${this.#id()}`;
         this.#interactions.set(token, interaction);
@@ -61,13 +61,13 @@ export class FakeDiscord {
             guild_id: ids.guild, channel_id: ids.channel, channel, member, locale: "es-ES", guild_locale: "en-US",
             app_permissions: "8", entitlements: [], authorizing_integration_owners: {0: ids.guild}, context: 0, attachment_size_limit: 1e7
         });
-        await waitFor(() => isDone(interaction), `an answer to ${JSON.stringify(data)}`);
+        await waitFor(() => isDone(interaction), `an answer to ${JSON.stringify(data)}`, timeout);
         return interaction;
     }
 
     command = (name, options = [], extra = {}) => this.interact(InteractionType.ApplicationCommand, {id: "1", name, type: 1, options, ...extra});
     // account buttons first show a loading message, then edit it
-    click = (source, custom_id, isDone = i => i.edits > 0) => this.interact(InteractionType.MessageComponent, {custom_id, component_type: ComponentType.Button}, {source, isDone});
+    click = (source, custom_id, isDone = i => i.edits > 0, timeout) => this.interact(InteractionType.MessageComponent, {custom_id, component_type: ComponentType.Button}, {source, isDone, timeout});
     select = (source, custom_id, value) => this.interact(InteractionType.MessageComponent, {custom_id, component_type: ComponentType.StringSelect, values: [value]}, {source});
     submit = (custom_id, field, value) => this.interact(InteractionType.ModalSubmit, {custom_id, components: [
         {type: ComponentType.Label, id: 1, component: {type: ComponentType.TextInput, id: 2, custom_id: field, value}}
