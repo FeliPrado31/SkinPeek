@@ -132,6 +132,7 @@ test("missing channels forward expired credentials to other shards", async t => 
 test("saved passwords are removed, and the rest of the session is kept", () => {
     const old = {...player("first"), auth: {rso: "token", login: "name", password: "c2VjcmV0"}};
     saveUserJson("1", {currentAccount: 1, accounts: [old, {...player("second"), auth: null}]});
+    saveUserJson("0", {}); // a damaged file must not stop the bot from starting
     removeSavedPasswords();
     assert.deepEqual(readUserJson("1").accounts.map(a => a.auth), [{rso: "token"}, null]);
 });

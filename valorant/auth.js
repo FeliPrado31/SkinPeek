@@ -69,7 +69,7 @@ export const removeSavedPasswords = () => {
 
     for(const id of getUserList()) {
         const json = readUserJson(id);
-        const accounts = json?.accounts.filter(({auth}) => auth && ("login" in auth || "password" in auth)) || [];
+        const accounts = json?.accounts?.filter(({auth}) => auth && ("login" in auth || "password" in auth)) || [];
         for(const {auth} of accounts) {
             delete auth.login;
             delete auth.password;
