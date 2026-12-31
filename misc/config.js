@@ -16,7 +16,7 @@ export const secretSettings = ["token", "HDevToken", "githubToken"];
 
 export const envName = (setting) => {
     if(setting === "HDevToken") return "SKINPEEK_HENRIKDEV_KEY";
-    return "SKINPEEK_" + setting.replace(/[A-Z]/g, letter => "_" + letter).toUpperCase();
+    return "SKINPEEK_" + setting.replace(/(?<!^)[A-Z]/g, letter => "_" + letter).toUpperCase();
 }
 
 // an empty variable is the same as no variable

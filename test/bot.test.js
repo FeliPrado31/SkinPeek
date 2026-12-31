@@ -115,6 +115,39 @@ test("skin alerts and the daily shop are sent on schedule", async () => {
     assert.match(alert.embeds[0].description, /Skin 1/);
 });
 
+test("the alert check survives a blocked IP address, and announces an expired session", async () => {
+    const file = path.join(folder, "data", "users", `${ids.user}.json`);
+    const original = fs.readFileSync(file, "utf-8");
+    const useCookie = (ssid) => {
+        const json = JSON.parse(original);
+        json.accounts[0].auth = {rso: "h.e30.s", cookies: {ssid}}; // the token has no expiry date, so it counts as expired
+        fs.rmSync(path.join(folder, "data", "shopCache"), {recursive: true, force: true});
+        fs.mkdirSync(path.join(folder, "data", "shopCache"));
+        fs.writeFileSync(file, JSON.stringify(json));
+    }
+    const finished = () => output.split("Finished checking alerts!").length;
+    const waitForChecks = async (n) => { const start = finished(); await waitFor(() => finished() >= start + n, `${n} alert checks`, 20_000); }
+
+    useCookie("blocked");
+    await waitForChecks(1);
+    let sent = discord.sent.length;
+    const blocks = () => output.split("skipping this account until the next alert check").length;
+    const before = blocks(), checks = finished();
+    await waitForChecks(2);
+    assert.ok(blocks() > before && blocks() - before <= finished() - checks + 1); // once per check
+    assert.equal(discord.sent.length, sent);
+    assert.equal(JSON.parse(fs.readFileSync(file, "utf-8")).accounts[0].auth.cookies.ssid, "blocked"); // still logged in
+
+    // the alert and the daily shop are in the same channel, so each check sends one message, up to authFailureStrikes
+    useCookie("bad");
+    sent = discord.sent.length;
+    await waitForChecks(4);
+    const messages = discord.sent.slice(sent).filter(message => message.embeds[0]?.description.includes("/cookies"));
+    assert.equal(messages.length, 2);
+
+    fs.writeFileSync(file, original);
+});
+
 test("commands and emojis are only uploaded once", async () => {
     const emojis = discord.emojis.length;
     assert.equal(discord.deploys, 1);

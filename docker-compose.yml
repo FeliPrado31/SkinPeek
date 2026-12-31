@@ -6,7 +6,9 @@ services:
     restart: unless-stopped
     init: true
     stop_grace_period: 30s
-    env_file: .env
+    env_file:
+      - path: .env
+        required: false # the settings can also be in data/config.json
     security_opt:
       - no-new-privileges:true
     volumes:

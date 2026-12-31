@@ -5,7 +5,7 @@ ENV NODE_ENV=production SKINPEEK_CONFIG=data/config.json
 WORKDIR /usr/app
 
 COPY package.json package-lock.json ./
-RUN npm ci --omit=dev
+RUN npm ci --omit=dev --ignore-scripts
 
 COPY assets ./assets
 COPY discord ./discord

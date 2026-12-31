@@ -35,12 +35,14 @@ SKINPEEK_OWNER_ID=992000000000000000
 SKINPEEK_HENRIKDEV_KEY=HDEV-1
 SKINPEEK_MAX_ACCOUNTS_PER_USER=7
 SKINPEEK_TRACK_STORE_STATS=false
+SKINPEEK_H_DEV_TOKEN_ALERT=false
 SKINPEEK_STATUS=`}});
     assert.equal(config.token, "secret");
     assert.equal(config.ownerId, "992000000000000000"); // too big for a number
     assert.equal(config.HDevToken, "HDEV-1");
     assert.equal(config.maxAccountsPerUser, 7);
     assert.equal(config.trackStoreStats, false);
+    assert.equal(config.HDevTokenAlert, false);
     assert.equal(config.status, "Up and running!");
     assert.equal(saved, null);
     assert.equal(output, "");

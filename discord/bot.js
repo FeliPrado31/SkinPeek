@@ -74,6 +74,7 @@ import {
 } from "../misc/util.js";
 import { checkAbuse, interactionKind } from "../misc/abuse.js";
 import config, { envName, isFromEnv, loadConfig, saveConfig, secretSettings } from "../misc/config.js";
+import { flushUserStore } from "../misc/userStore.js";
 import { localError, localLog, sendConsoleOutput } from "../misc/logger.js";
 import { DEFAULT_VALORANT_LANG, discToValLang, l, s } from "../misc/languages.js";
 import {
@@ -1772,8 +1773,9 @@ export const startBot = () => {
     if (!config.ownerId) console.warn("No ownerId set, so admin commands (@bot !...) are disabled.");
 
     console.log("Logging in...");
-    client.login(config.token).catch(e => {
+    client.login(config.token).catch(async e => {
         console.error("Could not log in to Discord!", e);
+        await flushUserStore();
         process.exit(1); // let the host restart the bot
     });
 }
