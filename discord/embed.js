@@ -967,9 +967,15 @@ const competitiveMatchEmbed = (interaction, matchData) => {
     return embed
 }
 
+const careerFailureMessage = (interaction, {error, retryAt}) => {
+    const strings = s(interaction).error;
+    const text = retryAt ? strings.PROFILE_RATELIMIT.f({t: Math.ceil(retryAt / 1000)}) : strings.GENERIC_ERROR.f({e: error});
+    return {embeds: [basicEmbed(text)]};
+}
+
 export const renderCompetitiveMatchHistory = async (interaction, accountData, matchHistoryData, targetId=interaction.user.id) => { //will be edited in the future
-    if(!accountData.success) return {embeds: [basicEmbed(s(interaction).error.GENERIC_ERROR.f({e: accountData.error}))]}
-    if(!matchHistoryData.success) return {embeds: [basicEmbed(s(interaction).error.GENERIC_ERROR.f({e: matchHistoryData.error}))]}
+    if(!accountData.success) return careerFailureMessage(interaction, accountData)
+    if(!matchHistoryData.success) return careerFailureMessage(interaction, matchHistoryData)
     const account = accountData.data
     const userName = hideUsername({u: account.account.name + "`#"+ account.account.tag + "`"}, targetId).u
     const embeds = [{
@@ -993,7 +999,7 @@ export const renderCompetitiveMatchHistory = async (interaction, accountData, ma
 }
 
 export const renderProfile = async (interaction, data1, targetId=interaction.user.id) => { //will be edited in the future
-    if(!data1.success) return {embeds: [basicEmbed(s(interaction).error.GENERIC_ERROR.f({e: data1.error}))]}
+    if(!data1.success) return careerFailureMessage(interaction, data1)
     const valorantUser = getUser(targetId)
     const data = data1.data
     const userName = hideUsername({u: data.account.name + "`#"+ data.account.tag + "`"}, targetId).u
