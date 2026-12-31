@@ -124,6 +124,7 @@ These are from the original project. The shop, bundles and night market look dif
   - Your cookies give access to your Riot session, so never share them or post them in a channel.
   - They are stored **unencrypted** in the `data` folder of the computer that runs the bot, and are only sent to official Riot servers. Only use a bot hosted by someone you trust.
   - You can delete your account from the bot anytime using `/forget`.
+  - The [privacy policy](PRIVACY.md) lists what the bot stores and who receives it.
 
 - Once you're more or less familiar with how the bot works, you should read the original project's [Admin Guide](https://github.com/giorgi-o/SkinPeek/wiki/SkinPeek-Admin-Guide) for advanced usage and tips & tricks for hosting the bot.
 
