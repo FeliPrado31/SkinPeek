@@ -8,6 +8,7 @@ import os from "node:os";
 import {fileURLToPath} from "node:url";
 import path from "node:path";
 import {ComponentType, InteractionType, MessageFlags} from "discord.js";
+import {writeFileAtomic} from "../misc/files.js"; // the bot may read a user at any time
 import {buttonId, FakeDiscord, flatten, ids, textOf, token, waitFor} from "./support/fakeDiscord.js";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
@@ -126,7 +127,7 @@ test("skin alerts and the daily shop are sent on schedule", async () => {
     const json = JSON.parse(fs.readFileSync(file, "utf-8"));
     json.accounts[0].alerts = [{uuid: "00000000-0000-4000-8000-000000000001", channel_id: ids.channel}];
     json.settings.dailyShop = ids.channel;
-    fs.writeFileSync(file, JSON.stringify(json));
+    writeFileAtomic(file, JSON.stringify(json));
 
     await waitFor(() => discord.sent.length >= 2, "the scheduled messages");
     const daily = discord.sent.find(isV2), alert = discord.sent.find(message => !isV2(message));
@@ -202,7 +203,7 @@ test("account buttons follow the owner's settings, and only the owner can switch
     const original = readUser();
     const json = structuredClone(original);
     json.accounts.push({...json.accounts[0], puuid: "second-puuid", username: "Second"});
-    const save = (settings) => fs.writeFileSync(userFile(), JSON.stringify({...json, settings: {...json.settings, dailyShop: false, ...settings}}));
+    const save = (settings) => writeFileAtomic(userFile(), JSON.stringify({...json, settings: {...json.settings, dailyShop: false, ...settings}}));
 
     save({othersCanViewShop: false, othersCanViewColl: false, othersCanViewProfile: false});
     const {message: shop} = await discord.command("shop");
@@ -221,7 +222,7 @@ test("account buttons follow the owner's settings, and only the owner can switch
     await press(shop, `account/nm/${ids.user}/c`, i => i.edits);
     assert.match(textOf(shop), new RegExp(`<@${ids.user}>[^]*1242`));
     assert.doesNotMatch(textOf(shop), /Test#EUW/);
-    fs.writeFileSync(userFile(), JSON.stringify(original));
+    writeFileAtomic(userFile(), JSON.stringify(original));
 });
 
 test("a button goes back to normal if something fails", async () => {
@@ -270,7 +271,7 @@ test("/alert and automatic buttons remove from the original account after switch
     const automatic = discord.sent.find(item => buttonId(item, "removealert/"));
     const json = readUser();
     json.accounts.push({...json.accounts[0], puuid: "second-puuid", username: "Second", auth: null});
-    fs.writeFileSync(userFile(), JSON.stringify(json));
+    writeFileAtomic(userFile(), JSON.stringify(json));
     await discord.command("account", account("2"));
     assert.equal(readUser().currentAccount, 2);
     for(const source of [message, automatic]) {
@@ -285,7 +286,7 @@ test("removing an alert from /alerts updates the list", async () => {
     const original = readUser();
     const uuids = [1, 2, 3].map(n => `00000000-0000-4000-8000-00000000000${n}`);
     const accounts = original.accounts.map((a, i) => i ? a : {...a, alerts: uuids.map(uuid => ({uuid, channel_id: ids.channel}))});
-    fs.writeFileSync(userFile(), JSON.stringify({...original, currentAccount: 1, accounts}));
+    writeFileAtomic(userFile(), JSON.stringify({...original, currentAccount: 1, accounts}));
     const {message} = await discord.command("alerts");
     assert.equal(message.embeds[0].fields.length, 3);
 
@@ -296,22 +297,22 @@ test("removing an alert from /alerts updates the list", async () => {
     const list = discord.edited.at(-1);
     assert.equal(list.embeds[0].fields.length, 2);
     assert.doesNotMatch(JSON.stringify(list.components), new RegExp(uuids[1]));
-    fs.writeFileSync(userFile(), JSON.stringify(original));
+    writeFileAtomic(userFile(), JSON.stringify(original));
 });
 
 test("a menu for a new alert keeps the account it was opened with", async () => {
     const json = readUser();
-    fs.writeFileSync(userFile(), JSON.stringify({...json, currentAccount: 1}));
+    writeFileAtomic(userFile(), JSON.stringify({...json, currentAccount: 1}));
     const {message} = await discord.command("alert", [{name: "skin", type: 3, value: "Skin"}]);
     const menu = flatten(message.components).find(c => c.custom_id?.startsWith("skin-select/"));
     assert.doesNotMatch(menu.custom_id, /puuid/);
 
-    fs.writeFileSync(userFile(), JSON.stringify({...json, currentAccount: 2}));
+    writeFileAtomic(userFile(), JSON.stringify({...json, currentAccount: 2}));
     const source = {...message, interaction_metadata: {id: "1", type: 2, user: {id: ids.user, username: "tester", discriminator: "0"}, authorizing_integration_owners: {}}};
     await discord.select(source, menu.custom_id, menu.options[0].value);
     assert.deepEqual(readUser().accounts.map(a => a.alerts.length), json.accounts.map((a, i) => a.alerts.length + (i === 0 ? 1 : 0)));
 
-    fs.writeFileSync(userFile(), JSON.stringify(json));
+    writeFileAtomic(userFile(), JSON.stringify(json));
     const {message: refusal} = await discord.select(source, "skin-select/deleted", menu.options[0].value);
     assert.match(refusal.embeds[0].description, /\/accounts/);
     assert.deepEqual(readUser().accounts, json.accounts);
@@ -342,10 +343,10 @@ test("someone who closes or deletes their collection while it's loading isn't sh
     const resolved = {users: {[id]: {...user, id}}};
 
     for(const [puuid, change, answer] of [
-        ["slow-1", () => fs.writeFileSync(file, JSON.stringify({...other("slow-1"), settings: {...settings, othersCanViewColl: false}})), /no permite que otras personas vean su colección/],
+        ["slow-1", () => writeFileAtomic(file, JSON.stringify({...other("slow-1"), settings: {...settings, dailyShop: false, othersCanViewColl: false}})), /no permite que otras personas vean su colección/],
         ["slow-2", () => fs.rmSync(file), /no ha iniciado sesión|no tiene/]
     ]) {
-        fs.writeFileSync(file, JSON.stringify(other(puuid)));
+        writeFileAtomic(file, JSON.stringify(other(puuid)));
         const {message} = await during("entitlements/" + puuid, () => discord.command("collection", options, {resolved}), change);
         assert.match(message.embeds[0].description, answer);
         assert.equal(message.components.length, 0);
@@ -356,7 +357,7 @@ test("someone who deletes one account while its shop is loading shows the one th
     const id = "200000000000000004", file = path.join(folder, "data", "users", id + ".json");
     const {accounts: [first], settings} = readUser();
     const accounts = ["gone-1", "left-1"].map(puuid => ({...first, id, puuid, username: puuid, alerts: []}));
-    const save = (accounts, changes) => fs.writeFileSync(file, JSON.stringify({currentAccount: 1, accounts, settings: {...settings, dailyShop: false, ...changes}}));
+    const save = (accounts, changes) => writeFileAtomic(file, JSON.stringify({currentAccount: 1, accounts, settings: {...settings, dailyShop: false, ...changes}}));
     const options = [{name: "user", type: 6, value: id}];
     const resolved = {users: {[id]: {...user, id}}};
 
@@ -377,7 +378,7 @@ test("account buttons select the account they were made for", async () => {
     const original = readUser();
     const [first] = original.accounts;
     const accounts = ["p1", "p2", "p3"].map(puuid => ({...first, puuid, username: puuid, alerts: []}));
-    const save = (accounts, currentAccount=1) => fs.writeFileSync(userFile(), JSON.stringify({...original, currentAccount, accounts}));
+    const save = (accounts, currentAccount=1) => writeFileAtomic(userFile(), JSON.stringify({...original, currentAccount, accounts}));
     save(accounts);
     const {message} = await discord.command("shop");
     const button = flatten(message.components).find(c => c.label === "p2").custom_id;
@@ -395,7 +396,7 @@ test("account buttons select the account they were made for", async () => {
     save(accounts);
     await discord.click({...message}, `account/shop/${ids.user}/3`);
     assert.equal(readUser().currentAccount, 3);
-    fs.writeFileSync(userFile(), JSON.stringify(original));
+    writeFileAtomic(userFile(), JSON.stringify(original));
 });
 
 test("/forget deletes the selected account and then all remaining accounts", async () => {
@@ -407,7 +408,7 @@ test("/forget deletes the selected account and then all remaining accounts", asy
 
     // an account that was added later wasn't part of what they accepted to delete
     const json = readUser();
-    fs.writeFileSync(userFile(), JSON.stringify({...json, accounts: [...json.accounts, {...json.accounts[0], puuid: "later"}]}));
+    writeFileAtomic(userFile(), JSON.stringify({...json, accounts: [...json.accounts, {...json.accounts[0], puuid: "later"}]}));
     const oldButton = buttonId(message, "forget/");
     await discord.click(message, oldButton, i => i.message);
     assert.equal(readUser().accounts.length, 2);
@@ -416,7 +417,7 @@ test("/forget deletes the selected account and then all remaining accounts", asy
     await discord.click(message, buttonId(message, "forget/"), i => i.message);
     assert.equal(fs.existsSync(userFile()), false);
     assert.equal(message.components.length, 0);
-    fs.writeFileSync(userFile(), JSON.stringify(json));
+    writeFileAtomic(userFile(), JSON.stringify(json));
 });
 
 test("/forget wins over a sign-in and a shop that were still loading", async () => {
@@ -431,7 +432,7 @@ test("/forget wins over a sign-in and a shop that were still loading", async () 
     // the same if they still have another account
     await discord.submit("cookies", "cookies", cookie("good"));
     const json = readUser(), other = {...json.accounts[0], puuid: "other", username: "Other#1"};
-    fs.writeFileSync(userFile(), JSON.stringify({...json, accounts: [...json.accounts, other]}));
+    writeFileAtomic(userFile(), JSON.stringify({...json, accounts: [...json.accounts, other]}));
     const {message: relogin} = await during("auth.riotgames.com/userinfo", () => discord.submit("cookies", "cookies", cookie("good")), () => discord.command("forget", account("1")));
     assert.match(relogin.embeds[0].description, /\/accounts/);
     assert.deepEqual(readUser().accounts.map(a => a.puuid), ["other"]);

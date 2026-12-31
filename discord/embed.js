@@ -71,7 +71,7 @@ export const skinChosenEmbed = async (interaction, skin, puuid) => {
 
     // today's shop may have been checked already, so the alert wouldn't arrive until the next time
     const offers = getAccountWithPuuid(interaction.user.id, puuid)?.auth && getShopCache(puuid)?.offers;
-    if(offers?.offers.includes(skin.uuid)) description += s(interaction).info.ALERT_IN_SHOP_NOW.f({t: offers.expires});
+    if(offers?.offers?.includes(skin.uuid)) description += s(interaction).info.ALERT_IN_SHOP_NOW.f({t: offers.expires});
 
     return {
         description: description,
@@ -1120,7 +1120,6 @@ const alertFieldDescription = async (interaction, channel_id, emojiString, skin)
 }
 
 export const alertsPageEmbed = async (interaction, alerts, pageIndex, emojiString) => {
-    const components = switchAccountButtons(interaction, "alerts");
     const puuid = getUser(interaction.user.id)?.puuid;
 
     alerts = alerts.filter(alert => alert.uuid);
@@ -1128,7 +1127,7 @@ export const alertsPageEmbed = async (interaction, alerts, pageIndex, emojiStrin
     if(alerts.length === 0) {
         return {
             embeds: [basicEmbed(s(interaction).error.NO_ALERTS)],
-            components: components
+            components: switchAccountButtons(interaction, "alerts")
         }
     }
 
@@ -1144,7 +1143,7 @@ export const alertsPageEmbed = async (interaction, alerts, pageIndex, emojiStrin
                 description: `**${await skinNameAndEmoji(skin, interaction.channel, interaction)}**\n${await alertFieldDescription(interaction, alert.channel_id, emojiString, skin)}`,
                 thumbnail: image(skin.icon)
             }],
-            components: [removeAlertActionRow(interaction.user.id, alert.uuid, s(interaction).info.REMOVE_ALERT_BUTTON, puuid)].concat(components),
+            components: [removeAlertActionRow(interaction.user.id, alert.uuid, s(interaction).info.REMOVE_ALERT_BUTTON, puuid)].concat(switchAccountButtons(interaction, "alerts")),
             flags: MessageFlags.Ephemeral
         }
     }
@@ -1187,7 +1186,7 @@ export const alertsPageEmbed = async (interaction, alerts, pageIndex, emojiStrin
     }
     if(maxPages > 1) actionRows.push(pageButtons("changealertspage", interaction.user.id, pageIndex, maxPages));
 
-    if(actionRows.length < 5) actionRows.push(...components);
+    if(actionRows.length < 5) actionRows.push(...switchAccountButtons(interaction, "alerts")); // after waiting, because the accounts or their privacy may have changed
 
     return {
         embeds: [embed],

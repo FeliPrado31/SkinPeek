@@ -313,6 +313,31 @@ test("a daily shop that is moved right before sending goes to the new channel", 
     assert.deepEqual(sent.map(({id}) => id), ["c3"]);
 });
 
+test("a daily shop isn't sent if another account is selected right before, and the next check sends that one", async t => {
+    addUser(account("p2", {alerts: []}));
+    addUser(account("p1", {alerts: []}));
+    const json = readUserJson("1");
+    saveUserJson("1", {...json, settings: {...json.settings, dailyShop: "c2"}});
+    riotAccepts();
+    duringDelivery(t, json => json.currentAccount = 1);
+    await checkAlerts();
+    assert.equal(sent.length, 0);
+    await checkAlerts();
+    assert.equal(sent.length, 1);
+    assert.ok(requests.includes("/store/v3/storefront/p2"));
+});
+
+test("an alert that is added during the check isn't missed", async () => {
+    addUser(account("p1", {alerts: [{uuid: "other", channel_id: "c1"}]}));
+    riotAccepts();
+    riot["/store/v3/storefront/"] = () => {
+        addAlert("1", {uuid: SKIN, channel_id: "c1"});
+        return shop();
+    };
+    await checkAlerts();
+    assert.match(texts()[0], /Test skin/);
+});
+
 test("a problem with the daily shop doesn't stop or repeat the alerts", async () => {
     addUser(account());
     const json = readUserJson("1");

@@ -244,30 +244,31 @@ export const writeUserToStore = (id, user) => {
     }
 }
 
-// users.json is from very old versions, and it's kept if some users could not be saved. see transferUserDataFromOldUsersJson
-const deleteFromOldUsersJson = (id) => {
+// users.json files are from very old versions, and have every user in one file
+const deleteFromOldUsersJson = (filename, id) => {
     let usersJson;
     try {
-        usersJson = JSON.parse(fs.readFileSync("data/users.json", "utf-8"));
+        usersJson = JSON.parse(fs.readFileSync(filename, "utf-8"));
     } catch(e) {
-        if(e.code !== "ENOENT") console.error("Could not read data/users.json to delete a user from it!", e.code || "It's not valid JSON");
-        return;
+        return console.error(`Could not read ${filename} to delete a user from it!`, e.code || "It's not valid JSON");
     }
     if(!(id in usersJson)) return;
     delete usersJson[id];
-    writeFileAtomic("data/users.json", JSON.stringify(usersJson));
+    writeFileAtomic(filename, JSON.stringify(usersJson));
 }
 
 export const deleteUserFromStore = (id) => {
-    deleteFromOldUsersJson(id);
-    if(pool) {
-        if(users.delete(String(id))) queueWrite(String(id), null);
-    } else {
-        fs.rmSync("data/users/" + id + ".json", {force: true});
-        ensureUsersFolder();
-        for(const name of fs.readdirSync("data/users")) { // damaged and temporary copies have cookies too
-            if(name.startsWith(`${id}.json.`)) fs.rmSync("data/users/" + name, {force: true});
-        }
+    if(pool && users.delete(String(id))) queueWrite(String(id), null);
+
+    // old, damaged and temporary copies have cookies too, and some could be imported later, so delete them even with a database
+    if(!fs.existsSync("data")) return;
+    for(const entry of fs.readdirSync("data", {withFileTypes: true})) {
+        const filename = "data/" + entry.name;
+        if(/^users(\.(imported|ignored)-\d+)?$/.test(entry.name) && entry.isDirectory()) {
+            for(const name of fs.readdirSync(filename)) {
+                if(name.startsWith(`${id}.json`)) fs.rmSync(`${filename}/${name}`, {force: true});
+            }
+        } else if(/^users\.json(\.old(-\d+)?)?$/.test(entry.name)) deleteFromOldUsersJson(filename, id);
     }
 }
 

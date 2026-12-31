@@ -44,7 +44,8 @@ export const getShop = async (id, account = null, retry = true) => {
     const json = parseJson(req.body);
     if (json.httpStatus === 400 && json.errorCode === "BAD_CLAIMS") {
         discardTokens(user);
-        return retry ? await getShop(id, account, false) : { success: false, temporary: true };
+        account = findTargetAccountIndex(id, puuid);
+        return retry && account ? await getShop(id, account, false) : { success: false, temporary: true };
     } else if (isMaintenance(json)) return { success: false, maintenance: true };
 
     if (!json.SkinsPanelLayout) {
@@ -141,7 +142,8 @@ export const getBalance = async (id, account = null, retry = true) => {
     const json = parseJson(req.body);
     if (json.httpStatus === 400 && json.errorCode === "BAD_CLAIMS") {
         discardTokens(user);
-        return retry ? await getBalance(id, account, false) : { success: false, temporary: true };
+        account = findTargetAccountIndex(id, puuid);
+        return retry && account ? await getBalance(id, account, false) : { success: false, temporary: true };
     } else if (isMaintenance(json)) return { success: false, maintenance: true };
 
     if (!json.Balances) {

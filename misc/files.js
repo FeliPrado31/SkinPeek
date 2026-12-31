@@ -16,7 +16,10 @@ export const writeFileAtomic = (filename, text, overwrite=false) => {
                 Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20);
                 continue;
             }
-            if(overwrite) fs.writeFileSync(filename, text); // if this fails, the text is still in the temporary file
+            if(overwrite) {
+                console.warn(`${filename} can't be replaced (${e.code}), so it will be written directly`);
+                fs.writeFileSync(filename, text); // if this fails, the text is still in the temporary file
+            }
             fs.rmSync(temporary, {force: true});
             if(!overwrite) throw e;
             return;

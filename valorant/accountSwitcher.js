@@ -13,7 +13,11 @@ import {deleteUserFromStore, readUserFromStore, writeUserToStore} from "../misc/
  * }
  */
 
-export const readUserJson = (id) => readUserFromStore(id);
+export const readUserJson = (id) => {
+    const json = readUserFromStore(id);
+    for(const account of json?.accounts || []) account.alerts ||= []; // accounts from old versions may not have it
+    return json;
+}
 
 export const getUserJson = (id, account=null) => {
     const user = readUserJson(id);

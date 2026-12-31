@@ -203,8 +203,8 @@ const checkAccount = async (id, puuid, {alerts, dailyShop}) => {
     if(current.number !== number) return {success: false, usedRiot};
     user = current.user;
 
-    // they may also have removed alerts, or changed where the daily shop is sent
-    alerts = alerts.filter(alert => hasAlert(user, alert));
+    // they may also have added or removed alerts, or changed where the daily shop is sent
+    if(alerts.length) alerts = removeDupeAlerts(user.alerts);
     if(dailyShop) dailyShop = number === current.json.currentAccount && getSetting(id, "dailyShop");
     if(!alerts.length && !dailyShop) return {success: offers.success, usedRiot};
     const channels = [...new Set([...alerts.map(alert => alert.channel_id), dailyShop].filter(Boolean))];
@@ -235,12 +235,13 @@ const checkAccount = async (id, puuid, {alerts, dailyShop}) => {
 
     // after saving the above, so that a problem here doesn't stop the alerts or repeat them
     if(dailyShop) {
-        while(dailyShop && await sendDailyShop(id, offers, dailyShop, user) === null) {
-            dailyShop = findAccount(id, puuid).user && getSetting(id, "dailyShop");
+        let result = null;
+        while(dailyShop && (result = await sendDailyShop(id, offers, dailyShop, user)) === null) {
+            dailyShop = getUser(id)?.puuid === puuid && getSetting(id, "dailyShop");
         }
 
         const json = readUserJson(id);
-        if(json) saveUserJson(id, {...json, dailyShopExpires: offers.expires});
+        if(json && result !== null) saveUserJson(id, {...json, dailyShopExpires: offers.expires});
     }
     return {success: true, usedRiot};
 }
@@ -459,7 +460,7 @@ export const sendCredentialsExpired = async (id, alert, puuid=getUser(id)?.puuid
     }, () => usesChannel(id, puuid, alert.channel_id));
 }
 
-// returns null if they turned it off, or chose another channel, before it was sent
+// returns null if they turned it off, or chose another channel or account, before it was sent
 export const sendDailyShop = async (id, shop, channelId, valorantUser, tryOnOtherShard=true) => {
     const channel = await fetchChannel(channelId);
     if(!channel && client.shard) {
@@ -476,7 +477,7 @@ export const sendDailyShop = async (id, shop, channelId, valorantUser, tryOnOthe
 
     const rendered = await renderOffers(shop, id, valorantUser, await VPEmoji(id));
     return await deliver(id, channel, toComponentsV2({content, allowedMentions, ...rendered}),
-        () => findAccount(id, valorantUser.puuid).user && getSetting(id, "dailyShop") === channelId);
+        () => getUser(id)?.puuid === valorantUser.puuid && getSetting(id, "dailyShop") === channelId);
 }
 
 export const testAlerts = async (interaction) => {

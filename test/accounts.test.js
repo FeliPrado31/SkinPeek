@@ -3,9 +3,9 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import {DiscordAPIError, Events} from "discord.js";
+import {ChannelType, DiscordAPIError, DMChannel, Events} from "discord.js";
 import {client} from "../discord/bot.js";
-import {checkAlerts, removeAlert, sendCredentialsExpired} from "../discord/alerts.js";
+import {addAlert, alertExists, alertsForUser, checkAlerts, removeAlert, sendCredentialsExpired} from "../discord/alerts.js";
 import config from "../misc/config.js";
 import {s} from "../misc/languages.js";
 import {tokenExpiry} from "../misc/util.js";
@@ -45,6 +45,15 @@ for(const operation of [switchAccount, deleteUser]) {
     });
 }
 
+test("an old account without a list of alerts can have alerts", async () => {
+    assert.equal(alertExists("1", "skin"), false);
+    assert.deepEqual(alertsForUser("1", -1), []);
+    assert.equal(removeAlert("1", "skin"), false);
+    fs.writeFileSync("data/shopCache/abc.json", "{}"); // and a shop without offers
+    assert.ok(addAlert("1", {uuid: "skin", channel_id: "c1"}));
+    assert.ok(alertExists("1", "skin"));
+});
+
 test("deleting the last account removes both files", () => {
     fs.writeFileSync("data/shopCache/abc.json", "{}");
     assert.equal(deleteUser("1", 1), "Test");
@@ -82,9 +91,13 @@ test("deleting everything also deletes the damaged copies, but not someone else'
 });
 
 test("someone who uses /forget isn't transferred from users.json later", () => {
-    fs.writeFileSync("data/users.json", JSON.stringify({1: {puuid: "abc"}, 2: {puuid: "def"}}));
+    const files = ["data/users.json", "data/users.json.old", "data/users.json.old-123"];
+    for(const file of files) fs.writeFileSync(file, JSON.stringify({1: {puuid: "abc"}, 2: {puuid: "def"}}));
+    fs.mkdirSync("data/users.imported-123");
+    for(const id of [1, 2]) fs.writeFileSync(`data/users.imported-123/${id}.json`, "{}");
     deleteWholeUser("1");
-    assert.deepEqual(JSON.parse(fs.readFileSync("data/users.json", "utf-8")), {2: {puuid: "def"}});
+    for(const file of files) assert.deepEqual(JSON.parse(fs.readFileSync(file, "utf-8")), {2: {puuid: "def"}});
+    assert.deepEqual(fs.readdirSync("data/users.imported-123"), ["2.json"]);
 });
 
 test("someone without an account can still delete their damaged copies", t => {
@@ -299,4 +312,13 @@ test("the daily shop can't be turned on in a channel where the bot can't write",
     await handleSettingDropdown(interaction);
     assert.equal(interaction.update.mock.callCount(), 1);
     assert.equal(getSetting("1", "dailyShop"), "c1");
+
+    // direct messages have no permissions, and may not be in the cache
+    const dm = new DMChannel(client, {id: "dm", type: ChannelType.DM});
+    t.mock.method(client.channels, "fetch", async () => dm);
+    for(const channel of [dm, null]) {
+        await handleSettingDropdown({...interaction, channel, channelId: "dm"});
+        assert.equal(getSetting("1", "dailyShop"), "dm");
+        await handleSettingDropdown({...interaction, values: ["dailyShop/false"]});
+    }
 });

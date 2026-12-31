@@ -13,7 +13,7 @@ import { s } from "../misc/languages.js";
 import { isRateLimited } from "../misc/rateLimit.js";
 import { fetchRiotVersionData } from "../misc/util.js";
 import { renderAccessoryOffers, skinChosenEmbed } from "../discord/embed.js";
-import { addUser } from "../valorant/accountSwitcher.js";
+import { addUser, deleteUser, findTargetAccountIndex, readUserJson } from "../valorant/accountSwitcher.js";
 import { getUser, redeemCookies, refreshToken, User } from "../valorant/auth.js";
 import { clearCache, fetchBattlepassInfo, fetchData, getPrice, getSkin, isNeverSold, loadSkinsJSON } from "../valorant/cache.js";
 import { getLoadout } from "../valorant/inventory.js";
@@ -328,6 +328,25 @@ test("an old session isn't used for the account that was selected meanwhile", as
     responses[loadoutUrl.replace("collector", "collector-a")] = { body: { Guns: [{ ID: "a" }] } };
     responses[favoritesUrl.replace("collector", "collector-a")] = { body: {} };
     assert.deepEqual((await getLoadout(user)).loadout.Guns, [{ ID: "a" }]);
+});
+
+test("a balance that is asked for twice stays with its account when the others move", async () => {
+    await fetchRiotVersionData();
+    for(const puuid of ["wallet-a", "wallet-b", "wallet-c"]) addUser(new User({ id: "1", puuid, username: puuid, region: "na", alerts: [], auth: { rso: token, idt: "test", ent: "test", cookies: { ssid: "test" } } }));
+    responses["/authorize"] = { statusCode: 303, headers: { location: "https://playvalorant.com/opt_in" + fragment } };
+    const wallet = puuid => "/store/v1/wallet/" + puuid;
+    responses[wallet("wallet-c")] = { body: { Balances: { "85ad13f7-3d1b-5128-9eb2-7cd8ee0b5741": 3 } } };
+    let asked = false;
+    responses[wallet("wallet-b")] = {
+        get body() {
+            if (asked) return { Balances: { "85ad13f7-3d1b-5128-9eb2-7cd8ee0b5741": 2 } };
+            asked = true;
+            const index = findTargetAccountIndex("1", "wallet-a");
+            deleteUser("1", index);
+            return { httpStatus: 400, errorCode: "BAD_CLAIMS" };
+        }
+    };
+    assert.equal((await getBalance("1", findTargetAccountIndex("1", "wallet-b"))).vp, 2);
 });
 
 test("a shop without the accessories isn't shown as having them all", async () => {
