@@ -1745,6 +1745,6 @@ export const startBot = () => {
     console.log("Logging in...");
     client.login(config.token).catch(e => {
         console.error("Could not log in to Discord!", e);
-        process.exit(1); // let docker/fly.io restart the bot
+        process.exit(1); // let the host restart the bot
     });
 }

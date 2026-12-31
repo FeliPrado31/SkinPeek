@@ -94,7 +94,7 @@
 
 ### Docker
 
-The image is built from this repository. See [HOSTING.md](HOSTING.md) (in Spanish) for the full guide, including Fly.io and backups.
+The image is built from this repository. See [HOSTING.md](HOSTING.md) for the full guide, including how to run it 24/7 on Cloudflare.
 
 - [Create a discord bot](https://discordjs.guide/preparations/setting-up-a-bot-application.html#creating-your-bot) and [add it to your server](https://discordjs.guide/preparations/adding-your-bot-to-servers.html#creating-and-using-your-invite-link) with the `bot` and `applications.commands` scope
 - Copy `.env.example` to `.env` and fill in your bot token and your Discord user ID

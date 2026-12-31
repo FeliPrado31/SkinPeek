@@ -3,7 +3,7 @@ import fs from "fs";
 export let config = {};
 export default config;
 
-// when hosting, these can come from the environment (e.g. docker or fly.io secrets) instead of config.json
+// when hosting, these can come from the environment (e.g. docker or cloudflare secrets) instead of config.json
 const configPath = process.env.SKINPEEK_CONFIG || "config.json";
 const envOverrides = {
     token: process.env.SKINPEEK_TOKEN,
