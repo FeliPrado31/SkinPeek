@@ -39,11 +39,10 @@ We are testing this fork for a full month, and still deciding where to host it s
 | --- | --- |
 | Sign-in with `/cookies` | Works with a real account |
 | Daily shop, accessory shop, bundles, balance and battle pass | Work with a real account |
-| Skin videos and right-click "View shop" | Work with a real account |
+| `/collection`, skin videos, and right-click "View shop" and "View collection" | Work with a real account |
 | Night market | The command answers, but we haven't seen it with an open night market yet |
 | Sign-in with `/login` (username and password) | Expected to fail, because Riot now asks for a captcha. Use `/cookies` |
-| Skin alerts | Creating, removing and testing them works, but some shop skins are wrongly labelled as battle pass or not for sale. We haven't received a real alert yet |
-| `/collection` and right-click "View collection" | Fail with an error. Being fixed |
+| Skin alerts | Creating, removing and testing them works. We haven't received a real alert yet |
 | `/stats`, `/valstatus` and switching between accounts | Not tried yet |
 | `/profile` | Not tried yet. Needs a [HenrikDev](https://github.com/Henrik-3/unofficial-valorant-api) API key in `HDevToken` |
 | 24/7 hosting with encrypted accounts | In progress in [#1](https://github.com/FeliPrado31/SkinPeek/pull/1) |
