@@ -254,7 +254,7 @@ const addShopCache = (puuid, shopJson) => {
 
     if (shopJson.BonusStore) NMTimestamp = now
 
-    if (!fs.existsSync("data/shopCache")) fs.mkdirSync("data/shopCache");
+    fs.mkdirSync("data/shopCache", {recursive: true});
     fs.writeFileSync("data/shopCache/" + puuid + ".json", JSON.stringify(shopCache, null, 2));
 
     console.log(`Added shop cache for user ${discordTag(puuid)}`);

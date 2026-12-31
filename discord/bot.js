@@ -514,7 +514,7 @@ client.on(Events.MessageCreate, async (message) => {
             } else if (splits[1] === "clearcache") {
                 await message.channel.send("Deleting all files in data/shopCache...");
                 fs.rmSync("data/shopCache", { force: true, recursive: true });
-                fs.mkdirSync("data/shopCache");
+                fs.mkdirSync("data/shopCache", { recursive: true });
 
                 // delete skins.json and reset skin cache
                 await message.channel.send("Deleting skins.json and resetting skin cache...");

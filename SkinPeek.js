@@ -1,3 +1,4 @@
+import fs from "fs";
 import {loadConfig} from "./misc/config.js";
 import {client, startBot} from "./discord/bot.js";
 import {flushUserStore, initUserStore} from "./misc/userStore.js";
@@ -21,6 +22,7 @@ import {removeSavedPasswords, transferUserDataFromOldUsersJson} from "./valorant
 const config = loadConfig();
 if(config) {
     loadLogger();
+    fs.mkdirSync("data/shopCache", {recursive: true}); // used even if the users are in a database
 
     try {
         await initUserStore();

@@ -24,7 +24,7 @@ The bot also writes logs with the names of the people who use it and the command
 
 - **Riot Games** receives your session, to return your shop, balance, collection and other game data.
 - **Discord** receives the answers the bot sends. Answers in a channel can be seen by the people in it.
-- **The hosting company**, if the bot runs on a rented server, stores the data and its backups. Your account, session, alerts and settings are encrypted in the database and in its backups.
+- **The hosting company**, if the bot runs on a rented server, stores the data and its backups. Your account, session, alerts and settings are encrypted in the database and in its backups. Your latest shop and the statistics are stored without encryption, with your Riot account ID.
 - **HenrikDev** (an unofficial Valorant API) receives your Riot account ID and region if you or someone you allow uses `/profile`.
 
 Your data isn't sold, used for advertising or used to train AI models.

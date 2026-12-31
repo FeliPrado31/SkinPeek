@@ -50,6 +50,15 @@ test("the DATABASE_URL of another program is ignored", (t) => {
     }
 });
 
+test("a wrong database address is explained, without showing it", () => {
+    for(const password of ["hunter#2", "hunter/2", "hunter%2"]) {
+        const {status, output} = run("", randomBytes(32).toString("base64"), {env: {...process.env, SKINPEEK_DATABASE_URL: `postgres://bot:${password}@127.0.0.1:1/db`, SKINPEEK_ENCRYPTION_KEY: randomBytes(32).toString("base64")}});
+        assert.equal(status, 1);
+        assert.match(output, /must be URL-encoded/);
+        assert.doesNotMatch(output, /hunter/);
+    }
+});
+
 test("users are kept encrypted in the database", {skip: !url && "TEST_DATABASE_URL is not set"}, async (t) => {
     const {default: pg} = await import("pg");
     const db = new pg.Client({connectionString: url});

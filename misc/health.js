@@ -3,7 +3,7 @@ import {Status} from "discord.js";
 import {client} from "../discord/bot.js";
 
 // client.isReady() stays true while a shard is reconnecting
-const isConnected = () => client.isReady() && client.ws.shards.every(shard => shard.status === Status.Ready);
+const isConnected = () => client.isReady() && client.ws.shards.size > 0 && client.ws.shards.every(shard => shard.status === Status.Ready);
 
 // lets supervisor.js check whether the bot is really connected to Discord, and not just running
 export const startHealthServer = () => {

@@ -28,7 +28,7 @@ test("the health check says whether the bot is connected, and survives a port in
     const status = async () => (await fetch(`http://127.0.0.1:${process.env.SKINPEEK_HEALTH_PORT}`)).status;
     assert.equal(await status(), 503);
     mock.method(client, "isReady", () => true);
-    assert.equal(await status(), 200);
+    assert.equal(await status(), 503); // no shards
 
     // discord.js still says that the client is ready while it reconnects
     client.ws.shards.set(0, {status: Status.Ready});

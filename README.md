@@ -121,7 +121,7 @@ These are from the original project. The shop, bundles and night market look dif
 
 - Sign in with `/cookies`. The original project's wiki explains [how to get your Riot cookies](https://github.com/giorgi-o/SkinPeek/wiki/How-to-get-your-Riot-cookies). Paste only the value of the `ssid` cookie.
   - Your cookies give access to your Riot session, so never share them or post them in a channel.
-  - By default they are stored **unencrypted** in the `data` folder of the computer that runs the bot. With a [database](HOSTING.md), they are encrypted. They are only sent to official Riot servers. Only use a bot hosted by someone you trust.
+  - By default they are stored **unencrypted** in the `data` folder of the computer that runs the bot. With a [database](HOSTING.md), they are encrypted. They are only sent to official Riot servers. The latest shops and the statistics are never encrypted. Only use a bot hosted by someone you trust.
   - You can delete your account from the bot anytime using `/forget`.
   - The [privacy policy](PRIVACY.md) lists what the bot stores and who receives it.
 

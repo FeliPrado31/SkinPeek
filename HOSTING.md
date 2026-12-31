@@ -191,8 +191,9 @@ The bot only works while the PC is on and awake. Without `SKINPEEK_DATABASE_URL`
 
 ## Security
 
-- With `SKINPEEK_DATABASE_URL`, all user data is encrypted with AES-256-GCM, and Discord IDs are stored as keyed hashes. The key is not in the database, so a copy of the database is not enough to read it.
+- With `SKINPEEK_DATABASE_URL`, accounts, Riot sessions, alerts and settings are encrypted with AES-256-GCM, and Discord IDs are stored as keyed hashes. The key is not in the database, so a copy of the database is not enough to read them.
+- The `data` folder (`bot_data` in Dokploy) is **not encrypted**. It keeps each account's latest shop and the statistics, both with Riot account IDs, but no sessions.
 - Anyone with access to the server or to Dokploy could reach both the key and the data. Turn on two-factor authentication.
 - If the key is lost or changed, the bot won't start with the old data. Empty the `skinpeek_users` table and use `/cookies` again.
-- The database can only be reached from the bot's container. If you use an external database instead, the connection is encrypted and its certificate is always checked.
+- The database can only be reached from the bot's container. If you use an external database instead, the connection is encrypted and its certificate is always checked. Special characters in its password must be URL-encoded in `SKINPEEK_DATABASE_URL`, for example `#` as `%23`.
 - The bot runs as an unprivileged user. Its health check is only reachable from its own container, and it opens no ports to the internet.

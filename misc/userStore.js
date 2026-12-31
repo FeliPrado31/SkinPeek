@@ -51,7 +51,14 @@ const decrypt = (idHash, data) => {
 }
 
 const databaseOptions = () => {
-    const url = new URL(process.env.SKINPEEK_DATABASE_URL);
+    let url;
+    try {
+        url = new URL(process.env.SKINPEEK_DATABASE_URL);
+        decodeURIComponent(url.username + url.password);
+    } catch(e) { // the error could show the password
+        throw new Error("SKINPEEK_DATABASE_URL is not a valid address! It looks like postgres://user:password@host:5432/database, and special characters in the password must be URL-encoded, e.g. # as %23.");
+    }
+
     const isLocal = ["localhost", "127.0.0.1"].includes(url.hostname);
     const noTls = url.searchParams.get("sslmode") === "disable"; // only for a database on the same server
     url.searchParams.delete("sslmode"); // it would override the ssl option below
