@@ -13,6 +13,7 @@ import {ensureUsersFolder, wait} from "./util.js";
  */
 
 const RETRY_DELAY = 5000;
+const KEEPALIVE_INTERVAL = 4 * 60 * 60 * 1000;
 const userFilenameRegex = /^\d+\.json$/;
 
 let pool = null;
@@ -47,6 +48,18 @@ const decrypt = (idHash, data) => {
     return JSON.parse(Buffer.concat([decipher.update(data.subarray(28)), decipher.final()]).toString("utf8"));
 }
 
+const databaseOptions = () => {
+    const url = new URL(process.env.DATABASE_URL);
+    const isLocal = ["localhost", "127.0.0.1"].includes(url.hostname);
+    url.searchParams.delete("sslmode"); // it would override the ssl option below
+
+    return {
+        connectionString: url.toString(),
+        // always check the server's certificate. some providers, like supabase, sign it with their own CA
+        ssl: isLocal && !process.env.DATABASE_CA_CERT ? false : {ca: process.env.DATABASE_CA_CERT?.replaceAll("\\n", "\n")}
+    };
+}
+
 export const initUserStore = async () => {
     if(!process.env.DATABASE_URL) return;
     if(!process.env.SKINPEEK_ENCRYPTION_KEY) throw new Error("DATABASE_URL is set, but SKINPEEK_ENCRYPTION_KEY is missing!");
@@ -55,13 +68,11 @@ export const initUserStore = async () => {
     deriveKeys(process.env.SKINPEEK_ENCRYPTION_KEY);
 
     const {default: pg} = await import("pg");
-    pool = new pg.Pool({connectionString: process.env.DATABASE_URL, max: 2, connectionTimeoutMillis: 15_000});
+    pool = new pg.Pool({...databaseOptions(), max: 2, connectionTimeoutMillis: 15_000});
     pool.on("error", e => console.error("Lost an idle database connection:", e.message));
 
     await pool.query("CREATE TABLE IF NOT EXISTS skinpeek_users (id_hash text PRIMARY KEY, data bytea NOT NULL, updated_at timestamptz NOT NULL DEFAULT now())");
-
-    // on vercel, the previous deployment is stopped while this one starts, so let it save its last changes
-    if(process.env.VERCEL_REGION) await wait(10_000);
+    await pool.query("ALTER TABLE skinpeek_users ENABLE ROW LEVEL SECURITY"); // hides it from supabase's public API
 
     const {rows} = await pool.query("SELECT id_hash, data FROM skinpeek_users");
     for(const row of rows) {
@@ -73,6 +84,9 @@ export const initUserStore = async () => {
         }
         users.set(user.id, user.json);
     }
+
+    // supabase pauses free projects that don't get a few queries every day
+    setInterval(() => pool.query("SELECT count(*) FROM skinpeek_users").catch(() => {}), KEEPALIVE_INTERVAL).unref();
 
     console.log(`Loaded ${users.size} users from the database!`);
 }
