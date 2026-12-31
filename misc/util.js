@@ -47,6 +47,7 @@ const tlsSigAlgs = [
 export const fetch = (url, options={}) => {
     if(config.logUrls) console.log("Fetching url " + url.substring(0, 200) + (url.length > 200 ? "..." : ""));
 
+    let timer;
     return new Promise((resolve, reject) => {
         const req = https.request(url, {
             agent: options.proxy,
@@ -71,18 +72,19 @@ export const fetch = (url, options={}) => {
                 res.body = Buffer.concat(chunks).toString(options.encoding || "utf8");
                 resolve(res);
             });
-            resp.on('error', err => {
-                console.error(err);
-                reject(err);
-            });
+            resp.on('error', reject);
         });
+        req.on('error', reject);
+        timer = setTimeout(() => {
+            const error = new Error(`Request to ${new URL(url).hostname} timed out`);
+            error.code = "ETIMEDOUT";
+            reject(error);
+            req.destroy(error);
+        }, config.requestTimeout ?? 20000);
+        timer.unref();
         req.write(options.body || "");
         req.end();
-        req.on('error', err => {
-            console.error(err);
-            reject(err);
-        });
-    });
+    }).finally(() => clearTimeout(timer));
 }
 
 const ProxyType = {
@@ -597,10 +599,26 @@ export const isDefaultSkin = (skin) => skin.skinUuid === skin.defaultSkinUuid;
 
 // discord utils
 
+const thinking = new WeakSet();
+
 export const defer = async (interaction, ephemeral=false) => {
     // discord only sets deferred to true once the event is sent over ws, which doesn't happen immediately
     await interaction.deferReply({flags: ephemeral ? MessageFlags.Ephemeral : undefined});
     interaction.deferred = true;
+    thinking.add(interaction);
+}
+
+export const answer = async (interaction, message) => {
+    if(!thinking.delete(interaction) || interaction.replied) return interaction.followUp(message);
+
+    const {flags} = message;
+    if(flags === undefined) return interaction.editReply(message);
+    return interaction.editReply({
+        ...message,
+        flags: Array.isArray(flags)
+            ? flags.filter(flag => flag !== MessageFlags.Ephemeral && flag !== "Ephemeral")
+            : flags & ~MessageFlags.Ephemeral
+    });
 }
 
 export const skinNameAndEmoji = async (skin, channel, localeOrInteraction=DEFAULT_LANG) => {
@@ -616,17 +634,28 @@ export const skinNameAndEmoji = async (skin, channel, localeOrInteraction=DEFAUL
 
 export const actionRow = (button) => new ActionRowBuilder().addComponents(button);
 
-export const removeAlertButton = (id, uuid, buttonText) => new ButtonBuilder().setCustomId(`removealert/${uuid}/${id}/${Math.round(Math.random() * 100000)}`).setStyle(ButtonStyle.Danger).setLabel(buttonText).setEmoji("✖");
-export const removeAlertActionRow = (id, uuid, buttonText) => new ActionRowBuilder().addComponents(removeAlertButton(id, uuid, buttonText));
+export const removeAlertButton = (id, uuid, buttonText, puuid) => {
+    const suffix = puuid ? puuid.slice(0, 8) : Math.round(Math.random() * 100000);
+    return new ButtonBuilder().setCustomId(`removealert/${uuid}/${id}/${suffix}`.slice(0, 100)).setStyle(ButtonStyle.Danger).setLabel(buttonText).setEmoji("✖");
+}
+export const removeAlertActionRow = (id, uuid, buttonText, puuid) => actionRow(removeAlertButton(id, uuid, buttonText, puuid));
 
 export const retryAuthButton = (id, operationId, buttonText) => new ButtonBuilder().setCustomId(`retry_auth/${operationId}`).setStyle(ButtonStyle.Danger).setLabel(buttonText).setEmoji("🔄");
 
 export const emojiToString = (emoji) => emoji && `<:${emoji.name}:${emoji.id}>`;
 
 export const canSendMessages = (channel) => {
-    if(!channel || !channel.guild) return true;
-    const permissions = channel.permissionsFor(channel.guild.members.me);
-    return permissions.has(PermissionsBitField.Flags.ViewChannel) && permissions.has(PermissionsBitField.Flags.SendMessages) && permissions.has(PermissionsBitField.Flags.EmbedLinks);
+    if(!channel) return false;
+    try {
+        const obfuscated = 1 << 17;
+        if(channel.flags?.has?.(obfuscated) || ((channel.flags?.bitfield ?? channel.flags) & obfuscated)) return false;
+        if(!channel.guild) return !channel.guildId;
+        const permissions = channel.permissionsFor(channel.guild.members.me);
+        const {ViewChannel, SendMessages, SendMessagesInThreads, EmbedLinks} = PermissionsBitField.Flags;
+        return permissions.has(ViewChannel) && permissions.has(channel.isThread?.() ? SendMessagesInThreads : SendMessages) && permissions.has(EmbedLinks);
+    } catch {
+        return false;
+    }
 }
 
 export const fetchChannel = async (channelId) => {
