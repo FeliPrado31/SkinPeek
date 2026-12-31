@@ -26,7 +26,7 @@
       "GHOST_ALERT": "Diese Benachrichtigung existiert nicht mehr!",
       "ALERT_NO_PERMS": "**I don't have the necessary permissions to send alerts in this channel!** Do I have the right role?\nMake sure I can `View Channel`, `Send Messages`, `Embed Links` and `Use External Emojis` in this channel, then try `/testalerts`.",
       "NO_NMARKET": "**Aktuell gibt es keinen Night Market! Bereite dich schonmal auf den nächsten vor!**",
-      "GENERIC_ERROR": ":no_entry_sign: **Es trat ein Fehler auf!** Ich sag, es war Riots Schuld.\n`{e}`"
+      "GENERIC_ERROR": ":no_entry_sign: **Es trat ein Fehler auf!** Ich sag, es war Riots Schuld."
     },
     "info":{
       "SHOP_HEADER": "Der tägliche Shop für **{u}** (neuer Shop <t:{t}:R>)",

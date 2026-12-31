@@ -39,7 +39,7 @@ const skinCache = {};
 
 export const getSkins = async (user) => {
     // get all the owned skins of a user
-    if(user.puuid in skinCache) {
+    if(user.auth && user.puuid in skinCache) {
         const cached = skinCache[user.puuid];
         const expiresIn = cached.timestamp - Date.now() + config.loadoutCacheExpiration;
         if(expiresIn <= 0) {
@@ -102,7 +102,7 @@ const fetchPlayerData = async (user, service, name) => {
 
 export const getLoadout = async (user, account) => {
     // get the currently equipped skins of a user
-    if(user.puuid in loadoutCache) {
+    if(user.auth && user.puuid in loadoutCache) {
         const cached = loadoutCache[user.puuid];
         const expiresIn = cached.timestamp - Date.now() + config.loadoutCacheExpiration;
         if(expiresIn <= 0) {

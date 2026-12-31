@@ -36,9 +36,8 @@
     "GENERIC_NO_PERMS": "**Je n'ai pas les permissions requises pour faire cela dans ce canal!** Ais-je le bon role?\nDonne moi les permissions `Voir le salons`, `Envoyer des messages`, `Intégrer des liens` et `Utiliser des émojis externes` dans ce canal.",
     "NO_NMARKET": "**Il n'y a pas de Night Market actuellement!**",
     "ACCOUNT_NOT_FOUND": "**Je n'ai pas trouvé ce compte parmi tes comptes enregistrés!**",
-    "ACCOUNT_NUMBER_TOO_HIGH": "**Tu n'as que {n} comptes sur le bot!**",
     "TOO_MANY_ACCOUNTS": "**Tu peux avoir au plus {n} comptes sur le bot!** Utilise `/forget` pour oublier des comptes.",
-    "GENERIC_ERROR": ":no_entry_sign: **Une erreur est survenue!** J'accuse Riot.\n`{e}`"
+    "GENERIC_ERROR": ":no_entry_sign: **Une erreur est survenue!** J'accuse Riot."
   },
   "info":{
     "SHOP_HEADER": "Boutique du jour pour **{u}** (nouvelle boutique <t:{t}:R>)",

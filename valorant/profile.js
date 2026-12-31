@@ -1,6 +1,5 @@
 import config from "../misc/config.js";
 import {getAccountByPUUID, getMatchesByPUUID, getMMRByPUUID, getMMRHistoryByPUUID} from "./henrikApi.js";
-import { ordinalSuffix } from "../misc/util.js";
 
 const cache = new Map(); // "type/puuid" -> {result, timestamp}, where result is a promise of {data, error}
 
@@ -77,7 +76,7 @@ const summarizeMatches = (matchHistory, mmrHistory, user) => {
         data.player.deaths = player.stats.deaths;
         data.player.assists = player.stats.assists; //I know it looks horrible
         data.player.kd = (player.stats.kills / (player.stats.deaths || 1)).toFixed(1);
-        data.player.position = `${playerPosition}${ordinalSuffix(playerPosition)}`
+        data.player.position = `#${playerPosition}`
         data.player.team = player.team
         data.metadata.map = match.metadata.map;
         data.metadata.game_start = match.metadata.game_start;

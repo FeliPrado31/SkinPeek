@@ -39,12 +39,10 @@
     "NO_NMARKET": "**現在、ナイトマーケットはありません！**",
     "NO_NMARKET_WITH_DATE": "**現在、ナイトマーケットはありません！**次回は <t:{t}:R> に開催されます。",
     "ACCOUNT_NOT_FOUND": "**登録済みアカウントにそのアカウントが見つかりませんでした！**",
-    "ACCOUNT_NUMBER_TOO_HIGH": "**アカウントは {n} 個しかありません！**",
     "TOO_MANY_ACCOUNTS": "**ボットには最大 {n} 個のアカウントしか登録できません！** `/forget` で一部のアカウントを削除してから、もう一度お試しください。",
-    "GENERIC_ERROR": ":no_entry_sign: **エラーが発生しました！**Riotのせいです。\n`{e}`",
+    "GENERIC_ERROR": ":no_entry_sign: **エラーが発生しました！**Riotのせいです。",
     "NOT_A_NUMBER": "これは数字ではありません。有効な数字を入力してください。",
     "INVALID_PAGE_NUMBER": "無効なページ番号です。**1 - {max}** の値を入力してください",
-    "NO_MATCH_DATA": "{m} 件のマッチが見つかりませんでした。そろそろキューを入れる時間かもしれませんね？",
     "WAIT_FOR_PREVIUS_REQUEST": "前のリクエストはまだ処理中です。しばらく待ってからもう一度お試しください！"
   },
   "info":{
@@ -196,6 +194,6 @@
     "AVERAGE_DAMAGE_ROUND": "Adr",
     "AVERAGE_COMBAT_SCORE": "Acs",
     "HS_PERCENT": "HS%",
-    "PERCENT": "%{v}"
+    "PERCENT": "{v}%"
   }
 }

@@ -1,4 +1,5 @@
-import { asyncReadJSONFile, fetch, fetchRiotVersionData, isMaintenance, itemTypes, userRegion, writeFileAtomic } from "../misc/util.js";
+import { asyncReadJSONFile, fetch, fetchRiotVersionData, isMaintenance, itemTypes, userRegion } from "../misc/util.js";
+import { writeFileAtomic } from "../misc/files.js";
 import { authUser, getUser, getUserList } from "./auth.js";
 import config from "../misc/config.js";
 import fuzzysort from "fuzzysort";

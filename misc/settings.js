@@ -198,6 +198,8 @@ export const humanifyValue = (value, setting, interaction, emoji=false) => {
     if(value === true) return emoji ? '✅' : s(interaction).settings.TRUE;
     if(value === false) return emoji ? '❌' : s(interaction).settings.FALSE;
     if(value === "Automatic") return (emoji ? "🌐 " : '') + s(interaction).settings.AUTO;
+    if(value === "es-419") value = "es-MX"; // what discord calls the same languages
+    if(value === "id") value = "id-ID";
     if(Object.keys(discLanguageNames).includes(value)) return discLanguageNames[value];
     return value.toString();
 }

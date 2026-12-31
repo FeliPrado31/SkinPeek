@@ -1,3 +1,4 @@
+import {writeFileAtomic} from "./files.js";
 import {rarityEmoji} from "../discord/emoji.js";
 import {ActionRowBuilder, ButtonBuilder, ButtonStyle, MessageFlags, PermissionsBitField} from "discord.js";
 import {getItem, getRarity} from "../valorant/cache.js";
@@ -531,6 +532,9 @@ export const parseCookieInput = (input) => {
     return text.includes(";") || text.startsWith("ssid=") ? text : `ssid=${text}`;
 }
 
+// whether it could be the ssid cookie, so that we don't bother Riot with anything else people paste
+export const looksLikeSsid = (cookies) => /(^|;)ssid=[^;]{50,}/.test(cookies);
+
 export const stringifyCookies = (cookies) => {
     const cookieList = [];
     for (let [key, value] of Object.entries(cookies)) {
@@ -622,10 +626,6 @@ export const removeDupeAlerts = (alerts) => {
         if(uuids.includes(alert.uuid)) return false;
         return uuids.push(alert.uuid);
     });
-}
-
-export const getPuuid = (id, account=null) => {
-    return getUser(id, account).puuid;
 }
 
 export const isDefaultSkin = (skin) => skin.skinUuid === skin.defaultSkinUuid;
@@ -749,18 +749,6 @@ export const isSameDay = (t1, t2) => {
     return t1.getUTCFullYear() === t2.getUTCFullYear() && t1.getUTCMonth() === t2.getUTCMonth() && t1.getUTCDate() === t2.getUTCDate();
 }
 
-// if the computer turns off while writing, the old file is still there
-export const writeFileAtomic = (filename, text) => {
-    const temporary = filename + ".tmp";
-    fs.writeFileSync(temporary, text);
-    try {
-        fs.renameSync(temporary, filename);
-    } catch(e) { // another program has it open, or it's a single file mounted in a container
-        fs.writeFileSync(filename, text);
-        fs.rmSync(temporary, {force: true});
-    }
-}
-
 export const ensureUsersFolder = () => {
     if(!fs.existsSync("data")) fs.mkdirSync("data");
     if(!fs.existsSync("data/users")) fs.mkdirSync("data/users");
@@ -772,5 +760,3 @@ export const calcLength = (any) => {
     if(!isNaN(any)) any = any.toString();
     return any.length;
 }
-
-export const ordinalSuffix = (number) => number % 100 >= 11 && number % 100 <= 13 ? "th" : ["th", "st", "nd", "rd"][(number % 10 < 4) ? number % 10 : 0];

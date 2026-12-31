@@ -38,9 +38,8 @@
       "NO_NMARKET": "**Hiện tại đang không có Chợ Đêm!**",
       "NO_NMARKET_WITH_DATE": "**Hiện tại không có Chợ đêm!** Chợ đêm tiếp theo sẽ xuất hiện <t:{t}:R>.",
       "ACCOUNT_NOT_FOUND": "**Không tìm thấy tài khoản**",
-      "ACCOUNT_NUMBER_TOO_HIGH": "**Đã đạt giới hạn số lượng tài khoản tối đa ({n} tài khoản)**",
       "TOO_MANY_ACCOUNTS": "**Đã đạt giới hạn số lượng tài khoản tối đa ({n} tài khoản)** Đăng xuất các tài khoản khác trước khi thử lại.",
-      "GENERIC_ERROR": ":no_entry_sign: **Đã xảy ra lỗi không xác định!** \n`{e}`"
+      "GENERIC_ERROR": ":no_entry_sign: **Đã xảy ra lỗi không xác định!**"
     },
     "info":{
       "SHOP_HEADER": "Cửa hàng ngày hôm nay của **{u}** (làm mới <t:{t}:R>)",
@@ -102,7 +101,7 @@
       "COLLECTION_VALUE": "Tổng giá trị:",
       "COLLECTION_VIEW_IMAGES": "Xem ảnh",
       "COLLECTION_VIEW_ALL": "Xem tất cả",
-      "ACCOUNT_SWTICHED": "Đã chọn tài khoản **{n}. {u}**",
+      "ACCOUNT_SWITCHED": "Đã chọn tài khoản **{n}. {u}**",
       "ACCOUNT_ALREADY_SELECTED": "Bạn đã chọn tài khoản **{u}** rồi mà!",
       "ACCOUNTS_HEADER": "Các tài khoản bạn đã đăng nhập:",
       "ACCOUNT_CURRENTLY_SELECTED": "(Đã chọn)",

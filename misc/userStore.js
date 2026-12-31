@@ -1,6 +1,7 @@
 import {createCipheriv, createDecipheriv, createHmac, hkdfSync, randomBytes} from "crypto";
 import fs from "fs";
-import {ensureUsersFolder, wait, writeFileAtomic} from "./util.js";
+import {writeFileAtomic} from "./files.js";
+import {ensureUsersFolder, wait} from "./util.js";
 
 /* Where the users' JSON is stored.
  *
@@ -23,6 +24,7 @@ let dataKey, idKey;
 
 const users = new Map(); // user id -> JSON string
 const pending = new Map(); // user id -> JSON string to write, or null to delete
+const rejected = new Set(); // ids of the users that the database will never accept as they are
 let writing = null; // promise of the current background write
 
 const deriveKeys = (secret) => {
@@ -147,6 +149,14 @@ const writePending = async () => {
 
             if(pending.get(id) === json) pending.delete(id); // otherwise it changed in the meantime, so write it again
         } catch(e) {
+            if(/^(22|23|54)/.test(e.code)) { // invalid data, broken constraint or too big, so trying again won't help
+                console.error("The database rejected a user, so it won't be saved until it changes:", e.message);
+                if(pending.get(id) === json) {
+                    pending.delete(id);
+                    rejected.add(id);
+                }
+                continue;
+            }
             console.error("Could not save a user to the database, trying again soon:", e.message);
 
             // move it to the end of the queue, so that it doesn't hold up everyone else
@@ -159,6 +169,7 @@ const writePending = async () => {
 }
 
 const queueWrite = (id, json) => {
+    rejected.delete(id);
     pending.set(id, json);
     if(!writing) writing = writePending().finally(() => writing = null);
 }
@@ -166,13 +177,15 @@ const queueWrite = (id, json) => {
 // waits until the latest change to this user is saved. returns false if it takes too long
 export const isUserSaved = async (id, timeout=5000) => {
     if(writing) await Promise.race([writing, wait(timeout)]);
-    return !pending.has(String(id));
+    return !pending.has(String(id)) && !rejected.has(String(id));
 }
 
 // call before exiting. returns whether everything was saved
 export const flushUserStore = async (timeout=20_000) => {
     if(writing) await Promise.race([writing, wait(timeout)]);
-    return pending.size === 0;
+    const unsaved = pending.size + rejected.size;
+    if(unsaved) console.error(`${unsaved} users could not be saved to the database!`);
+    return unsaved === 0;
 }
 
 export const readUserFromStore = (id) => {

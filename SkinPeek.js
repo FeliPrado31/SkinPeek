@@ -38,7 +38,6 @@ if(config) {
         client.removeAllListeners("shardDisconnect"); // it exits right away, because it expects a lost connection
         await client.destroy().catch(() => {});
         const saved = await flushUserStore();
-        if(!saved) console.error("Some users could not be saved to the database!");
         process.exit(saved ? 0 : 1);
     });
 

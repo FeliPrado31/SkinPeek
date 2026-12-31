@@ -15,7 +15,7 @@ import {
     itemTypes,
     removeAlertActionRow,
     removeAlertButton,
-    fetchChannel, isDefaultSkin, WeaponTypeUuid, ordinalSuffix, unknownItem
+    fetchChannel, isDefaultSkin, WeaponTypeUuid, unknownItem
 } from "../misc/util.js";
 import config from "../misc/config.js";
 import {DEFAULT_VALORANT_LANG, valorantLanguage, l, s, hideUsername} from "../misc/languages.js";
@@ -864,7 +864,7 @@ export const botInfoEmbed = (interaction, client, guildCount, userCount, registe
         },
         {
             name: s(interaction).info.INFO_SOURCE,
-            value: "[FeliPrado31/SkinPeek](https://github.com/FeliPrado31/SkinPeek)\nbased on [SkinPeek](https://github.com/giorgi-o/SkinPeek) by [Giorgio](https://github.com/giorgi-o)",
+            value: `[FeliPrado31/SkinPeek](https://github.com/FeliPrado31/SkinPeek)\n${s(interaction).info.INFO_BASED_ON} [SkinPeek](https://github.com/giorgi-o/SkinPeek) by [Giorgio](https://github.com/giorgi-o)`,
             inline: true
         },
         {
@@ -885,7 +885,7 @@ export const botInfoEmbed = (interaction, client, guildCount, userCount, registe
     });
     if(status) fields.push({
         name: s(interaction).info.INFO_STATUS,
-        value: status || "Up and running!",
+        value: status,
         inline: true
     });
 

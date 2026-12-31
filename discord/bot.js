@@ -74,10 +74,11 @@ import {
     WeaponType,
     calcLength,
     fetchRiotVersionData,
+    looksLikeSsid,
     parseCookieInput,
 } from "../misc/util.js";
 import { checkAbuse, interactionKind } from "../misc/abuse.js";
-import config, { envName, isFromEnv, loadConfig, saveConfig, secretSettings } from "../misc/config.js";
+import config, { defaultConfig, envName, isFromEnv, loadConfig, saveConfig, secretSettings } from "../misc/config.js";
 import { flushUserStore, isUserSaved } from "../misc/userStore.js";
 import { localError, localLog, sendConsoleOutput } from "../misc/logger.js";
 import { DEFAULT_VALORANT_LANG, l, s } from "../misc/languages.js";
@@ -143,6 +144,15 @@ client.once(Events.ClientReady, async () => {
 
     // deploy commands if different
     if (config.autoDeployCommands && (!client.shard || client.shard.ids[0] === 0)) {
+        await deployCommands();
+    }
+
+    // tell sharding manager that we're ready (workaround in case of shard respawn)
+    if (client.shard) client.shard.send("shardReady");
+});
+
+const deployCommands = async () => {
+    try {
         const currentCommands = await client.application.commands.fetch({ withLocalizations: true });
 
         let shouldDeploy = currentCommands.size !== commands.length;
@@ -161,34 +171,47 @@ client.once(Events.ClientReady, async () => {
             await client.application.commands.set(commands);
             console.log("Slash commands deployed!");
         }
+    } catch (e) {
+        console.error("Could not deploy the slash commands, trying again in 5 minutes!", e);
+        setTimeout(deployCommands, 5 * 60 * 1000).unref();
     }
-
-    // tell sharding manager that we're ready (workaround in case of shard respawn)
-    if (client.shard) client.shard.send("shardReady");
-});
+}
 
 const updateRiotVersion = () => fetchRiotVersionData().catch(e => console.error("Could not fetch the latest Riot version!", e));
+
+const scheduleSettings = ["refreshSkins", "retryAlerts", "checkGameVersion", "updateUserAgent", "logFrequency"];
+
+const schedule = (setting, task, options) => {
+    if (!config[setting]) return;
+
+    let time = config[setting];
+    if (!cron.validate(time)) {
+        console.error(`${setting} is not a valid schedule, using ${defaultConfig[setting]} instead!`);
+        time = defaultConfig[setting];
+    }
+    cronTasks.push(cron.schedule(time, task, options));
+}
 
 export const scheduleTasks = () => {
     console.log("Scheduling tasks...");
 
     // check alerts every day at 00:00:10 GMT
-    if (config.refreshSkins) cronTasks.push(cron.schedule(config.refreshSkins, () => checkAlerts(), { timezone: "GMT" }));
+    schedule("refreshSkins", () => checkAlerts(), { timezone: "GMT" });
 
     // check the shops that couldn't be checked before, every 15mins
-    if (config.refreshSkins && config.retryAlerts) cronTasks.push(cron.schedule(config.retryAlerts, () => checkAlerts(), { timezone: "GMT" }));
+    if (config.refreshSkins) schedule("retryAlerts", () => checkAlerts(), { timezone: "GMT" });
 
     // check for new valorant version every 15mins
-    if (config.checkGameVersion) cronTasks.push(cron.schedule(config.checkGameVersion, () => fetchData(null, true)));
+    schedule("checkGameVersion", () => fetchData(null, true));
 
     // if login queue is enabled, process an item every 3 seconds
     if (config.useLoginQueue && config.loginQueueInterval) startAuthQueue();
 
     // if send console to discord channel is enabled, send console output every 10 seconds
-    if (config.logToChannel && config.logFrequency) cronTasks.push(cron.schedule(config.logFrequency, sendConsoleOutput));
+    if (config.logToChannel) schedule("logFrequency", sendConsoleOutput);
 
     // check for a new riot client version (new user agent) every 15mins
-    if (config.updateUserAgent) cronTasks.push(cron.schedule(config.updateUserAgent, updateRiotVersion));
+    schedule("updateUserAgent", updateRiotVersion);
 }
 
 export const destroyTasks = () => {
@@ -203,71 +226,85 @@ setTimeout(() => {
     for (const setting of Object.keys(settings).filter(settingIsVisible)) {
         settingsChoices.push({
             name: settingName(setting),
-            value: setting
+            value: setting,
+            nameLocalizations: inSpanish(settingName(setting, "es-ES"))
         });
     }
+
+    commands.forEach((command, i) => {
+        translateDescriptions(command);
+        guildCommands[i].descriptionLocalizations = command.descriptionLocalizations;
+    });
 });
+
+const inSpanish = (text) => ({ "es-ES": text, "es-419": text });
+
+// the translations are in the "commands" part of the language file, e.g. "settings.set.setting"
+const translateDescriptions = (command, path = command.name) => {
+    if (command.description) command.descriptionLocalizations = inSpanish(s("es-ES").commands[path]);
+    for (const option of command.options || []) translateDescriptions(option, `${path}.${option.name}`);
+}
 
 const commands = [
     {
         name: "shop",
-        description: "Show your current daily shop!",
+        description: "See your shop of today",
         options: [{
             type: ApplicationCommandOptionType.User,
             name: "user",
-            description: "Optional: see the daily shop of someone else!",
+            description: "Optional: see someone else's shop",
             required: false
         }]
     },
     {
         name: "bundles",
-        description: "Show the current featured bundle(s)."
+        description: "See the bundles that are featured now"
     },
     {
         name: "bundle",
-        description: "Inspect a specific bundle",
+        description: "See a bundle in detail",
         options: [{
             type: ApplicationCommandOptionType.String,
             name: "bundle",
-            description: "The name of the bundle you want to inspect!",
+            description: "The name of the bundle",
             required: true,
             autocomplete: true
         }]
     },
     {
         name: "nightmarket",
-        description: "Show your Night Market if there is one."
+        description: "See your Night Market, if there is one"
     },
     {
         name: "balance",
-        description: "Show how many VALORANT Points & Radianite you have in your account!"
+        description: "See how many VALORANT Points and Radianite you have"
     },
     {
         name: "alert",
-        description: "Set an alert for when a particular skin is in your shop.",
+        description: "Get a message when a skin is in your shop",
         options: [{
             type: ApplicationCommandOptionType.String,
             name: "skin",
-            description: "The name of the skin you want to set an alert for",
+            description: "The name of the skin",
             required: true,
             autocomplete: true
         }]
     },
     {
         name: "alerts",
-        description: "Show all your active alerts!"
+        description: "See and remove your alerts"
     },
     {
         name: "testalerts",
-        description: "Make sure alerts are working for your account and in this channel"
+        description: "Check that alerts work in this channel"
     },
     {
         name: "update",
-        description: "Update your username/region in the bot.",
+        description: "Update your name and region in the bot",
     },
     {
         name: "cookies",
-        description: "Log in with your Riot ssid cookie.",
+        description: "Sign in with your Riot ssid cookie",
         options: [{
             type: ApplicationCommandOptionType.String,
             name: "cookies",
@@ -277,19 +314,19 @@ const commands = [
     },
     {
         name: "settings",
-        description: "Change your settings with the bot, or view your current settings",
+        description: "See or change your settings",
         options: [{
             name: "view",
-            description: "See your current settings",
+            description: "See your settings",
             type: ApplicationCommandOptionType.Subcommand,
         },
         {
             name: "set",
-            description: "Change one of your settings with the bot",
+            description: "Change one of your settings",
             type: ApplicationCommandOptionType.Subcommand,
             options: [{
                 name: "setting",
-                description: "The name of the setting you want to change",
+                description: "The setting you want to change",
                 type: ApplicationCommandOptionType.String,
                 required: true,
                 choices: settingsChoices
@@ -299,29 +336,29 @@ const commands = [
     },
     {
         name: "logout",
-        description: "Delete your credentials from the bot, but keep your alerts.",
+        description: "Sign out of an account, but keep your alerts",
         options: [{
             type: ApplicationCommandOptionType.String,
             name: "account",
-            description: "The account you want to logout from. Leave blank to logout of your current account.",
+            description: "The account. Leave blank for the one you're using",
             required: false,
             autocomplete: true
         }]
     },
     {
         name: "forget",
-        description: "Forget and permanently delete your account from the bot.",
+        description: "Delete your accounts from the bot forever",
         options: [{
             type: ApplicationCommandOptionType.String,
             name: "account",
-            description: "The account you want to forget. Leave blank to forget all accounts.",
+            description: "The account you want to delete. Leave blank to delete all of them",
             required: false,
             autocomplete: true
         }]
     },
     {
         name: "collection",
-        description: "Show off your skin collection!",
+        description: "Show off your skin collection",
         options: [{
             type: ApplicationCommandOptionType.String,
             name: "weapon",
@@ -335,17 +372,17 @@ const commands = [
         {
             type: ApplicationCommandOptionType.User,
             name: "user",
-            description: "Optional: see someone else's collection!",
+            description: "Optional: see someone else's collection",
             required: false
         }]
     },
     {
         name: "battlepass",
-        description: "Calculate battlepass progression.",
+        description: "See what you have left of the battlepass",
         options: [{
             type: ApplicationCommandOptionType.Integer,
             name: "maxlevel",
-            description: "Enter the level you want to reach",
+            description: "The level you want to reach",
             required: false,
             minValue: 2,
             maxValue: 55
@@ -353,37 +390,37 @@ const commands = [
     },
     {
         name: "stats",
-        description: "See the stats for a skin",
+        description: "See in how many shops a skin has been",
         options: [{
             type: ApplicationCommandOptionType.String,
             name: "skin",
-            description: "The name of the skin you want to see the stats of",
+            description: "The name of the skin",
             required: false,
             autocomplete: true
         }]
     },
     {
         name: "account",
-        description: "Switch the Valorant account you are currently using",
+        description: "Switch the Valorant account you're using",
         options: [{
             type: ApplicationCommandOptionType.String,
             name: "account",
-            description: "The account you want to switch to",
+            description: "The account you want to use",
             required: true,
             autocomplete: true
         }]
     },
     {
         name: "accounts",
-        description: "Show all of your Valorant accounts"
+        description: "See all your Valorant accounts"
     },
     {
         name: "valstatus",
-        description: "Check the status of your account's VALORANT servers"
+        description: "See if Valorant has problems in your region"
     },
     {
         name: "info",
-        description: "Show information about the bot"
+        description: "Information about the bot"
     },
     {
         name: "profile",
@@ -503,7 +540,7 @@ client.on(Events.MessageCreate, async (message) => {
             } else if (splits[1] === "load") {
                 const oldToken = config.token;
 
-                loadConfig();
+                if (!loadConfig()) return await message.reply("Could not load the config, so nothing changed! Check the console for more info.");
                 destroyTasks();
                 scheduleTasks();
 
@@ -515,8 +552,14 @@ client.on(Events.MessageCreate, async (message) => {
                 await message.reply(s);
             } else if (splits[1] === "read") {
                 const hideSecrets = (name, value) => secretSettings.includes(name) && value ? "[redacted]" : value;
-                const s = "Here is the config the bot currently has loaded:```json\n" + JSON.stringify(config, hideSecrets, 2) + "```";
-                await message.reply(s);
+                const lines = JSON.stringify(config, hideSecrets, 2);
+                try { // it has personal data, like the ID of the owner
+                    for (let start = 0; start < lines.length; start += 1900) await message.author.send("```json\n" + lines.slice(start, start + 1900) + "```");
+                } catch (e) {
+                    console.error("Could not send the config in a DM!", e);
+                    return await message.reply("I couldn't send you the config, because your DMs are closed.");
+                }
+                await message.reply("I sent you the config in a DM!");
             } else if (splits[1] === "clearcache") {
                 await message.channel.send("Deleting all files in data/shopCache...");
                 fs.rmSync("data/shopCache", { force: true, recursive: true });
@@ -524,7 +567,7 @@ client.on(Events.MessageCreate, async (message) => {
 
                 // delete skins.json and reset skin cache
                 await message.channel.send("Deleting skins.json and resetting skin cache...");
-                fs.rmSync("data/skins.json");
+                fs.rmSync("data/skins.json", { force: true });
                 clearCache();
                 await fetchData();
 
@@ -534,16 +577,21 @@ client.on(Events.MessageCreate, async (message) => {
                 const value = splits.slice(2).join(' ');
 
                 const configType = typeof config[target];
+                if (!Object.hasOwn(defaultConfig, target)) return await message.reply("There is no setting with that name! Use `!config read` to see them all.");
+                if (splits.length < 3) return await message.reply(`Write the new value after the name, e.g. \`!config ${target} ${JSON.stringify(defaultConfig[target])}\`. To empty a text setting, use \`""\`.`);
+                if (configType === "number" && !Number.isFinite(Number(value))) return await message.reply(`\`${target}\` has to be a number!`);
+                if (configType === "boolean" && !["true", "false"].includes(value.toLowerCase())) return await message.reply(`\`${target}\` has to be \`true\` or \`false\`!`);
+                if (scheduleSettings.includes(target) && value !== '""' && !cron.validate(value)) return await message.reply(`That's not a valid schedule! The normal one is \`${defaultConfig[target]}\`.`);
+
                 switch (configType) {
                     case 'string':
-                    case 'undefined':
-                        config[target] = value;
+                        config[target] = value === '""' ? "" : value;
                         break;
                     case 'number':
-                        config[target] = parseFloat(value);
+                        config[target] = Number(value);
                         break;
                     case 'boolean':
-                        config[target] = value.toLowerCase().startsWith('t');
+                        config[target] = value.toLowerCase() === "true";
                         break;
                     default:
                         return await message.reply("[Error] I don't know what type the config is in, so I can't convert it!");
@@ -554,7 +602,6 @@ client.on(Events.MessageCreate, async (message) => {
                 else s = `Set the config value \`${target}\` to \`${config[target]}\`!`;
                 s += "\nDon't forget to `!config reload` to apply your changes!";
                 if (isFromEnv(target)) s += `\n**Note:** This only lasts until the bot restarts, because \`${envName(target)}\` is set where the bot runs. Change it there too.`;
-                if (configType === 'undefined') s += "\n**Note:** That config option wasn't there before! Are you sure that's not a typo?"
                 await message.reply(s);
             }
         } else if (content.startsWith("!message ")) {
@@ -682,7 +729,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
     let valorantUser;
     try {
         let maintenanceMessage;
-        if (config.maintenanceMode) maintenanceMessage = config.status || "The bot is currently under maintenance! Please be patient.";
+        if (config.maintenanceMode) maintenanceMessage = config.status && config.status !== defaultConfig.status ? config.status : s(interaction).info.BOT_MAINTENANCE;
         else if (!areAllShardsReady()) maintenanceMessage = s(interaction).info.SHARDS_LOADING;
         if (maintenanceMessage) {
             if (interaction.isAutocomplete()) return await interaction.respond([]);
@@ -1250,7 +1297,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
                     break;
                 }
                 default: {
-                    await interaction.reply(s(interaction).info.UNHANDLED_COMMAND);
+                    await interaction.reply({ content: s(interaction).info.UNHANDLED_COMMAND, flags: MessageFlags.Ephemeral });
                     break;
                 }
             }
@@ -1722,7 +1769,10 @@ const cookiesModal = (interaction) => new ModalBuilder()
 const loginWithCookies = async (interaction, cookies) => {
     await defer(interaction, true);
 
-    let success = await queueCookiesLogin(interaction.user.id, parseCookieInput(cookies));
+    cookies = parseCookieInput(cookies);
+    if (!looksLikeSsid(cookies)) return await answer(interaction, { embeds: [basicEmbed(s(interaction).error.NOT_A_COOKIE)] });
+
+    let success = await queueCookiesLogin(interaction.user.id, cookies);
     if (success.inQueue) success = await waitForAuthQueueResponse(success);
 
     const user = getUser(interaction.user.id);
@@ -1750,7 +1800,7 @@ const loginWithCookies = async (interaction, cookies) => {
 }
 
 const handleError = async (e, interaction) => {
-    const message = s(interaction).error.GENERIC_ERROR.f({ e: e.message });
+    const message = s(interaction).error.GENERIC_ERROR;
     try {
         const embed = basicEmbed(message);
         if (interaction.deferred || interaction.replied) await answer(interaction, { embeds: [embed], flags: MessageFlags.Ephemeral });

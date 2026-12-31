@@ -5,13 +5,12 @@ import {
     fetch,
     formatBundle,
     formatNightMarket,
-    getPuuid,
     isMaintenance, isSameDay,
     userRegion,
-    writeFileAtomic,
     parseJson,
     riotClientHeaders,
 } from "../misc/util.js";
+import { writeFileAtomic } from "../misc/files.js";
 import { addBundleData, addPrices, getSkin, getSkinFromSkinUuid } from "./cache.js";
 import { addStore } from "../misc/stats.js";
 import config from "../misc/config.js";
@@ -72,7 +71,7 @@ export const getShop = async (id, account = null, retry = true) => {
 }
 
 export const getOffers = async (id, account = null, forAlerts = false) => {
-    const shopCache = getShopCache(getPuuid(id, account), "offers");
+    const shopCache = cachedShop(id, account, "offers");
     if (shopCache) return { success: true, cached: true, ...shopCache.offers };
 
     const resp = await getShop(id, account);
@@ -88,7 +87,7 @@ export const getOffers = async (id, account = null, forAlerts = false) => {
 }
 
 export const getBundles = async (id, account = null) => {
-    const shopCache = getShopCache(getPuuid(id, account), "bundles");
+    const shopCache = cachedShop(id, account, "bundles");
     if (shopCache) return { success: true, bundles: shopCache.bundles };
 
     const resp = await getShop(id, account);
@@ -100,7 +99,7 @@ export const getBundles = async (id, account = null) => {
 }
 
 export const getNightMarket = async (id, account = null) => {
-    const shopCache = getShopCache(getPuuid(id, account), "night_market");
+    const shopCache = cachedShop(id, account, "night_market");
     if (shopCache) return { success: true, ...shopCache.night_market };
 
     const resp = await getShop(id, account);
@@ -217,6 +216,12 @@ export const isThereANM = () => {
  *     timestamp: timestamp
  * }
  */
+
+// what we saved may still be valid, but showing it would look like the session still works
+const cachedShop = (id, account, target) => {
+    const user = getUser(id, account);
+    return user?.auth ? getShopCache(user.puuid, target) : null;
+}
 
 export const getShopCache = (puuid, target = "offers", print = true) => {
     if (!config.useShopCache) return null;

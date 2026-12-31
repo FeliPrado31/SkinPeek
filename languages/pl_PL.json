@@ -37,7 +37,6 @@
     "NO_NMARKET": "**Obecnie nie ma Night Market'u!**",
     "NO_NMARKET_WITH_DATE": "**Obecnie nie ma Night Market'u!** Następny będzie <t:{t}:R>.",
     "ACCOUNT_NOT_FOUND": "**Nie można znaleźć tego konta na zarejestrowanych kontach!**",
-    "ACCOUNT_NUMBER_TOO_HIGH": "**Masz tylko {n} kont!**",
     "TOO_MANY_ACCOUNTS": "**Możesz mieć tylko maksimum {n} kont w tym bocie!** `/forget` niektóre konta i spróbuj ponownie.",
     "GENERIC_ERROR": ":no_entry_sign: **Wystąpił błąd podczas próby zrobienia tego!**"
   },
