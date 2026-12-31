@@ -130,7 +130,7 @@ These are from the original project. The shop, bundles and night market look dif
 
 ### Settings
 
-The bot reads its settings from environment variables, or from the `.env` file. Every option in the original project's [option list](https://github.com/giorgi-o/SkinPeek/wiki/SkinPeek-Admin-Guide#the-option-list) has one: start with `SKINPEEK_` and write the name in capitals, with an underscore before each capital letter. For example, `logToChannel` is `SKINPEEK_LOG_TO_CHANNEL`. The only exception is `HDevToken`, which is `SKINPEEK_HENRIKDEV_KEY`. The defaults are in [misc/config.js](misc/config.js).
+The bot reads its settings from environment variables, or from the `.env` file. Every option in the original project's [option list](https://github.com/giorgi-o/SkinPeek/wiki/SkinPeek-Admin-Guide#the-option-list) has one: start with `SKINPEEK_` and write the name in capitals, with an underscore before each capital letter except the first. For example, `logToChannel` is `SKINPEEK_LOG_TO_CHANNEL`. The only exception is `HDevToken`, which is `SKINPEEK_HENRIKDEV_KEY`. The defaults are in [misc/config.js](misc/config.js).
 
 Already have a `config.json`? It still works. To move over, copy its values to `.env` and restart: the bot uses the ones in `.env`, and removes them from `config.json`. Anything you change with `@bot !config` is saved in `config.json`, except secrets, which can't be read or changed from Discord.
 
@@ -142,6 +142,7 @@ The bot limits how fast each user can go. Change these [settings](#settings), or
 - `SKINPEEK_ACTIONS_PER_MINUTE` (40): all commands, buttons, dropdowns and forms together
 - `SKINPEEK_LOGINS_PER10_MINUTES` (5): attempts to log in to Riot
 - `SKINPEEK_TOTAL_LOGINS_PER_MINUTE` (20): attempts to log in to Riot, by everyone together
+- `SKINPEEK_H_DEV_REQUESTS_PER_MINUTE` (30): calls to HenrikDev, which `/profile` uses, by everyone together. Set it to what your key allows
 - `SKINPEEK_ABUSE_TIMEOUT` (600000): how long, in milliseconds, the bot ignores someone who gets told to slow down 10 times in a minute
 - `SKINPEEK_BLOCKED_USERS` (empty): Discord user IDs that the bot always ignores, separated by commas
 
