@@ -5,15 +5,15 @@ import {
     extractTokensFromUri,
     tokenExpiry,
     decodeToken,
-    ensureUsersFolder, wait, getProxyManager
+    ensureUsersFolder, wait
 } from "../misc/util.js";
 import config from "../misc/config.js";
 import {randomUUID} from "crypto";
 import fs from "fs";
 import {client} from "../discord/bot.js";
-import {addUser, deleteUser, getAccountWithPuuid, getUserJson, readUserJson, saveUser} from "./accountSwitcher.js";
+import {addUser, getAccountWithPuuid, getNumberOfAccounts, getUserJson, readUserJson, saveUser, saveUserJson} from "./accountSwitcher.js";
 import {checkRateLimit, isRateLimited} from "../misc/rateLimit.js";
-import {queueCookiesLogin, queueUsernamePasswordLogin} from "./authQueue.js";
+import {queueCookiesLogin} from "./authQueue.js";
 import {waitForAuthQueueResponse} from "../discord/authManager.js";
 
 export class User {
@@ -63,6 +63,21 @@ export const transferUserDataFromOldUsersJson = () => {
     fs.renameSync("data/users.json", "data/users.json.old");
 }
 
+// the bot used to be able to log in with a password, and to save it
+export const removeSavedPasswords = () => {
+    if(client.shard && client.shard.ids[0] !== 0) return;
+
+    for(const id of getUserList()) {
+        const json = readUserJson(id);
+        const accounts = json?.accounts?.filter(({auth}) => auth && ("login" in auth || "password" in auth)) || [];
+        for(const {auth} of accounts) {
+            delete auth.login;
+            delete auth.password;
+        }
+        if(accounts.length) saveUserJson(id, json);
+    }
+}
+
 export const getUser = (id, account=null) => {
     if(id instanceof User) {
         const user = id;
@@ -98,174 +113,15 @@ export const authUser = async (id, account=null) => {
     return await refreshToken(id, account);
 }
 
-export const redeemUsernamePassword = async (id, login, password) => {
-
-    let rateLimit = isRateLimited("auth.riotgames.com");
-    if(rateLimit) return {success: false, rateLimit: rateLimit};
-
-    const proxyManager = getProxyManager();
-    const proxy = await proxyManager.getProxy("auth.riotgames.com");
-    const agent = await proxy?.createAgent("auth.riotgames.com");
-
-    // prepare cookies for auth request
-    const req1 = await fetch("https://auth.riotgames.com/api/v1/authorization", {
-        method: "POST",
-        headers: {
-            'Content-Type': 'application/json',
-            'user-agent': await getUserAgent()
-        },
-        body: JSON.stringify({
-            "client_id": "riot-client",
-            "code_challenge": "",
-            "code_challenge_method": "",
-            "acr_values": "",
-            "claims": "",
-            "nonce": "69420",
-            "redirect_uri": "http://localhost/redirect",
-            "response_type": "token id_token",
-            "scope": "openid link ban lol_region"
-        }),
-        proxy: agent
-    });
-    console.assert(req1.statusCode === 200, `Auth Request Cookies status code is ${req1.statusCode}!`);
-
-    rateLimit = checkRateLimit(req1, "auth.riotgames.com");
-    if(rateLimit) return {success: false, rateLimit: rateLimit};
-
-    if(detectCloudflareBlock(req1)) return {success: false, rateLimit: "cloudflare"};
-
-    let cookies = parseSetCookie(req1.headers["set-cookie"]);
-
-    // get access token
-    const req2 = await fetch("https://auth.riotgames.com/api/v1/authorization", {
-        method: "PUT",
-        headers: {
-            'Content-Type': 'application/json',
-            'user-agent': await getUserAgent(),
-            'cookie': stringifyCookies(cookies)
-        },
-        body: JSON.stringify({
-            'type': 'auth',
-            'username': login,
-            'password': password,
-            'remember': true
-        }),
-        proxy: agent
-    });
-    console.assert(req2.statusCode === 200, `Auth status code is ${req2.statusCode}!`);
-
-    rateLimit = checkRateLimit(req2, "auth.riotgames.com")
-    if(rateLimit) return {success: false, rateLimit: rateLimit};
-
-    if(detectCloudflareBlock(req2)) return {success: false, rateLimit: "cloudflare"};
-
-    cookies = {
-        ...cookies,
-        ...parseSetCookie(req2.headers['set-cookie'])
-    };
-
-    const json2 = JSON.parse(req2.body);
-    if(json2.type === 'error') {
-        if(json2.error === "auth_failure") console.error("Authentication failure!");
-        else console.error("Unknown auth error!");
-        return {success: false};
-    }
-
-    if(json2.type === 'response') {
-        const user = await processAuthResponse(id, {login, password, cookies}, extractTokensFromUri(json2.response.parameters.uri));
-        addUser(user);
-        return {success: true};
-    } else if(json2.type === 'multifactor') { // 2FA
-        const user = new User({id});
-        user.auth = {
-            ...user.auth,
-            waiting2FA: Date.now(),
-            cookies: cookies
-        }
-
-        if(config.storePasswords) {
-            user.auth.login = login;
-            user.auth.password = btoa(password);
-        }
-
-        addUser(user);
-        return {success: false, mfa: true, method: json2.multifactor.method, email: json2.multifactor.email};
-    }
-
-    return {success: false};
-}
-
-export const redeem2FACode = async (id, code) => {
-    let rateLimit = isRateLimited("auth.riotgames.com");
-    if(rateLimit) return {success: false, rateLimit: rateLimit};
-
-    let user = getUser(id);
-
-    const req = await fetch("https://auth.riotgames.com/api/v1/authorization", {
-        method: "PUT",
-        headers: {
-            'Content-Type': 'application/json',
-            'user-agent': await getUserAgent(),
-            'cookie': stringifyCookies(user.auth.cookies)
-        },
-        body: JSON.stringify({
-            'type': 'multifactor',
-            'code': code.toString(),
-            'rememberDevice': true
-        })
-    });
-    console.assert(req.statusCode === 200, `2FA status code is ${req.statusCode}!`);
-
-    rateLimit = checkRateLimit(req, "auth.riotgames.com")
-    if(rateLimit) return {success: false, rateLimit: rateLimit};
-
-    deleteUser(id);
-
-    user.auth = {
-        ...user.auth,
-        cookies: {
-            ...user.auth.cookies,
-            ...parseSetCookie(req.headers['set-cookie'])
-        }
-    };
-
-    const json = JSON.parse(req.body);
-    if(json.error === "multifactor_attempt_failed" || json.type === "error") {
-        console.error("Authentication failure!");
-        return {success: false};
-    }
-
-    user = await processAuthResponse(id, {login: user.auth.login, password: atob(user.auth.password || ""), cookies: user.auth.cookies}, extractTokensFromUri(json.response.parameters.uri), user);
-
-    delete user.auth.waiting2FA;
-    addUser(user);
-
-    return {success: true};
-}
-
-const processAuthResponse = async (id, authData, [rso, idt], user=null) => {
-    if(!user) user = new User({id});
+const processAuthResponse = async (id, cookies, [rso, idt]) => {
+    const user = new User({id});
     if(rso == null) {
         console.error("Riot servers didn't return an RSO token!");
         console.error("Most likely the Cloudflare firewall is blocking your IP address. Try hosting on your home PC and seeing if the issue still happens.");
         throw "Riot servers didn't return an RSO token!";
     }
 
-    user.auth = {
-        ...user.auth,
-        rso: rso,
-        idt: idt,
-    }
-
-    // save either cookies or login/password
-    if(authData.login && config.storePasswords && !user.auth.waiting2FA) { // don't store login/password for people with 2FA
-        user.auth.login = authData.login;
-        user.auth.password = btoa(authData.password);
-        delete user.auth.cookies;
-    } else {
-        user.auth.cookies = authData.cookies;
-        delete user.auth.login; delete user.auth.password;
-    }
+    user.auth = {rso, idt, cookies};
 
     user.puuid = decodeToken(rso).sub;
 
@@ -385,7 +241,8 @@ export const redeemCookies = async (id, cookieHeader) => {
         Object.assign(cookies, parseSetCookie(fallback.headers['set-cookie']));
     }
 
-    const user = await processAuthResponse(id, {cookies}, tokens);
+    const user = await processAuthResponse(id, cookies, tokens);
+    if(!getAccountWithPuuid(id, user.puuid) && getNumberOfAccounts(id) >= config.maxAccountsPerUser) return {success: false, tooManyAccounts: true};
     addUser(user);
 
     return {success: true};
@@ -402,12 +259,9 @@ export const refreshToken = async (id, account=null) => {
         response = await queueCookiesLogin(id, stringifyCookies(user.auth.cookies));
         if(response.inQueue) response = await waitForAuthQueueResponse(response);
     }
-    if(!response.success && user.auth.login && user.auth.password) {
-        response = await queueUsernamePasswordLogin(id, user.auth.login, atob(user.auth.password));
-        if(response.inQueue) response = await waitForAuthQueueResponse(response);
-    }
+    if(response.error) throw response.error; // the request failed, so the cookies may still work
 
-    if(!response.success && !response.mfa && !response.rateLimit) deleteUserAuth(user);
+    if(!response.success && !response.rateLimit) deleteUserAuth(user);
 
     return response;
 }

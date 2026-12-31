@@ -1,7 +1,7 @@
 import {loadConfig} from "./misc/config.js";
 import {startBot} from "./discord/bot.js";
 import {loadLogger} from "./misc/logger.js";
-import {transferUserDataFromOldUsersJson} from "./valorant/auth.js";
+import {removeSavedPasswords, transferUserDataFromOldUsersJson} from "./valorant/auth.js";
 
 /* TODO list:
  * (done) Balance
@@ -9,7 +9,6 @@ import {transferUserDataFromOldUsersJson} from "./valorant/auth.js";
  * (done) Skin notifier/reminder
  * (done) Auto check for new valorant version every 15 minutes
  * (done) See current bundles
- * Password encryptor
  * Inspect weapon skin (all 4 levels + videos + radianite upgrade price)
  * Option to send shop automatically every day
  * More options in config.json
@@ -21,5 +20,6 @@ const config = loadConfig();
 if(config) {
     loadLogger();
     transferUserDataFromOldUsersJson();
+    removeSavedPasswords();
     startBot();
 }

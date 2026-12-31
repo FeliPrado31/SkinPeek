@@ -41,7 +41,6 @@ We are testing this fork for a full month, and still deciding where to host it s
 | Daily shop, accessory shop, bundles, balance and battle pass | Work with a real account |
 | `/collection`, skin videos, and right-click "View shop" and "View collection" | Work with a real account |
 | Night market | The command answers, but we haven't seen it with an open night market yet |
-| Sign-in with `/login` (username and password) | Expected to fail, because Riot now asks for a captcha. Use `/cookies` |
 | Skin alerts | Creating, removing and testing them works. We haven't received a real alert yet |
 | `/stats`, `/valstatus` and switching between accounts | Not tried yet |
 | `/profile` | Not tried yet. Needs a [HenrikDev](https://github.com/Henrik-3/unofficial-valorant-api) API key in `HDevToken` |
@@ -54,6 +53,7 @@ Last tried in Discord on December 31, 2026. `/cookies` signed in on the version 
 - Signing in with cookies and daily shop prices work again
 - Shops, bundles and night markets use Discord's new message layout, with large skin images
 - `/cookies` without a value opens a private form, so you don't have to paste them in the command
+- `/login` and `/2fa` are gone, because Discord doesn't allow bots to ask for passwords. Sign in with `/cookies`
 - Right-click a user > Apps to view their shop or collection
 - Skin videos play inside Discord
 - `npm run riot-login` signs you in from a temporary browser window on the computer that runs the bot (not tried with a real sign-in yet)
@@ -119,10 +119,11 @@ These are from the original project. The shop, bundles and night market look dif
   - Discord global commands can take up to 1h to update due to caching. If you don't want to wait, send `@bot !deploy guild` in a text channel the bot can see (`@bot` being you @mentionning your bot). This will deploy the commands immediately in that guild.
   - If you see every command twice, just send `@bot !undeploy guild`!
 
-- Sign in with `/cookies`. The original project's wiki explains [how to get your Riot cookies](https://github.com/giorgi-o/SkinPeek/wiki/How-to-get-your-Riot-cookies). The `ssid` cookie is enough: `ssid=<value>`.
+- Sign in with `/cookies`. The original project's wiki explains [how to get your Riot cookies](https://github.com/giorgi-o/SkinPeek/wiki/How-to-get-your-Riot-cookies). Paste only the value of the `ssid` cookie.
   - Your cookies give access to your Riot session, so never share them or post them in a channel.
   - They are stored **unencrypted** in the `data` folder of the computer that runs the bot, and are only sent to official Riot servers. Only use a bot hosted by someone you trust.
   - You can delete your account from the bot anytime using `/forget`.
+  - The [privacy policy](PRIVACY.md) lists what the bot stores and who receives it.
 
 - Once you're more or less familiar with how the bot works, you should read the original project's [Admin Guide](https://github.com/giorgi-o/SkinPeek/wiki/SkinPeek-Admin-Guide) for advanced usage and tips & tricks for hosting the bot.
 

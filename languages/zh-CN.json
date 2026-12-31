@@ -1,12 +1,9 @@
 {
   "translation_by": "Kuon",
   "error":{
-    "NOT_REGISTERED": "**你尚未在bot上注册!** 尝试 `/login`.",
+    "NOT_REGISTERED": "**你尚未在bot上注册!** 尝试 `/cookies`.",
     "NOT_REGISTERED_OTHER": "**那个用户没有在bot上注册过!**",
-    "INVALID_PASSWORD": "无效的用户名或密码!",
     "INVALID_COOKIES": "哎呀, 似乎出了一些问题! 你的cookies格式是否正确?",
-    "INVALID_2FA": "**无效的2FA验证码!** 请重试.",
-    "UNEXPECTED_2FA": "**未预期的2FA验证码!** 尝试 `/login` 如果你并未登录.",
     "LOGIN_RATELIMIT": "**在同一时间有太多用户尝试登录*, Riot很不高兴!\n请稍后重试.",
     "LOGIN_RATELIMIT_UNTIL": "**在同一时间有太多用户尝试登录**, Riot很不高兴!\n请稍后重试 <t:{t}:R>.",
     "FORGET_FORGOTTEN": "我无法在你未注册的时候登出!",
@@ -18,9 +15,8 @@
     "AUTH_ERROR_BPASS": "**无法获取你的通行证进度**, 可能你已经登出. 请重新登录.",
     "AUTH_ERROR_COLLECTION": "**无法获取你的皮肤收藏**, 可能你已经登出. 请重新登录.",
     "AUTH_ERROR_COLLECTION_OTHER": "**无法获取 {u} 的皮肤收藏**, 可能你已经登出. 请重新登录.",
-    "AUTH_ERROR_ALERTS": "**你的通知无法工作, 因为你已经登出!** 请重新 `/login`.",
-    "AUTH_ERROR_ALERTS_HAPPENED": "**<@{u}> 我无法检查你的通知!** 你是否修改了密码?\n请重新 `/login`.",
-    "AUTH_ERROR_RETRY_EXPIRED": "**未知的重试操作**, 你是否在点击重试前等待了太长时间? 请重新 `/login`.",
+    "AUTH_ERROR_ALERTS": "**你的通知无法工作, 因为你已经登出!** 请重新 `/cookies`.",
+    "AUTH_ERROR_ALERTS_HAPPENED": "**<@{u}> 我无法检查你的通知!** 你是否修改了密码?\n请重新 `/cookies`.",
     "AUTH_ERROR_GENERIC": "**尝试执行时发生了验证错误**, 可能你已经登出. 请重新登录.",
     "SKIN_NOT_FOUND": "**根据名字找不到该皮肤!** 请检查你的拼写并重试.",
     "BUNDLE_NOT_FOUND": "**根据名字找不到该组合包!** 请检查你的拼写并重试.",
@@ -46,8 +42,7 @@
     "ACCOUNT_NOT_FOUND": "**在您的注册账号中找不到该账号!**",
     "ACCOUNT_NUMBER_TOO_HIGH": "**你只有 {n} 个账号!**",
     "TOO_MANY_ACCOUNTS": "**在这个bot上您最多只能拥有 {n} 个账号!** `/forget` 一些账号然后重试.",
-    "GENERIC_ERROR": ":no_entry_sign: **执行该操作时发生错误!** 都怪 Riot.\n`{e}`",
-    "QUEUE_WAIT": "太多人使用这个bot了! 请等待... (预计: <t:{t}:R>)"
+    "GENERIC_ERROR": ":no_entry_sign: **执行该操作时发生错误!** 都怪 Riot.\n`{e}`"
   },
   "info":{
     "SHOP_HEADER": "**{u}** 的每日商店 (新商店 <t:{t}:R>)",
@@ -96,10 +91,6 @@
     "SKIN_NOT_FOR_SALE": "非卖品",
     "SKIN_PRICES_HIDDEN": "价格未显示",
     "LOGGED_IN": "成功作为 **{u}** 登录!",
-    "MFA_EMAIL": "**Riot 向 {e} 发送了一个验证码** 使用 `/2fa` 完成你的登录.",
-    "MFA_EMAIL_HIDDEN": "**Riot 向你的邮箱发送了一个验证码!** 使用 `/2fa` 完成你的登录.",
-    "MFA_GENERIC": "**你启用了二步验证!** 使用 `/2fa` 输入你的验证码.",
-    "AUTH_ERROR_RETRY": "重试",
     "ACCOUNT_DELETED": "你的账号已经从数据库删除!",
     "SPECIFIC_ACCOUNT_DELETED": "账号 **{n}. {u}** 已经从数据库删除!",
     "ACCOUNT_UPDATED": "成功刷新了你的用户名和账号区域, **{u}**!",

@@ -44,26 +44,12 @@ const thumbnails = [
     "https://media.valorant-api.com/sprays/40ff9251-4c11-b729-1f27-088ee032e7ce/fulltransparenticon.png"
 ];
 
-export const authFailureMessage = (interactionOrId, authResponse, message="AUTH_ERROR", isEphemeral=false) => {
+export const authFailureMessage = (interactionOrId, authResponse, message="AUTH_ERROR") => {
     const id = interactionOrId?.user?.id || interactionOrId;
     const tag = interactionOrId?.user?.tag || id;
     let embed;
 
     if(authResponse.maintenance) embed = basicEmbed(s(interactionOrId).error.MAINTENANCE);
-    else if(authResponse.mfa) {
-        console.log(`${tag} needs 2FA code`);
-
-        // TMP: 2FA doesn't work because of auth flow change (see issue #99)
-        embed = basicEmbed(s(interactionOrId).info.MFA_DISABLED);
-
-        /*
-        if(authResponse.method === "email") {
-            if(isEphemeral) embed = basicEmbed(s(interactionOrId).info.MFA_EMAIL.f({e: escapeMarkdown(authResponse.email)}));
-            else embed = basicEmbed(s(interactionOrId).info.MFA_EMAIL_HIDDEN);
-        }
-        else embed = basicEmbed(s(interactionOrId).info.MFA_GENERIC);
-        */
-    }
     else if(authResponse.rateLimit) {
         console.log(`${tag} got rate-limited`);
         if(typeof authResponse.rateLimit === "number") embed = basicEmbed(s(interactionOrId).error.LOGIN_RATELIMIT_UNTIL.f({t: Math.ceil(authResponse.rateLimit / 1000)}));
@@ -891,6 +877,11 @@ export const botInfoEmbed = (interaction, client, guildCount, userCount, registe
             name: s(interaction).info.INFO_SOURCE,
             value: "[SkinPeek](https://github.com/giorgi-o/SkinPeek) by [Giorgio](https://github.com/giorgi-o)",
             inline: true
+        },
+        {
+            name: s(interaction).info.INFO_PRIVACY,
+            value: "[PRIVACY.md](https://github.com/FeliPrado31/SkinPeek/blob/master/PRIVACY.md)",
+            inline: true
         }
     ];
     if(ownerString) fields.push({
@@ -1166,6 +1157,7 @@ const alertFieldDescription = async (interaction, channel_id, emojiString, skin)
 
 export const alertsPageEmbed = async (interaction, alerts, pageIndex, emojiString) => {
     const components = switchAccountButtons(interaction, "alerts");
+    const puuid = getUser(interaction.user.id)?.puuid;
 
     alerts = alerts.filter(alert => alert.uuid);
 
@@ -1190,7 +1182,7 @@ export const alertsPageEmbed = async (interaction, alerts, pageIndex, emojiStrin
                     url: skin.icon
                 }
             }],
-            components: [removeAlertActionRow(interaction.user.id, alert.uuid, s(interaction).info.REMOVE_ALERT_BUTTON)].concat(components),
+            components: [removeAlertActionRow(interaction.user.id, alert.uuid, s(interaction).info.REMOVE_ALERT_BUTTON, puuid)].concat(components),
             flags: MessageFlags.Ephemeral
         }
     }
@@ -1219,7 +1211,7 @@ export const alertsPageEmbed = async (interaction, alerts, pageIndex, emojiStrin
             value: await alertFieldDescription(interaction, alert.channel_id, emojiString, skin),
             inline: alerts.length > 5
         });
-        buttons.push(removeAlertButton(interaction.user.id, alert.uuid, `${n+1}.`));
+        buttons.push(removeAlertButton(interaction.user.id, alert.uuid, `${n+1}.`, puuid));
         n++;
     }
 
@@ -1238,18 +1230,6 @@ export const alertsPageEmbed = async (interaction, alerts, pageIndex, emojiStrin
     return {
         embeds: [embed],
         components: actionRows
-    }
-}
-
-export const alertTestResponse = async (interaction, success) => {
-    if(success) {
-        await interaction.followUp({
-            embeds: [secondaryEmbed(s(interaction).info.ALERT_TEST_SUCCESSFUL)]
-        });
-    } else {
-        await interaction.followUp({
-            embeds: [basicEmbed(s(interaction).error.ALERT_NO_PERMS)]
-        });
     }
 }
 

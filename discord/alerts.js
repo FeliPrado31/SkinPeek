@@ -1,4 +1,5 @@
 import {
+    canSendMessages,
     discordTag,
     fetchChannel,
     getChannelGuildId,
@@ -84,8 +85,11 @@ export const alertsPerChannelPerGuild = async () => {
     return guilds;
 }
 
-export const removeAlert = (id, uuid) => {
-    const user = getUser(id);
+export const removeAlert = (id, uuid, prefix) => {
+    // Older buttons used a random number up to 100000.
+    const legacy = !prefix || /^\d{1,6}$/.test(prefix);
+    const user = legacy ? getUser(id) : readUserJson(id)?.accounts.find(a => a.puuid?.startsWith(prefix));
+    if(!user) return false;
     const alertCount = user.alerts.length;
     user.alerts = user.alerts.filter(alert => alert.uuid !== uuid);
     saveUser(user);
@@ -109,7 +113,8 @@ export const checkAlerts = async () => {
 
                 const accountCount = userJson.accounts.length;
                 for(let i = 1; i <= accountCount; i++) {
-
+                    const {auth, authFailures} = userJson.accounts[i - 1];
+                    if(!auth && authFailures >= config.authFailureStrikes) continue; // logged out, or already told enough times
                     const rawUserAlerts = alertsForUser(id, i);
                     const dailyShopChannel = getSetting(id, "dailyShop");
                     if(!rawUserAlerts?.length && !dailyShopChannel) continue;
@@ -164,7 +169,8 @@ export const checkAlerts = async () => {
                     } while(!offers.success);
 
                     if(offers.success && offers.offers) {
-                        if(dailyShopChannel && i === userJson.currentAccount) await sendDailyShop(id, offers, dailyShopChannel, valorantUser);
+                        if(dailyShopChannel && i === userJson.currentAccount) await sendDailyShop(id, offers, dailyShopChannel, valorantUser)
+                            .catch(e => console.error(`Could not send daily shop in ${dailyShopChannel}`, e));
 
                         const positiveAlerts = userAlerts.filter(alert => offers.offers.includes(alert.uuid));
                         if(positiveAlerts.length) await sendAlert(id, i, positiveAlerts, offers.expires);
@@ -176,7 +182,8 @@ export const checkAlerts = async () => {
                     const channelsSent = [];
                     for(const alert of credsExpiredAlerts) {
                         if(!channelsSent.includes(alert.channel_id)) {
-                            await sendCredentialsExpired(id, alert);
+                            await sendCredentialsExpired(id, alert)
+                                .catch(e => console.error(`Could not send credentials notice in ${alert.channel_id}`, e));
                             channelsSent.push(alert.channel_id);
                         }
                     }
@@ -193,6 +200,12 @@ export const checkAlerts = async () => {
         console.error("There was an error while trying to send alerts!");
         console.error(e);
     }
+}
+
+const writableChannel = (channel) => {
+    if(canSendMessages(channel)) return true;
+    console.error(`Skipping channel ${channel.id}: cannot send messages there`);
+    return false;
 }
 
 export const sendAlert = async (id, account, alerts, expires, tryOnOtherShard=true, alertsLength=alerts.length) => {
@@ -218,9 +231,13 @@ export const sendAlert = async (id, account, alerts, expires, tryOnOtherShard=tr
     else filteredAlerts[alerts[0].channel_id] = alerts
 
     for(const channel_id of Object.keys(filteredAlerts)) {
+        await sendToChannel(channel_id).catch(e => console.error(`Could not send alert in ${channel_id}`, e));
+    }
 
+    async function sendToChannel(channel_id) {
         const message = {
-            content:  `<@${id}>`,
+            content: `<@${id}>`,
+            allowedMentions: {users: [id]},
             embeds: [],
             components: []
         };
@@ -236,8 +253,9 @@ export const sendAlert = async (id, account, alerts, expires, tryOnOtherShard=tr
                     id, account, expires, alertsLength
                 });
             }
-            continue;
+            return;
         }
+        if(!writableChannel(channel)) return;
 
         console.log(`Sending alert for user ${username}...`);
 
@@ -262,25 +280,16 @@ export const sendAlert = async (id, account, alerts, expires, tryOnOtherShard=tr
                         url: skin.icon
                     }
                 });
-                buttons.push(removeAlertButton(id, alert.uuid, s(valorantUser).info.REMOVE_ALERT_BUTTON))
+                buttons.push(removeAlertButton(id, alert.uuid, s(valorantUser).info.REMOVE_ALERT_BUTTON, valorantUser.puuid))
             } else {
                 message.embeds.push(await skinEmbed(alert.uuid, skin.price, id, await VPEmoji(id), channel))
                 let skinName = l(skin.names, id)
                 if (skinName.length > 80) skinName = skinName.slice(0, 76) + " ...";
-                buttons.push(removeAlertButton(id, alert.uuid, skinName))
+                buttons.push(removeAlertButton(id, alert.uuid, skinName, valorantUser.puuid))
             }
         }
         message.components.push(new ActionRowBuilder().addComponents(buttons.map(i=>i)))
-        await channel.send(message).catch(async e => {
-            console.error(`Could not send alert message in #${channel.name}! Do I have the right role?`);
-
-            try { // try to log the alert to the console
-                const user = await client.users.fetch(id).catch(() => {});
-                if(user) console.error(`Please tell ${user.tag} that the skin his want is in their item shop!`); // sorry for that :(
-            } catch(e) {}
-
-            console.error(e);
-        });
+        await channel.send(message);
     }
 }
 
@@ -289,17 +298,18 @@ export const sendCredentialsExpired = async (id, alert, tryOnOtherShard=true) =>
     if(!channel) {
         if(client.shard && tryOnOtherShard) {
             sendShardMessage({
-                type: "alertCredentialsExpired",
+                type: "credentialsExpired",
                 id, alert
             });
             return;
         }
 
         const user = await client.users.fetch(id).catch(() => {});
-        if(user) console.error(`Please tell ${user.tag} that their credentials have expired, and that they should /login again. (I can't find the channel where the alert was set up)`);
+        if(user) console.error(`Please tell ${user.tag} that their credentials have expired, and that they should use /cookies again. (I can't find the channel where the alert was set up)`);
         return;
     }
 
+    if(!writableChannel(channel)) return;
     if(channel.guild) {
         const memberInGuild = await channel.guild.members.fetch(id).catch(() => {});
         if(!memberInGuild) return; // the user is no longer in that guild
@@ -310,6 +320,7 @@ export const sendCredentialsExpired = async (id, alert, tryOnOtherShard=true) =>
 
     await channel.send({
         content: `<@${id}>`,
+        allowedMentions: {users: [id]},
         embeds: [{
             description: s(valorantUser).error.AUTH_ERROR_ALERTS_HAPPENED.f({u: id}),
             color: VAL_COLOR_1,
@@ -319,7 +330,7 @@ export const sendCredentialsExpired = async (id, alert, tryOnOtherShard=true) =>
 
         try { // try to log the alert to the console
             const user = await client.users.fetch(id).catch(() => {});
-            if(user) console.error(`Please tell ${user.tag} that their credentials have expired, and that they should /login again. Also tell them that they should fix their perms.`);
+            if(user) console.error(`Please tell ${user.tag} that their credentials have expired, and that they should use /cookies again. Also tell them that they should fix their perms.`);
         } catch(e) {}
 
         console.error(e);
@@ -342,6 +353,7 @@ export const sendDailyShop = async (id, shop, channelId, valorantUser, tryOnOthe
         return;
     }
 
+    if(!writableChannel(channel)) return;
     const shouldPing = getSetting(id, "pingOnAutoDailyShop");
     const content = shouldPing ? `<@${id}>` : null;
     const allowedMentions = {users: shouldPing ? [id] : []};

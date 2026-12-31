@@ -1,0 +1,45 @@
+# Privacy policy
+
+This policy covers the SkinPeek bot run by the owner of this repository. Anyone who hosts their own copy is responsible for the data in it, and needs their own policy.
+
+SkinPeek isn't affiliated with Discord or Riot Games.
+
+## What the bot stores
+
+| Data | Why |
+| --- | --- |
+| Your Discord user ID | To know which Riot accounts are yours |
+| Your Riot account ID, name and region | To ask Riot for your shop and show whose it is |
+| Your Riot session (cookies and access tokens) | To see your shop without asking you to sign in each time. Anyone who has them could use your Riot session, so treat them like a password |
+| Your alerts, with the ID of the channel where you set them | To tell you when a skin is in your shop |
+| Your settings, including your language | To answer the way you chose |
+| Your latest shop | To avoid asking Riot again on the same day |
+| Which skins appeared in shops each day, with the Riot account IDs that were counted | For `/stats`, unless the person who runs the bot turned statistics off. Deleted after 14 days by default |
+
+The bot never asks for your Riot password.
+
+The bot also writes logs with the names of the people who use it and the commands they run, to find errors. It doesn't read the messages in your server, apart from those that mention the bot.
+
+## Who receives it
+
+- **Riot Games** receives your session, to return your shop, balance, collection and other game data.
+- **Discord** receives the answers the bot sends. Answers in a channel can be seen by the people in it.
+- **HenrikDev** (an unofficial Valorant API) receives your Riot account ID and region if you or someone you allow uses `/profile`.
+
+Your data isn't sold, used for advertising or used to train AI models.
+
+## Who can see it inside Discord
+
+By default, other people in your server can use the bot to see your shop, collection or profile. Turn this off with `/settings set`.
+
+## How to delete it
+
+- `/logout` deletes your Riot session, and keeps your account, alerts and settings.
+- `/forget` deletes your account, session, alerts, settings and saved shop.
+- Statistics and logs aren't deleted by `/forget`. To ask for that, contact us as explained below.
+
+You can also end the session from Riot's side by signing out everywhere in your Riot account settings.
+
+## Contact
+
+To ask about your data, ask for it to be corrected or deleted, or report a problem, write to the bot's owner. `/info` shows their Discord name. Never send cookies, passwords or tokens.

@@ -24,7 +24,7 @@ const bundle = (n) => ({
 const responses = {
     "valorant-api.com/v1/version": {status: 200, data: {manifestId: "M1", riotClientVersion: "release-1", riotClientBuild: "1"}},
     "valorant-api.com/v1/weapons": {status: 200, data: [{
-        uuid: uuid(50), displayName: names("Vandal"), displayIcon: null, defaultSkinUuid: uuid(100),
+        uuid: "9c82e19d-4575-0200-1a81-3eacf00cf872", displayName: names("Vandal"), displayIcon: null, defaultSkinUuid: uuid(100),
         skins: skins.map(n => ({
             uuid: uuid(100 + n), displayName: names(`Skin ${n}`), contentTierUuid: uuid(60), themeUuid: uuid(61),
             levels: [{uuid: uuid(n), displayName: names(`Skin ${n}`), displayIcon: image(`weaponskinlevels/${n}`), streamedVideo: `https://example.com/${n}.mp4`}],
@@ -50,6 +50,7 @@ const responses = {
         }
     },
     "/store/v1/offers": {Offers: skins.map(n => ({OfferID: uuid(n), Cost: {[VP]: 1775}}))},
+    "/store/v1/entitlements/": {Entitlements: skins.map(n => ({ItemID: uuid(n)}))},
     "/store/v1/wallet/": {Balances: {[VP]: 1000, [KC]: 500, "e59aa87c-4cbf-517a-5983-6e81511be9b7": 20}},
     "auth.riotgames.com/userinfo": {sub: "puuid", acct: {game_name: "Test", tag_line: "EUW"}},
     "entitlements.auth.riotgames.com": {entitlements_token: "ent"},

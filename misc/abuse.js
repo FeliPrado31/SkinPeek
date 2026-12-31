@@ -28,10 +28,10 @@ export const interactionKind = (interaction) => {
     if(interaction.isCommand()) {
         const name = interaction.commandName;
         // without the cookies option, /cookies only opens the form
-        return name === "login" || name === "2fa" || name === "cookies" && interaction.options.get("cookies") ? "login" : "command";
+        return name === "cookies" && interaction.options.get("cookies") ? "login" : "command";
     }
     if(interaction.isAutocomplete()) return "autocomplete";
-    if(interaction.customId === "cookies" || interaction.customId.startsWith("retry_auth")) return "login";
+    if(interaction.customId === "cookies") return "login";
     return interaction.customId.startsWith("account/") ? "command" : "action";
 }
 

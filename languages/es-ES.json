@@ -1,16 +1,13 @@
 {
     "translation_by": "Rxven <3",
     "error":{
-      "NOT_REGISTERED": "**¡No estás registrado con el bot!** Prueba `/login`.",
-      "INVALID_PASSWORD": "¡Usuario o contraseña invalido!",
-      "INVALID_COOKIES": "¡Vaya, eso no funcionó! ¿Sus cookies están formateadas correctamente?",
+      "NOT_REGISTERED": "**¡No estás registrado con el bot!** Prueba `/cookies`.",
+      "INVALID_COOKIES": "**¡Eso no funcionó!** Copia el valor de la cookie `ssid` de auth.riotgames.com y pégalo en `/cookies`. Si sigue fallando, vuelve a iniciar sesión en Riot para obtener una nueva.",
       "TOO_FAST": "**¡Más despacio!** Podrás volver a usar el bot <t:{t}:R>.",
       "TOO_MANY_LOGINS": "**¡Demasiados intentos de inicio de sesión!** Podrás volver a intentarlo <t:{t}:R>.",
       "TOO_FAST_TIMEOUT": "**Sigues yendo demasiado rápido**, así que te ignoraré durante un rato. Vuelve <t:{t}:R>.",
       "PROFILE_RATELIMIT": "**¡Demasiada gente está mirando perfiles ahora mismo!** Vuelve a intentarlo <t:{t}:R>.",
       "LOGIN_RATELIMIT_UNTIL": "**Hay demasiada gente iniciando sesión a la vez**, ¡y a Riot no le gusta!\nVuelve a intentarlo <t:{t}:R>.",
-      "INVALID_2FA": "**¡Código 2FA no válido!** Vuelve a intentarlo porfavor.",
-      "UNEXPECTED_2FA": "**¡No esperaba un código 2FA!** Intente `/login` si no has iniciado sesión.",
       "LOGIN_RATELIMIT": "**Demasiadas personas están iniciando sesión al mismo tiempo**, ¡y Riot no está contento!\nPor favor, inténtelo de nuevo más tarde.",
       "FORGET_FORGOTTEN": "¡No puedo olvidarte si no estás registrado!",
       "AUTH_ERROR_SHOP": "**No se pudo buscar tu tienda**, lo más probable es que hayas cerrado sesión. Intente iniciar sesión de nuevo.",
@@ -18,8 +15,8 @@
       "AUTH_ERROR_NMARKET": "**No se pudo obtener su Mercado Nocturno**, lo más probable es que se haya desconectado. Intente iniciar sesión de nuevo.",
       "AUTH_ERROR_BALANCE": "**No se pudo obtener su saldo**, lo más probable es que se desconectó. Intente iniciar sesión de nuevo.",
       "AUTH_ERROR_BPASS": "**No se pudo obtener el progreso de tu pase de batalla**, lo más probable es que te hayas desconectado. Intente iniciar sesión de nuevo.",
-      "AUTH_ERROR_ALERTS": "**¡Tus alertas no funcionarán porque te desconectaste!** Por favor `/login` otra vez.",
-      "AUTH_ERROR_ALERTS_HAPPENED": "**<@{u}> ¡No pude revisar tus alertas!** ¿Cambió su contraseña?\nPor favor `/login` otra vez.",
+      "AUTH_ERROR_ALERTS": "**¡Tus alertas no funcionarán porque te desconectaste!** Por favor `/cookies` otra vez.",
+      "AUTH_ERROR_ALERTS_HAPPENED": "**<@{u}> ¡No pude revisar tus alertas!** ¿Cambió su contraseña?\nPor favor `/cookies` otra vez.",
       "SKIN_NOT_FOUND": "**¡No se pudo encontrar un aspecto con ese nombre!** Revisa la ortografía y inténtalo de nuevo.",
       "BUNDLE_NOT_FOUND": "**¡No se pudo encontrar un paquete con ese nombre!** Revisa la ortografía y inténtalo de nuevo.",
       "UNKNOWN_ITEM_TYPE": "**¡Tipo de artículo desconocido!** `{t}`",
@@ -80,11 +77,9 @@
       "SKIN_NOT_FOR_SALE": "No para la venta",
       "SKIN_PRICE_UNKNOWN": "Precio desconocido",
       "SKIN_PRICES_HIDDEN": "Precios no mostrados",
+      "LOGGED_OUT": "Has cerrado la sesión de **{u}**. Se han conservado tus alertas y ajustes.",
+      "INFO_PRIVACY": "Política de privacidad",
       "LOGGED_IN": "Inicia sesión exitosamente como **{u}**!",
-      "MFA_EMAIL": "**Riot envió un código a {e}** Usa `/2fa` para completar su inicio de sesión.",
-      "MFA_EMAIL_HIDDEN": "**¡Riot envió un código a tu dirección de correo electrónico!** Usa `/2fa` para completar su inicio de sesión.",
-      "MFA_GENERIC": "**¡Tienes 2FA habilitado!** usar `/2fa` para ingresar su código.",
-      "AUTH_ERROR_RETRY": "Reintentar",
       "ACCOUNT_DELETED": "¡Su cuenta ha sido eliminada de la base de datos!",
       "STATS_HEADER": "Skin stats based on **{c}** different shops *(page **{p}** of **{t}**)*",
       "STATS_DESCRIPTION": "{c}[**{r}**/{t}] In **{p}%** of shops",
@@ -118,7 +113,7 @@
       "PAGE_INPUT_PLACEHOLDER": "Escribe solo un número.",
       "PAGE_INPUT_LABEL": "Ir a la página (1-{max})",
       "COOKIES_TITLE": "Iniciar sesión con cookies",
-      "COOKIES_INPUT_LABEL": "Cookies de Riot",
-      "COOKIES_INPUT_DESCRIPTION": "De auth.riotgames.com. La cookie que importa es ssid. Solo el bot ve lo que escribas."
+      "COOKIES_INPUT_LABEL": "Valor de tu cookie ssid",
+      "COOKIES_INPUT_DESCRIPTION": "Pega solo el valor, de auth.riotgames.com. Solo el bot ve lo que escribas."
     }
   }
