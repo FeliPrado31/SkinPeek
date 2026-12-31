@@ -3,7 +3,7 @@ import {client, startBot} from "./discord/bot.js";
 import {flushUserStore, initUserStore} from "./misc/userStore.js";
 import {startHealthServer} from "./misc/health.js";
 import {loadLogger} from "./misc/logger.js";
-import {transferUserDataFromOldUsersJson} from "./valorant/auth.js";
+import {removeSavedPasswords, transferUserDataFromOldUsersJson} from "./valorant/auth.js";
 
 /* TODO list:
  * (done) Balance
@@ -11,7 +11,6 @@ import {transferUserDataFromOldUsersJson} from "./valorant/auth.js";
  * (done) Skin notifier/reminder
  * (done) Auto check for new valorant version every 15 minutes
  * (done) See current bundles
- * Password encryptor
  * Inspect weapon skin (all 4 levels + videos + radianite upgrade price)
  * Option to send shop automatically every day
  * More options in config.json
@@ -34,6 +33,7 @@ if(config) {
 
     for(const signal of ["SIGINT", "SIGTERM"]) process.once(signal, async () => {
         console.log(`Received ${signal}, stopping...`);
+        client.removeAllListeners("shardDisconnect"); // it exits right away, because it expects a lost connection
         await client.destroy().catch(() => {});
         const saved = await flushUserStore();
         if(!saved) console.error("Some users could not be saved to the database!");
@@ -41,5 +41,6 @@ if(config) {
     });
 
     transferUserDataFromOldUsersJson();
+    removeSavedPasswords();
     startBot();
 }

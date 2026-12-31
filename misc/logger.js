@@ -4,6 +4,7 @@ import {client} from "../discord/bot.js";
 import {sendShardMessage} from "./shardMessage.js";
 
 const messagesToLog = [];
+let flushing = false;
 
 const oldLog = console.log;
 const oldError = console.error;
@@ -20,7 +21,7 @@ export const loadLogger = () => {
 
     console.error = (...args) => {
         oldError(shardString(), ...args);
-        if(config.logToChannel) messagesToLog.push("> " + shardString() + escapeMarkdown(args.map(e => (e instanceof Error ? e.stack : e.toString()).split('\n').join('\n> ' + shardString())).join(" ")));
+        if(config.logToChannel) messagesToLog.push("> " + shardString() + escapeMarkdown(args.map(e => (e instanceof Error ? e.stack : String(e)).split('\n').join('\n> ' + shardString())).join(" ")));
     }
 }
 
@@ -38,31 +39,36 @@ export const addMessagesToLog = (messages) => {
     messagesToLog.push(...messages);
 }
 
-export const sendConsoleOutput = () => {
-    try {
-        if(!client || client.destroyed || !messagesToLog.length) return;
+export const sendConsoleOutput = async () => {
+    if(flushing || !client || client.destroyed || !messagesToLog.length) return;
 
+    flushing = true;
+    try {
         const channel = client.channels.cache.get(config.logToChannel);
+        const messages = messagesToLog.splice(0);
 
         if(!channel && client.shard) {
-            if(messagesToLog.length > 0) sendShardMessage({
-                type: "logMessages",
-                messages: [...messagesToLog]
-            })
+            await sendShardMessage({type: "logMessages", messages});
         }
         else if(channel) {
-            while(messagesToLog.length) {
-                let s = "";
-                while(messagesToLog.length && s.length + messagesToLog[0].length < 2000)
-                    s += messagesToLog.shift() + "\n";
-
-                channel.send(s);
+            const output = messages.join("\n");
+            for(let start = 0; start < output.length;) {
+                let end = start + 2000;
+                if(end < output.length && /[\uD800-\uDBFF]/.test(output[end - 1])) end--;
+                const content = output.slice(start, end);
+                start = end;
+                if(!content.trim()) continue;
+                try {
+                    await channel.send({content, allowedMentions: {parse: []}});
+                } catch(e) {
+                    localError(e);
+                }
             }
         }
-
-        messagesToLog.length = 0;
     } catch(e) {
         localError("Error when trying to send the console output to the channel!");
         localError(e)
+    } finally {
+        flushing = false;
     }
 }

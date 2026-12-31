@@ -1,0 +1,177 @@
+import {afterEach, beforeEach, test} from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import {Events} from "discord.js";
+import {client} from "../discord/bot.js";
+import {checkAlerts, removeAlert, sendAlert, sendCredentialsExpired, sendDailyShop} from "../discord/alerts.js";
+import config from "../misc/config.js";
+import {removeSavedPasswords} from "../valorant/auth.js";
+import {deleteUser, logoutUser, findTargetAccountIndex, readUserJson, saveUserJson, switchAccount} from "../valorant/accountSwitcher.js";
+
+const root = process.cwd();
+let folder;
+const initialConfig = {...config};
+
+beforeEach(() => {
+    folder = fs.mkdtempSync(path.join(os.tmpdir(), "skinpeek-"));
+    process.chdir(folder);
+    fs.mkdirSync("data/shopCache", {recursive: true});
+    saveUserJson("1", {currentAccount: 1, accounts: [{username: "Test", puuid: "abc"}]});
+});
+
+afterEach(() => {
+    for(const key of Object.keys(config)) delete config[key];
+    Object.assign(config, initialConfig);
+    process.chdir(root);
+    fs.rmSync(folder, {recursive: true, force: true});
+});
+
+test("account queries match names, PUUIDs or positive whole numbers", () => {
+    for(const query of ["Test", "abc", "1"]) assert.equal(findTargetAccountIndex("1", query), 1);
+    for(const query of ["-1", "0", "2abc", "1.5", "+1"]) assert.equal(findTargetAccountIndex("1", query), null);
+});
+
+for(const operation of [switchAccount, deleteUser]) {
+    test(operation.name + " rejects invalid indexes without writing", t => {
+        const write = t.mock.method(fs, "writeFileSync");
+        for(const index of [2, -1, 0, 1.5, NaN]) assert.equal(operation("1", index), undefined);
+        assert.equal(write.mock.callCount(), 0);
+        assert.equal(readUserJson("1").accounts.length, 1);
+    });
+}
+
+test("deleting the last account removes both files", () => {
+    fs.writeFileSync("data/shopCache/abc.json", "{}");
+    assert.equal(deleteUser("1", 1), "Test");
+    assert.equal(fs.existsSync("data/users/1.json"), false);
+    assert.equal(fs.existsSync("data/shopCache/abc.json"), false);
+});
+
+const alert = {uuid: "skin", channel_id: "channel"};
+const player = puuid => ({id: "1", puuid, username: "Test", auth: {cookies: {ssid: "test"}}, alerts: [alert]});
+
+test("logout targets one account and skips it during scheduled checks", async t => {
+    config.authFailureStrikes = 3;
+    saveUserJson("1", {currentAccount: 1, accounts: [player("first"), player("second")]});
+    logoutUser("1", 2);
+    const {accounts} = readUserJson("1");
+    assert.ok(accounts[0].auth);
+    assert.equal(accounts[1].auth, null);
+    assert.deepEqual(accounts[1].alerts, [alert]);
+    logoutUser("1");
+    const fetch = t.mock.method(client.channels, "fetch", async () => ({}));
+    await checkAlerts();
+    assert.equal(fetch.mock.callCount(), 0);
+});
+
+test("expired credentials are reported until the strike limit", async t => {
+    config.authFailureStrikes = 2;
+    saveUserJson("1", {currentAccount: 1, accounts: [player("first")]});
+    const send = t.mock.fn(async () => {});
+    t.mock.method(client.channels, "fetch", async () => ({send}));
+    t.mock.method(client.users, "fetch", async () => null);
+    for(const expected of [1, 2, 2]) {
+        await checkAlerts();
+        assert.equal(send.mock.callCount(), expected);
+    }
+});
+
+test("remove buttons follow the account and old buttons use the current one", () => {
+    saveUserJson("1", {currentAccount: 1, accounts: [player("first"), player("abcdefgh-123")]});
+    assert.ok(removeAlert("1", "skin", "abcdefgh"));
+    assert.deepEqual(readUserJson("1").accounts.map(a => a.alerts), [[alert], []]);
+    assert.ok(removeAlert("1", "skin", "12345"));
+    assert.deepEqual(readUserJson("1").accounts[0].alerts, []);
+});
+
+test("blocked channels are logged once per attempt without sending or fetching members", async t => {
+    const request = t.mock.fn();
+    const channel = {id: "channel", flags: 1 << 17, guild: {members: {fetch: request}}, send: request};
+    t.mock.method(client.channels, "fetch", async () => channel);
+    const log = t.mock.method(console, "error", () => {});
+    await sendAlert("1", 1, [alert], 0);
+    await sendCredentialsExpired("1", alert);
+    await sendDailyShop("1", {}, "channel", player("abc"));
+    assert.equal(request.mock.callCount(), 0);
+    assert.equal(log.mock.callCount(), 3);
+});
+
+test("a failed credentials notice does not stop the next destination", async t => {
+    const account = player("first");
+    account.alerts.push({...alert, channel_id: "other", uuid: "other"});
+    saveUserJson("1", {currentAccount: 1, accounts: [account]});
+    config.authFailureStrikes = 3;
+    const sent = [];
+    t.mock.method(console, "error", () => {});
+    t.mock.method(client.channels, "fetch", async id => ({
+        send: async message => {
+            if(id === "channel") throw new Error("failed");
+            sent.push(message.allowedMentions);
+        }
+    }));
+    t.mock.method(client.users, "fetch", async () => null);
+    await checkAlerts();
+    assert.deepEqual(sent, [{users: ["1"]}]);
+});
+
+test("missing channels forward expired credentials to other shards", async t => {
+    const previous = client.shard;
+    const broadcastEval = t.mock.fn();
+    client.shard = {ids: [0], broadcastEval};
+    t.after(() => { client.shard = previous; });
+    // The shard receiver is registered on the next timer tick.
+    await new Promise(resolve => setTimeout(resolve, 0));
+    await client.skinPeekShardMessageReceived({type: "shardsReady"});
+    t.mock.method(client.channels, "fetch", async () => null);
+    await sendCredentialsExpired("1", alert);
+    assert.equal(broadcastEval.mock.calls[0].arguments[1].context.message.type, "credentialsExpired");
+});
+
+test("saved passwords are removed, and the rest of the session is kept", () => {
+    const old = {...player("first"), auth: {rso: "token", login: "name", password: "c2VjcmV0"}};
+    saveUserJson("1", {currentAccount: 1, accounts: [old, {...player("second"), auth: null}]});
+    saveUserJson("0", {}); // a damaged file must not stop the bot from starting
+    removeSavedPasswords();
+    assert.deepEqual(readUserJson("1").accounts.map(a => a.auth), [{rso: "token"}, null]);
+});
+
+test("maintenance autocomplete stays empty and failed replies are logged", async t => {
+    config.maintenanceMode = true;
+    config.status = "x".repeat(101);
+    const listener = client.listeners(Events.InteractionCreate)[0];
+    const log = t.mock.method(console, "error", () => {});
+    const respond = t.mock.fn(async () => { throw new Error("expired"); });
+    await listener({user: {id: "1"}, isCommand: () => false, isAutocomplete: () => true, respond});
+    assert.deepEqual(respond.mock.calls[0].arguments, [[]]);
+    assert.equal(log.mock.callCount(), 1);
+});
+
+test("admin secrets are neither logged nor echoed", async t => {
+    const log = t.mock.method(console, "log", () => {});
+    const listener = client.listeners(Events.MessageCreate)[0];
+    const previous = client.user;
+    client.user = {id: "bot"};
+    t.after(() => { client.user = previous; });
+    config.ownerId = "1";
+    for(const key of ["token", "githubToken", "HDevToken"]) {
+        const reply = t.mock.fn();
+        await listener({author: {id: "1", tag: "tester"}, content: `!config ${key} secret-value`, reply});
+        assert.match(reply.mock.calls[0].arguments[0], /SKINPEEK_/);
+        assert.doesNotMatch(reply.mock.calls[0].arguments[0], /secret-value/);
+    }
+    assert.ok(log.mock.calls.every(call => call.arguments[0].endsWith("command !config")));
+});
+
+test("client errors are logged and a standalone disconnect exits", async t => {
+    const log = t.mock.method(console, "error", () => {});
+    const exit = t.mock.method(process, "exit", () => {});
+    client.emit(Events.Error, new Error("client"));
+    client.emit(Events.ShardError, new Error("shard"), 0);
+    client.emit(Events.ShardDisconnect, {code: 4014}, 0);
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(log.mock.callCount(), 3);
+    assert.match(log.mock.calls[2].arguments[0], /4014/);
+    assert.deepEqual(exit.mock.calls[0].arguments, [1]);
+});

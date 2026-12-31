@@ -144,7 +144,10 @@ export class FakeDiscord {
             this.#check(body, body.flags);
             const followUp = this.#message(body);
             interaction.followUps.push(followUp);
-            if(interaction.message.flags & MessageFlags.Loading) interaction.message = followUp; // it replaces the "thinking" message
+            if(interaction.message.flags & MessageFlags.Loading) {
+                this.problems.push("follow-up used to fill a deferred reply");
+                interaction.message = followUp;
+            }
             return followUp;
         }
 
@@ -159,6 +162,8 @@ export class FakeDiscord {
     }
 
     #callback(interaction, {type, data = {}}) {
+        if(type === InteractionResponseType.ApplicationCommandAutocompleteResult) interaction.choices = data.choices;
+        if(type === InteractionResponseType.DeferredMessageUpdate) interaction.message = interaction.source;
         if(type === InteractionResponseType.Modal) interaction.message = this.#message({modal: data});
         if(type === InteractionResponseType.ChannelMessageWithSource) {
             this.#check(data, data.flags);

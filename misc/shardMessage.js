@@ -1,7 +1,7 @@
 import {checkAlerts, sendAlert, sendCredentialsExpired, sendDailyShop} from "../discord/alerts.js";
 import {loadConfig} from "./config.js";
 import {client, destroyTasks, scheduleTasks} from "../discord/bot.js";
-import {addMessagesToLog, localLog} from "./logger.js";
+import {addMessagesToLog, localError, localLog} from "./logger.js";
 import {loadSkinsJSON} from "../valorant/cache.js";
 import {handleMQRequest, handleMQResponse} from "./multiqueue.js";
 
@@ -70,6 +70,8 @@ const receiveShardMessage = async (message) => {
         case "processExit":
             process.exit();
             break;
+        default:
+            localError(`Unknown shard message type: ${message.type}`);
     }
 };
 
