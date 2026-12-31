@@ -1,17 +1,14 @@
-import {redeem2FACode, redeemCookies, redeemUsernamePassword} from "./auth.js";
+import {redeemCookies} from "./auth.js";
 import config from "../misc/config.js";
 import {wait} from "../misc/util.js";
 import {
     mqGetAuthQueueItemStatus,
-    mqLogin2fa,
     mqLoginCookies,
-    mqLoginUsernamePass, mqNullOperation,
+    mqNullOperation,
     useMultiqueue
 } from "../misc/multiqueue.js";
 
 export const Operations = {
-    USERNAME_PASSWORD: "up",
-    MFA: "mf",
     COOKIES: "ck",
     NULL: "00"
 }
@@ -27,36 +24,6 @@ let lastQueueProcess = 0; // timestamp
 export const startAuthQueue = () => {
     clearInterval(authQueueInterval);
     if(config.useLoginQueue) authQueueInterval = setInterval(processAuthQueue, config.loginQueueInterval);
-}
-
-export const queueUsernamePasswordLogin = async (id, username, password) => {
-    if(!config.useLoginQueue) return await redeemUsernamePassword(id, username, password);
-    if(useMultiqueue()) return await mqLoginUsernamePass(id, username, password);
-
-    const c = queueCounter++;
-    queue.push({
-        operation: Operations.USERNAME_PASSWORD,
-        c, id, username, password,
-    });
-    console.log(`Added Username+Password login to auth queue for user ${id} (c=${c})`);
-
-    if(processingCount === 0) await processAuthQueue();
-    return {inQueue: true, c};
-}
-
-export const queue2FACodeRedeem = async (id, code) => {
-    if(!config.useLoginQueue) return await redeem2FACode(id, code);
-    if(useMultiqueue()) return {inQueue: false, ...await mqLogin2fa(id, code)};
-
-    const c = queueCounter++;
-    queue.push({ // should 2FA redeems be given priority?
-        operation: Operations.MFA,
-        c, id, code
-    });
-    console.log(`Added 2fa code redeem to auth queue for user ${id} (c=${c})`);
-
-    if(processingCount === 0) await processAuthQueue();
-    return {inQueue: true, c};
 }
 
 export const queueCookiesLogin = async (id, cookies) => {
@@ -101,12 +68,6 @@ export const processAuthQueue = async () => {
     let result;
     try {
         switch (item.operation) {
-            case Operations.USERNAME_PASSWORD:
-                result = await redeemUsernamePassword(item.id, item.username, item.password);
-                break;
-            case Operations.MFA:
-                result = await redeem2FACode(item.id, item.code);
-                break;
             case Operations.COOKIES:
                 result = await redeemCookies(item.id, item.cookies);
                 break;

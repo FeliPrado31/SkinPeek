@@ -44,26 +44,12 @@ const thumbnails = [
     "https://media.valorant-api.com/sprays/40ff9251-4c11-b729-1f27-088ee032e7ce/fulltransparenticon.png"
 ];
 
-export const authFailureMessage = (interactionOrId, authResponse, message="AUTH_ERROR", isEphemeral=false) => {
+export const authFailureMessage = (interactionOrId, authResponse, message="AUTH_ERROR") => {
     const id = interactionOrId?.user?.id || interactionOrId;
     const tag = interactionOrId?.user?.tag || id;
     let embed;
 
     if(authResponse.maintenance) embed = basicEmbed(s(interactionOrId).error.MAINTENANCE);
-    else if(authResponse.mfa) {
-        console.log(`${tag} needs 2FA code`);
-
-        // TMP: 2FA doesn't work because of auth flow change (see issue #99)
-        embed = basicEmbed(s(interactionOrId).info.MFA_DISABLED);
-
-        /*
-        if(authResponse.method === "email") {
-            if(isEphemeral) embed = basicEmbed(s(interactionOrId).info.MFA_EMAIL.f({e: escapeMarkdown(authResponse.email)}));
-            else embed = basicEmbed(s(interactionOrId).info.MFA_EMAIL_HIDDEN);
-        }
-        else embed = basicEmbed(s(interactionOrId).info.MFA_GENERIC);
-        */
-    }
     else if(authResponse.rateLimit) {
         console.log(`${tag} got rate-limited`);
         if(typeof authResponse.rateLimit === "number") embed = basicEmbed(s(interactionOrId).error.LOGIN_RATELIMIT_UNTIL.f({t: Math.ceil(authResponse.rateLimit / 1000)}));

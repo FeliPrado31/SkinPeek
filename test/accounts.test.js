@@ -3,12 +3,11 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import {Events, MessageFlags} from "discord.js";
+import {Events} from "discord.js";
 import {client} from "../discord/bot.js";
 import {checkAlerts, removeAlert, sendAlert, sendCredentialsExpired, sendDailyShop} from "../discord/alerts.js";
-import {loginUsernamePassword, retryFailedOperation} from "../discord/authManager.js";
 import config from "../misc/config.js";
-import {getProxyManager} from "../misc/util.js";
+import {removeSavedPasswords} from "../valorant/auth.js";
 import {deleteUser, logoutUser, findTargetAccountIndex, readUserJson, saveUserJson, switchAccount} from "../valorant/accountSwitcher.js";
 
 const root = process.cwd();
@@ -51,7 +50,7 @@ test("deleting the last account removes both files", () => {
 });
 
 const alert = {uuid: "skin", channel_id: "channel"};
-const player = puuid => ({id: "1", puuid, username: "Test", auth: {password: "test"}, alerts: [alert]});
+const player = puuid => ({id: "1", puuid, username: "Test", auth: {cookies: {ssid: "test"}}, alerts: [alert]});
 
 test("logout targets one account and skips it during scheduled checks", async t => {
     config.authFailureStrikes = 3;
@@ -130,29 +129,11 @@ test("missing channels forward expired credentials to other shards", async t => 
     assert.equal(broadcastEval.mock.calls[0].arguments[1].context.message.type, "credentialsExpired");
 });
 
-test("login retries are private, single use and time limited", async t => {
-    config.useLoginQueue = true;
-    config.loginRetryTimeout = 60000;
-    t.mock.method(console, "error", () => {});
-    let value = 0;
-    t.mock.method(Math, "random", () => ++value / 100);
-    const attempt = t.mock.method(getProxyManager(), "getProxy", async () => { throw new Error("offline"); });
-    let index;
-    const interaction = {
-        user: {id: "1"},
-        editReply: async message => { index = Number(message.components[0].components[0].data.custom_id.split("/")[1]); },
-        followUp: async message => assert.equal(message.flags, MessageFlags.Ephemeral)
-    };
-    await loginUsernamePassword(interaction, "name", "password");
-    const first = index;
-    await retryFailedOperation({...interaction, user: {id: "2"}}, first);
-    assert.equal(attempt.mock.callCount(), 1);
-    await retryFailedOperation(interaction, first);
-    assert.equal(attempt.mock.callCount(), 2);
-    await retryFailedOperation(interaction, first);
-    config.loginRetryTimeout = 0;
-    await retryFailedOperation(interaction, index);
-    assert.equal(attempt.mock.callCount(), 2);
+test("saved passwords are removed, and the rest of the session is kept", () => {
+    const old = {...player("first"), auth: {rso: "token", login: "name", password: "c2VjcmV0"}};
+    saveUserJson("1", {currentAccount: 1, accounts: [old, {...player("second"), auth: null}]});
+    removeSavedPasswords();
+    assert.deepEqual(readUserJson("1").accounts.map(a => a.auth), [{rso: "token"}, null]);
 });
 
 test("maintenance autocomplete stays empty and failed replies are logged", async t => {

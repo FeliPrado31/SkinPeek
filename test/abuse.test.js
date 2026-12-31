@@ -60,7 +60,7 @@ test("blocked users are ignored, and a limit of 0 is off", () => {
 test("every way of logging in counts as a login", () => {
     const command = (commandName, value) => ({commandName, isCommand: () => true, options: {get: () => value}});
     const component = (customId) => ({customId, isCommand: () => false, isAutocomplete: () => false});
-    assert.deepEqual([command("login"), command("2fa"), command("cookies", {value: "ssid=a"}), component("cookies"), component("retry_auth/1")].map(interactionKind), Array(5).fill("login"));
+    assert.deepEqual([command("cookies", {value: "ssid=a"}), component("cookies")].map(interactionKind), Array(2).fill("login"));
     assert.deepEqual([command("cookies", null), command("shop"), component("account/shop/1/2")].map(interactionKind), Array(3).fill("command"));
     assert.equal(interactionKind(component("clpage/1/2")), "action");
 });

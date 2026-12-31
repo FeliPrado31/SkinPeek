@@ -305,7 +305,7 @@ export const sendCredentialsExpired = async (id, alert, tryOnOtherShard=true) =>
         }
 
         const user = await client.users.fetch(id).catch(() => {});
-        if(user) console.error(`Please tell ${user.tag} that their credentials have expired, and that they should /login again. (I can't find the channel where the alert was set up)`);
+        if(user) console.error(`Please tell ${user.tag} that their credentials have expired, and that they should use /cookies again. (I can't find the channel where the alert was set up)`);
         return;
     }
 
@@ -330,7 +330,7 @@ export const sendCredentialsExpired = async (id, alert, tryOnOtherShard=true) =>
 
         try { // try to log the alert to the console
             const user = await client.users.fetch(id).catch(() => {});
-            if(user) console.error(`Please tell ${user.tag} that their credentials have expired, and that they should /login again. Also tell them that they should fix their perms.`);
+            if(user) console.error(`Please tell ${user.tag} that their credentials have expired, and that they should use /cookies again. Also tell them that they should fix their perms.`);
         } catch(e) {}
 
         console.error(e);

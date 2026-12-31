@@ -122,6 +122,28 @@ const registerUser = (id = "1", region = "na") => addUser(new User({
     id, region, puuid: "player", username: "Player", auth: { rso: token, ent: "test" }
 }));
 
+test("/cookies can't add more accounts than allowed, but refreshes the ones there are", async t => {
+    const previous = config.maxAccountsPerUser;
+    t.after(() => { config.maxAccountsPerUser = previous; });
+    config.maxAccountsPerUser = 1;
+    responses["/authorize"].headers.location = "https://playvalorant.com/opt_in" + fragment;
+    addUser(new User({ id: "1", region: "na", puuid: "someone else", username: "Other", auth: null }));
+    assert.deepEqual(await redeemCookies("1", "ssid=good"), { success: false, tooManyAccounts: true });
+    registerUser("2");
+    assert.deepEqual(await redeemCookies("2", "ssid=good"), { success: true });
+});
+
+test("a failed request doesn't delete the saved session", async t => {
+    const previous = config.useLoginQueue;
+    t.after(() => { config.useLoginQueue = previous; });
+    addUser(new User({ id: "1", region: "na", puuid: "player", username: "Player", auth: { rso: token, cookies: { ssid: "good" } } }));
+    delete responses["/authorize"];
+    for (config.useLoginQueue of [false, true]) {
+        await assert.rejects(refreshToken("1"), /Unexpected request/);
+        assert.equal(getUser("1").auth.cookies.ssid, "good");
+    }
+});
+
 test("/cookies reports rejection for an already registered user", async () => {
     registerUser();
     responses["/authorize"].headers.location = "/login";

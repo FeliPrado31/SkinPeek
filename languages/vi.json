@@ -1,12 +1,9 @@
 {
     "translation_by": "Mistral & VanhDeepTryy",
     "error":{
-      "NOT_REGISTERED": "**Bạn chưa đăng nhập!** Hãy sử dụng `/login` nhé.",
+      "NOT_REGISTERED": "**Bạn chưa đăng nhập!** Hãy sử dụng `/cookies` nhé.",
       "NOT_REGISTERED_OTHER": "**Người dùng này chưa đăng nhập!**",
-      "INVALID_PASSWORD": "Tài khoản hoặc mật khẩu chưa chính xác!",
       "INVALID_COOKIES": "Cookie không khả dụng.",
-      "INVALID_2FA": "**Mã xác thực của bạn chưa đúng!** Vui lòng thử lại.",
-      "UNEXPECTED_2FA": "**Tôi không nhớ là tôi cần mã xác thực!** Vui lòng `/login` để đăng nhập lại.",
       "LOGIN_RATELIMIT": "**Đang có rất nhiều yêu cầu đăng nhập gửi về.**\nVui lòng thử lại sau.",
       "LOGIN_RATELIMIT_UNTIL": "**Đang có rất nhiều yêu cầu đăng nhập gửi về.**\nVui lòng thử lại <t:{t}:R>.",
       "FORGET_FORGOTTEN": "Bạn chưa đăng nhập!",
@@ -20,7 +17,6 @@
       "AUTH_ERROR_COLLECTION_OTHER": "**Không thể lấy thông tin cho bộ sưu tập của {u}**, có thể tài khoản của họ đã bị đăng xuất",
       "AUTH_ERROR_ALERTS": "**Báo skin không hoạt động vì bạn đã bị đăng xuất!** Vui lòng đăng nhập lại.",
       "AUTH_ERROR_ALERTS_HAPPENED": "**<@{u}> Không thể kiểm tra các thông báo của bạn!** Liệu có phải bạn đã đổi mật khẩu?\nVui lòng đăng nhập lại.",
-      "AUTH_ERROR_RETRY_EXPIRED": "**Có lỗi nào đó đã xảy ra!**, có thể bạn đã đợi quá lâu trước khi bấm nút Thử lại? Hãy đăng nhập lại.",
       "AUTH_ERROR_GENERIC": "**Có một lỗi nào đó đã xảy ra khi đăng nhập**, có thể bạn đã bị đăng xuất. Hãy thử đăng nhập lại.",
       "SKIN_NOT_FOUND": "**Không tìm thấy tên skin,** vui lòng kiểm tra lại.",
       "BUNDLE_NOT_FOUND": "**Không thể tìm được bộ sưu tập với tên đó!** Kiểm tra lại tên bộ sưu tập .",
@@ -46,8 +42,7 @@
       "ACCOUNT_NOT_FOUND": "**Không tìm thấy tài khoản**",
       "ACCOUNT_NUMBER_TOO_HIGH": "**Đã đạt giới hạn số lượng tài khoản tối đa ({n} tài khoản)**",
       "TOO_MANY_ACCOUNTS": "**Đã đạt giới hạn số lượng tài khoản tối đa ({n} tài khoản)** Đăng xuất các tài khoản khác trước khi thử lại.",
-      "GENERIC_ERROR": ":no_entry_sign: **Đã xảy ra lỗi không xác định!** \n`{e}`",
-      "QUEUE_WAIT": "Có rất nhiều người đang sử dụng bot! Vui lòng đợi... (khoảng: <t:{t}:R>)"
+      "GENERIC_ERROR": ":no_entry_sign: **Đã xảy ra lỗi không xác định!** \n`{e}`"
     },
     "info":{
       "SHOP_HEADER": "Cửa hàng ngày hôm nay của **{u}** (làm mới <t:{t}:R>)",
@@ -96,11 +91,6 @@
       "SKIN_NOT_FOR_SALE": "Skin không mở bán",
       "SKIN_PRICES_HIDDEN": "Skin đã bị ẩn giá",
       "LOGGED_IN": "Bạn đã đăng nhập thành công với tài khoản **{u}**!",
-      "MFA_EMAIL": "**Riot đã gửi một mã tới {e}** Hãy sử dụng `/2fa` để hoàn thành đăng nhập.",
-      "MFA_EMAIL_HIDDEN": "**Riot đã gửi một mã tới địa chỉ email của bạn!** Hãy sử dụng `/2fa` để hoàn thành đăng nhập.",
-      "MFA_GENERIC": "Tài khoản của bạn đã kích hoạt **xác thực hai yếu tố**. Hãy sử dụng `/2fa` để nhập mã xác thực của bạn.",
-      "MFA_DISABLED": ":warning: **Đăng nhập 2FA hiện đang bị lỗi!** Do Riot đã thay đổi cách họ xác thực các tài khoản, chúng mình không thể sử dụng `/2fa` để login nữa. Hãy kiên nhẫn chờ đợi chúng mình sửa lỗi nha! Trong thời gian này, bạn có thể thử đăng nhập bằng `/cookies`.",
-      "AUTH_ERROR_RETRY": "Thử lại",
       "ACCOUNT_DELETED": "Đã đăng xuất & xóa tài khoản của bạn khỏi bot",
       "SPECIFIC_ACCOUNT_DELETED": "Tài khoản **{n}. {u}** đã được đăng xuất!",
       "ACCOUNT_UPDATED": "Đã cập nhật thành công tên tài khoản và khu vực của bạn **{u}**!",

@@ -60,8 +60,6 @@ export const loadConfig = (filename="config.json") => {
     applyConfig(loadedConfig, "useShopCache", true);
     applyConfig(loadedConfig, "useLoginQueue", false);
     applyConfig(loadedConfig, "loginQueueInterval", 3000);
-    applyConfig(loadedConfig, "loginQueuePollRate", 2000);
-    applyConfig(loadedConfig, "loginRetryTimeout", 10 * 60 * 1000);
     applyConfig(loadedConfig, "authFailureStrikes", 2);
     applyConfig(loadedConfig, "maxAccountsPerUser", 5);
     applyConfig(loadedConfig, "userDataCacheExpiration", 168);
@@ -74,7 +72,6 @@ export const loadConfig = (filename="config.json") => {
     applyConfig(loadedConfig, "abuseTimeout", 10 * 60 * 1000);
     applyConfig(loadedConfig, "blockedUsers", "");
     applyConfig(loadedConfig, "useMultiqueue", false);
-    applyConfig(loadedConfig, "storePasswords", false);
     applyConfig(loadedConfig, "trackStoreStats", true);
     applyConfig(loadedConfig, "statsExpirationDays", 14);
     applyConfig(loadedConfig, "statsPerPage", 8);

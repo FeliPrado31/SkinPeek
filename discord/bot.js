@@ -56,7 +56,7 @@ import {
 import { RadEmoji, VPEmoji, KCEmoji } from "./emoji.js";
 import { editButton, loadingButton, matchLayout, mediaMessage, replyWithComponents } from "./components.js";
 import { queueCookiesLogin, startAuthQueue, } from "../valorant/authQueue.js";
-import { login2FA, loginUsernamePassword, retryFailedOperation, waitForAuthQueueResponse } from "./authManager.js";
+import { waitForAuthQueueResponse } from "./authManager.js";
 import { renderBattlepassProgress } from "../valorant/battlepass.js";
 import { getOverallStats, getStatsFor } from "../misc/stats.js";
 import {
@@ -71,6 +71,7 @@ import {
     fetch,
     calcLength,
     fetchRiotVersionData,
+    parseCookieInput,
 } from "../misc/util.js";
 import { checkAbuse, interactionKind } from "../misc/abuse.js";
 import config, { loadConfig, saveConfig } from "../misc/config.js";
@@ -252,46 +253,16 @@ const commands = [
         description: "Make sure alerts are working for your account and in this channel"
     },
     {
-        name: "login",
-        description: "Log in with your Riot username/password!",
-        options: [
-            {
-                type: ApplicationCommandOptionType.String,
-                name: "username",
-                description: "Your Riot username",
-                required: true
-            },
-            {
-                type: ApplicationCommandOptionType.String,
-                name: "password",
-                description: "Your Riot password",
-                required: true
-            },
-        ]
-    },
-    {
         name: "update",
         description: "Update your username/region in the bot.",
     },
     {
-        name: "2fa",
-        description: "Enter your 2FA code if needed",
-        options: [{
-            type: ApplicationCommandOptionType.Integer,
-            name: "code",
-            description: "The 2FA Code",
-            required: true,
-            minValue: 0,
-            maxValue: 999999
-        }]
-    },
-    {
         name: "cookies",
-        description: "Log in with your cookies. Useful if you have 2FA or if you use Google/Facebook to log in.",
+        description: "Log in with your Riot ssid cookie.",
         options: [{
             type: ApplicationCommandOptionType.String,
             name: "cookies",
-            description: "Your auth.riotgames.com cookie header. Leave blank to enter it in a private form.",
+            description: "The value of your ssid cookie. Leave blank to enter it in a private form.",
             required: false
         }]
     },
@@ -997,37 +968,6 @@ client.on(Events.InteractionCreate, async (interaction) => {
 
                     break;
                 }
-                case "login": {
-                    await defer(interaction, true);
-
-                    const json = readUserJson(interaction.user.id);
-                    if (json && json.accounts.length >= config.maxAccountsPerUser) {
-                        return await answer(interaction, {
-                            embeds: [basicEmbed(s(interaction).error.TOO_MANY_ACCOUNTS.f({ n: config.maxAccountsPerUser }))]
-                        })
-                    }
-
-                    const username = interaction.options.get("username").value;
-                    const password = interaction.options.get("password").value;
-
-                    await loginUsernamePassword(interaction, username, password);
-
-                    break;
-                }
-                case "2fa": {
-                    if (!valorantUser || !valorantUser.auth || !valorantUser.auth.waiting2FA) return await interaction.reply({
-                        embeds: [basicEmbed(s(interaction).error.UNEXPECTED_2FA)],
-                        flags: MessageFlags.Ephemeral
-                    });
-
-                    await defer(interaction, true);
-
-                    const code = interaction.options.get("code").value.toString().padStart(6, '0');
-
-                    await login2FA(interaction, code);
-
-                    break;
-                }
                 case "cookies": {
                     const cookies = interaction.options.get("cookies")?.value;
                     if (!cookies) return await interaction.showModal(cookiesModal(interaction));
@@ -1460,10 +1400,6 @@ client.on(Events.InteractionCreate, async (interaction) => {
                 } else {
                     await interaction.reply({ embeds: [basicEmbed(s(interaction).error.GHOST_ALERT)], flags: MessageFlags.Ephemeral });
                 }
-            } else if (interaction.customId.startsWith("retry_auth")) {
-                await defer(interaction, true);
-                const [, operationIndex] = interaction.customId.split('/');
-                await retryFailedOperation(interaction, parseInt(operationIndex));
             } else if (interaction.customId.startsWith("changealertspage")) {
                 const [, id, pageIndex] = interaction.customId.split('/');
 
@@ -1706,13 +1642,12 @@ const cookiesModal = (interaction) => new ModalBuilder()
         .setDescription(s(interaction).modal.COOKIES_INPUT_DESCRIPTION)
         .setTextInputComponent(new TextInputBuilder()
             .setCustomId("cookies")
-            .setPlaceholder("ssid=...")
             .setStyle(TextInputStyle.Paragraph)));
 
 const loginWithCookies = async (interaction, cookies) => {
     await defer(interaction, true);
 
-    let success = await queueCookiesLogin(interaction.user.id, cookies);
+    let success = await queueCookiesLogin(interaction.user.id, parseCookieInput(cookies));
     if (success.inQueue) success = await waitForAuthQueueResponse(success);
 
     const user = getUser(interaction.user.id);
@@ -1720,6 +1655,8 @@ const loginWithCookies = async (interaction, cookies) => {
     if (success.success && user) {
         console.log(`${interaction.user.tag} logged in as ${user.username} using cookies`)
         embed = basicEmbed(s(interaction).info.LOGGED_IN.f({ u: user.username }));
+    } else if (success.tooManyAccounts) {
+        embed = basicEmbed(s(interaction).error.TOO_MANY_ACCOUNTS.f({ n: config.maxAccountsPerUser }));
     } else {
         console.log(`${interaction.user.tag} cookies login failed`);
         embed = basicEmbed(s(interaction).error.INVALID_COOKIES);

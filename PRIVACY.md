@@ -16,7 +16,7 @@ SkinPeek isn't affiliated with Discord or Riot Games.
 | Your latest shop | To avoid asking Riot again on the same day |
 | Which skins appeared in shops each day, with the Riot account IDs that were counted | For `/stats`, unless the person who runs the bot turned statistics off. Deleted after 14 days by default |
 
-If you use `/login`, your password is sent to Riot. It is only saved if the person who runs the bot turned on `storePasswords`, which is off by default. We recommend `/cookies` instead.
+The bot never asks for your Riot password.
 
 The bot also writes logs with the names of the people who use it and the commands they run, to find errors. It doesn't read the messages in your server, apart from those that mention the bot.
 

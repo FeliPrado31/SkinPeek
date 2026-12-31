@@ -500,6 +500,12 @@ export const parseSetCookie = (setCookie) => {
     return cookies;
 }
 
+// people paste the value of the ssid cookie, "ssid=..." or all of their cookies
+export const parseCookieInput = (input) => {
+    const text = input.replace(/[\s"'`“”‘’]/g, "");
+    return text.includes(";") || text.startsWith("ssid=") ? text : `ssid=${text}`;
+}
+
 export const stringifyCookies = (cookies) => {
     const cookieList = [];
     for (let [key, value] of Object.entries(cookies)) {
@@ -639,8 +645,6 @@ export const removeAlertButton = (id, uuid, buttonText, puuid) => {
     return new ButtonBuilder().setCustomId(`removealert/${uuid}/${id}/${suffix}`.slice(0, 100)).setStyle(ButtonStyle.Danger).setLabel(buttonText).setEmoji("✖");
 }
 export const removeAlertActionRow = (id, uuid, buttonText, puuid) => actionRow(removeAlertButton(id, uuid, buttonText, puuid));
-
-export const retryAuthButton = (id, operationId, buttonText) => new ButtonBuilder().setCustomId(`retry_auth/${operationId}`).setStyle(ButtonStyle.Danger).setLabel(buttonText).setEmoji("🔄");
 
 export const emojiToString = (emoji) => emoji && `<:${emoji.name}:${emoji.id}>`;
 

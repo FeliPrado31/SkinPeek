@@ -120,3 +120,10 @@ test("DMs work and unresolved permissions fail closed", () => {
     assert.equal(util.canSendMessages({...channel(SendMessages), permissionsFor: () => null}), false);
     assert.equal(util.canSendMessages({...channel(SendMessages), permissionsFor() { throw new Error(); }}), false);
 });
+
+test("the ssid cookie can be pasted in any form", () => {
+    for(const input of ["eyJ.a_b-c==", " 'eyJ.a_b-c==' ", "eyJ.a\n_b-c==\r\n", "“eyJ.a_b-c==”", "ssid=eyJ.a_b-c==", ' "ssid=eyJ.a_b-c==" ', "ssid = eyJ.a_b-c=="]) {
+        assert.equal(util.parseCookieInput(input), "ssid=eyJ.a_b-c==");
+    }
+    assert.equal(util.parseCookieInput("a=1; ssid=good; b=2"), "a=1;ssid=good;b=2");
+});

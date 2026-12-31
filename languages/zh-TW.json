@@ -1,12 +1,9 @@
 {
   "translation_by": "dghrttrh & chy1211",
   "error": {
-    "NOT_REGISTERED": "**您尚未登入過！** 請嘗試使用 `/login`。",
+    "NOT_REGISTERED": "**您尚未登入過！** 請嘗試使用 `/cookies`。",
     "NOT_REGISTERED_OTHER": "**該使用者未在機器人中登入過！**",
-    "INVALID_PASSWORD": "帳號或密碼錯誤！",
     "INVALID_COOKIES": "哎呀，出了些問題！請檢查您的cookies格式是否正確？",
-    "INVALID_2FA": "**無效的二步驟驗證碼！** 請重試。",
-    "UNEXPECTED_2FA": "**未預期的二步驟驗證碼！** 如果您未登錄，請使用 `/login`。",
     "LOGIN_RATELIMIT": "**太多人同時登錄**，Riot 不太高興！\n請稍後再試。",
     "LOGIN_RATELIMIT_UNTIL": "**太多人同時登錄**，Riot 不太高興！\n請於 <t:{t}:R> 後再試。",
     "FORGET_FORGOTTEN": "因為您尚未登入過，我沒有辦法將您登出！",
@@ -18,9 +15,8 @@
     "AUTH_ERROR_BPASS": "**無法獲取您的戰鬥通行證進度**，可能是您已登出。請重新登錄。",
     "AUTH_ERROR_COLLECTION": "**無法獲取您的造型收藏資訊**，可能是您已登出。請重新登錄。",
     "AUTH_ERROR_COLLECTION_OTHER": "**無法獲取 {u} 的造型收藏資訊**，可能是該用戶已登出，麻煩請他們重新登錄。",
-    "AUTH_ERROR_ALERTS": "**您的通知將無法運作，因為您已登出！** 請使用 `/login` 重新登錄。",
-    "AUTH_ERROR_ALERTS_HAPPENED": "**<@{u}> 我無法檢查您的通知！** 您是否更改了密碼？\n請使用 `/login` 重新登錄。",
-    "AUTH_ERROR_RETRY_EXPIRED": "**未知的重試操作**，是否在按下重試之前等待太久了？請使用 `/login` 重新登錄。",
+    "AUTH_ERROR_ALERTS": "**您的通知將無法運作，因為您已登出！** 請使用 `/cookies` 重新登錄。",
+    "AUTH_ERROR_ALERTS_HAPPENED": "**<@{u}> 我無法檢查您的通知！** 您是否更改了密碼？\n請使用 `/cookies` 重新登錄。",
     "AUTH_ERROR_GENERIC": "**嘗試執行操作時發生身份驗證錯誤**，可能是您已登出。請重新登錄。",
     "SKIN_NOT_FOUND": "**找不到叫該名稱的造型！** 請檢查拼寫並重試。",
     "BUNDLE_NOT_FOUND": "**找不到叫該名稱的組合包！** 請檢查拼寫並重試。",
@@ -46,8 +42,7 @@
     "ACCOUNT_NOT_FOUND": "**在您的註冊帳號中找不到該帳號！**",
     "ACCOUNT_NUMBER_TOO_HIGH": "**您只有 {n} 個帳號！**",
     "TOO_MANY_ACCOUNTS": "**您最多只能擁有 {n} 個帳號！** 請使用 `/forget` 移除一些帳號，然後重試。",
-    "GENERIC_ERROR": ":no_entry_sign: **在進行該操作時發生錯誤！** Riot 的 API 可能發生問題。\n`{e}`",
-    "QUEUE_WAIT": "許多人正在使用機器人！請等待...（預計在 <t:{t}:R>）"
+    "GENERIC_ERROR": ":no_entry_sign: **在進行該操作時發生錯誤！** Riot 的 API 可能發生問題。\n`{e}`"
   },
   "info": {
     "SHOP_HEADER": "每日商店供 **{u}** 使用（新商店 <t:{t}:R>）",
@@ -96,10 +91,6 @@
     "SKIN_NOT_FOR_SALE": "不出售",
     "SKIN_PRICES_HIDDEN": "不顯示價格",
     "LOGGED_IN": "成功以 **{u}** 登錄！",
-    "MFA_EMAIL": "**Riot 已向 {e} 發送了一個二步驟驗證碼** 使用 `/2fa` 完成登錄。",
-    "MFA_EMAIL_HIDDEN": "**Riot 已向您的電子郵件地址發送了一個二步驟驗證碼！** 使用 `/2fa` 完成登錄。",
-    "MFA_GENERIC": "**您已啟用二步驟驗證！** 使用 `/2fa` 輸入二步驟驗證碼。",
-    "AUTH_ERROR_RETRY": "重試",
     "ACCOUNT_DELETED": "您的帳號已從資料庫中刪除！",
     "SPECIFIC_ACCOUNT_DELETED": "帳號 **{n}. {u}** 已從資料庫中刪除！",
     "ACCOUNT_UPDATED": "成功刷新您的用戶名和帳號地區，**{u}**！",

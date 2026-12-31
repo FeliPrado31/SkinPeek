@@ -51,10 +51,10 @@ test("/cookies opens a form, which logs you in", async () => {
     const {message} = await discord.command("cookies");
     assert.equal(message.modal.custom_id, "cookies");
 
-    const failure = await discord.submit("cookies", "cookies", "ssid=bad");
+    const failure = await discord.submit("cookies", "cookies", "bad");
     assert.doesNotMatch(failure.message.embeds[0].description, /Test#EUW/);
 
-    const success = await discord.submit("cookies", "cookies", "ssid=good");
+    const success = await discord.submit("cookies", "cookies", "good");
     assert.match(success.message.embeds[0].description, /Test#EUW/);
 });
 
