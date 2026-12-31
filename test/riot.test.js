@@ -12,9 +12,10 @@ import config from "../misc/config.js";
 import { s } from "../misc/languages.js";
 import { isRateLimited } from "../misc/rateLimit.js";
 import { fetchRiotVersionData } from "../misc/util.js";
+import { skinChosenEmbed } from "../discord/embed.js";
 import { addUser } from "../valorant/accountSwitcher.js";
 import { getUser, redeemCookies, refreshToken, User } from "../valorant/auth.js";
-import { clearCache, fetchData, getPrice, getSkin, getSkinList, loadSkinsJSON } from "../valorant/cache.js";
+import { clearCache, fetchBattlepassInfo, fetchData, getPrice, getSkin, getSkinList, isNeverSold, loadSkinsJSON } from "../valorant/cache.js";
 import { getLoadout } from "../valorant/inventory.js";
 import { getShop } from "../valorant/shop.js";
 
@@ -261,3 +262,33 @@ for (const [name, body, expected] of [
         assert.deepEqual(await getLoadout(user), expected);
     });
 }
+
+test("only contract rewards and default skins are reported as never sold", async () => {
+    const reward = uuid => ({ type: "EquippableSkinLevel", uuid });
+    responses["/v1/seasons"] = { body: { status: 200, data: [
+        { uuid: "act", type: "EAresSeasonType::Act", startTime: "2026-01-01T00:00:00Z", endTime: "2099-01-01T00:00:00Z" }
+    ] } };
+    responses["/v1/contracts"] = { body: { status: 200, data: [
+        { uuid: "pass", content: { relationType: "Season", relationUuid: "act", chapters: [
+            { levels: [{ reward: reward("pass-skin") }], freeRewards: [reward("free-skin")] }
+        ] } },
+        { uuid: "agent", content: { relationType: "Agent", chapters: [
+            { levels: [{ reward: reward("agent-skin") }, { reward: { type: "Spray", uuid: "spray" } }], freeRewards: null }
+        ] } }
+    ] } };
+    await fetchRiotVersionData();
+    await fetchData([]);
+    await fetchBattlepassInfo("current");
+
+    const skin = (uuid, extra) => ({ uuid, rarity: "premium", names: { "en-US": uuid }, price: null, ...extra });
+    for (const uuid of ["pass-skin", "free-skin", "agent-skin"]) assert.equal(await isNeverSold(skin(uuid)), true, uuid);
+    assert.equal(await isNeverSold(skin("shop-skin")), false);
+    assert.equal(await isNeverSold(skin("pass-skin", { price: 1775 })), false);
+    assert.equal(await isNeverSold(skin("default", { rarity: null })), true);
+
+    const note = s().info.ALERT_BP_SKIN;
+    const interaction = { user: { id: "1" }, channel: { permissionsFor: () => null } };
+    config.fetchSkinRarities = false;
+    assert.ok(!(await skinChosenEmbed(interaction, skin("shop-skin"))).description.includes(note));
+    assert.ok((await skinChosenEmbed(interaction, skin("pass-skin"))).description.includes(note));
+});
