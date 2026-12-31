@@ -3,25 +3,41 @@ import fs from "fs";
 export let config = {};
 export default config;
 
-export const loadConfig = (filename="config.json") => {
+// when hosting, these can come from the environment (e.g. docker or fly.io secrets) instead of config.json
+const configPath = process.env.SKINPEEK_CONFIG || "config.json";
+const envOverrides = {
+    token: process.env.SKINPEEK_TOKEN,
+    ownerId: process.env.SKINPEEK_OWNER_ID,
+};
+
+export const loadConfig = (filename=configPath) => {
     let loadedConfig;
 
     try {
         loadedConfig = fs.readFileSync(filename, 'utf-8');
     } catch(e) {
-        try {
-            fs.readFileSync(filename + ".example", 'utf-8');
-            console.error(`You forgot to rename ${filename}.example to ${filename}!`);
-            console.error(`(Hint: If you can only see ${filename}, try enabling "file name extensions" in file explorer)`)
-        } catch(e1) {
-            console.error(`Could not find ${filename}!`, e);
+        if(e.code !== "ENOENT" || !envOverrides.token) {
+            try {
+                fs.readFileSync(filename + ".example", 'utf-8');
+                console.error(`You forgot to rename ${filename}.example to ${filename}!`);
+                console.error(`(Hint: If you can only see ${filename}, try enabling "file name extensions" in file explorer)`)
+            } catch(e1) {
+                console.error(`Could not find ${filename}!`, e);
+            }
+            return;
         }
-        return;
+
+        // the token is in the environment, so start with the default config
+        loadedConfig = "{}";
     }
 
     try {
         loadedConfig = JSON.parse(loadedConfig);
     } catch (e) {return console.error(`Could not JSON parse ${filename}! Is it corrupt?`, e)}
+
+    for(const [name, value] of Object.entries(envOverrides)) {
+        if(value) loadedConfig[name] = value;
+    }
 
     if(!loadedConfig.token || loadedConfig.token === "token goes here")
         return console.error("You forgot to put your bot token in config.json!");
@@ -92,8 +108,11 @@ export const loadConfig = (filename="config.json") => {
     return config;
 }
 
-export const saveConfig = (filename="config.json", configToSave) => {
-    fs.writeFileSync(filename, JSON.stringify(configToSave || config, null, 2));
+export const saveConfig = (filename=configPath, configToSave) => {
+    const toSave = {...(configToSave || config)};
+    if(envOverrides.token) delete toSave.token; // don't write the secret to disk
+
+    fs.writeFileSync(filename, JSON.stringify(toSave, null, 2));
 }
 
 const applyConfig = (loadedConfig, name, defaultValue) => {

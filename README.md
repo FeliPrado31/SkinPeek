@@ -94,12 +94,11 @@
 
 ### Docker
 
-For advanced users who want to deploy the bot using [Docker](https://www.docker.com/):
+The image is built from this repository. See [HOSTING.md](HOSTING.md) (in Spanish) for the full guide, including Fly.io and backups.
 
 - [Create a discord bot](https://discordjs.guide/preparations/setting-up-a-bot-application.html#creating-your-bot) and [add it to your server](https://discordjs.guide/preparations/adding-your-bot-to-servers.html#creating-and-using-your-invite-link) with the `bot` and `applications.commands` scope
-- Create a docker-compose file like [this](https://github.com/giorgi-o/SkinPeek/blob/master/docker-compose.yml) and a config file like [this](https://github.com/giorgi-o/SkinPeek/blob/master/config.json.example)
-- Put your bot token in [config.json](https://github.com/giorgi-o/SkinPeek/blob/master/config.json.example)
-- Use `docker-compose up -d` to start the bot, `docker-compose logs -f` to see the logs and `docker-compose down` to stop it.
+- Copy `.env.example` to `.env` and fill in your bot token and your Discord user ID
+- Use `docker compose up -d --build` to start the bot, `docker compose logs -f` to see the logs and `docker compose down` to stop it
 
 
 ## Acknowledgements

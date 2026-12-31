@@ -1,19 +1,21 @@
-FROM node:18-alpine
+FROM node:24-slim
+
+ENV NODE_ENV=production SKINPEEK_CONFIG=data/config.json
 
 WORKDIR /usr/app
 
-COPY assets /usr/app/assets
-COPY discord /usr/app/discord
-COPY languages /usr/app/languages
-COPY misc /usr/app/misc
-COPY valorant /usr/app/valorant
+COPY package.json package-lock.json ./
+RUN npm ci --omit=dev
 
-COPY package.json /usr/app
-COPY package-lock.json /usr/app
+COPY assets ./assets
+COPY discord ./discord
+COPY languages ./languages
+COPY misc ./misc
+COPY valorant ./valorant
+COPY sharding.js SkinPeek.js ./
+COPY docker-entrypoint.sh /usr/local/bin/
 
-COPY sharding.js /usr/app/
-COPY SkinPeek.js /usr/app/
+RUN chmod 755 /usr/local/bin/docker-entrypoint.sh && install -d -o node -g node -m 700 data
 
-RUN npm i
-
+ENTRYPOINT ["docker-entrypoint.sh"]
 CMD ["node", "SkinPeek.js"]

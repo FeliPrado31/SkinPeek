@@ -401,8 +401,8 @@ const commands = [
 client.on("messageCreate", async (message) => {
     try {
         let isAdmin = false;
-        if (!config.ownerId) isAdmin = true;
-        else for (const id of config.ownerId.split(/, ?/)) {
+        if (!config.ownerId) return; // no owner configured, so nobody is an admin
+        for (const id of config.ownerId.split(/, ?/)) {
             if (message.author.id === id || message.guildId === id) {
                 isAdmin = true;
                 break;
@@ -1721,6 +1721,11 @@ process.on("uncaughtException", (err) => {
 });
 
 export const startBot = () => {
+    if (!config.ownerId) console.warn("No ownerId set, so admin commands (@bot !...) are disabled.");
+
     console.log("Logging in...");
-    client.login(config.token);
+    client.login(config.token).catch(e => {
+        console.error("Could not log in to Discord!", e);
+        process.exit(1); // let docker/fly.io restart the bot
+    });
 }
