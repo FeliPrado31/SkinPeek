@@ -107,7 +107,7 @@ String.prototype.f = function(args, interactionOrId=null, hideName=true) {
     args = hideUsername(args, interactionOrId, hideName);
     let str = this;
     for(let i in args)
-        str = str.replace(`{${i}}`, args[i]);
+        str = str.replace(`{${i}}`, () => args[i]); // a function, because $ has a meaning in the text
     return str;
 }
 
@@ -125,6 +125,9 @@ export const l = (names, input) => {
     let valLocale = discToValLang[discLocale];
     return names[valLocale] || names[DEFAULT_VALORANT_LANG];
 }
+
+// the language that valorant uses for skins, for the same input as below
+export const valorantLanguage = (input) => discToValLang[resolveDiscordLanguage(input)] || DEFAULT_VALORANT_LANG;
 
 // input can be a valorant user, an interaction, a discord id, a language code, or null
 const resolveDiscordLanguage = (input) => {

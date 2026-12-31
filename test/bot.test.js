@@ -66,7 +66,7 @@ test("/shop shows the skins, and its buttons work", async () => {
     for(const n of [1, 2, 3, 4]) assert.match(textOf(message), new RegExp(`Skin ${n} ES\\n<:ValPointsIcon:\\d+> 1775`));
 
     await discord.click(message, buttonId(message, "account/accessoryshop"));
-    assert.match(textOf(message), /Spray ES/);
+    assert.match(textOf(message), /Spray ES[^]*Flex ES[^]*Artículo nuevo/); // the last one isn't in valorant-api.com yet
 
     await discord.click(message, buttonId(message, "account/shop"));
     assert.match(textOf(message), /Skin 1 ES/);

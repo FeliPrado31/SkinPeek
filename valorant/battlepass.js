@@ -1,7 +1,7 @@
 
 import {authUser, discardTokens, getUser} from "./auth.js";
-import {fetch, isMaintenance, riotClientHeaders, userRegion} from "../misc/util.js";
-import {getBattlepassInfo, getBuddy, getCard, getSkin, getSpray, getValorantVersion} from "./cache.js";
+import {fetch, isMaintenance, parseJson, riotClientHeaders, unknownItem, userRegion} from "../misc/util.js";
+import {getBattlepassInfo, getBuddy, getCard, getFlex, getSkin, getSpray, getTitle} from "./cache.js";
 import {renderBattlepass} from "../discord/embed.js";
 import {getEntitlements} from "./inventory.js";
 import {l, s} from "../misc/languages.js";
@@ -14,14 +14,9 @@ const getWeeklies = async () => {
     console.log("Fetching mission data...");
 
     const req = await fetch("https://valorant-api.com/v1/missions");
-    console.assert(req.statusCode === 200, `Valorant mission status code is ${req.statusCode}!`, req);
-
-    const json = JSON.parse(req.body);
-    console.assert(json.status === 200, `Valorant mission data status code is ${json.status}!`, json);
-
     const now = Date.now();
     let weeklyData = {};
-    json["data"].forEach(mission => {
+    (parseJson(req.body).data || []).forEach(mission => {
         if (mission.type === "EAresMissionType::Weekly" && new Date(mission.expirationDate) > now) {
             if (!weeklyData[mission.activationDate]) {
                 weeklyData[mission.activationDate] = {}
@@ -47,75 +42,38 @@ const calculate_level_xp = async (level) => {
     }
 }
 
-const getNextReward = async (interaction, CurrentTier) => {
-    if(CurrentTier === 55) return {
-        tier: 56,
-        rewardName: s(interaction).battlepass.FINISHED
+// how to find the names and images of each type of reward
+const rewardGetters = {
+    EquippableSkinLevel: getSkin,
+    EquippableCharmLevel: getBuddy,
+    PlayerCard: getCard,
+    Spray: getSpray,
+    Title: getTitle,
+    Totem: getFlex
+};
+
+const getNextReward = async (interaction, currentTier, battlepassInfo) => {
+    const nextTier = battlepassInfo.chapters.flatMap(chapter => chapter.levels)[currentTier]; // only premium items
+    if(!nextTier) return {rewardName: s(interaction).battlepass.FINISHED, XP: 0};
+
+    const {type, uuid} = nextTier.reward;
+    if(type === "Currency") return { // Always 10 Radianite
+        rewardName: s(interaction).info.RADIANITE,
+        rewardIcon: 'https://media.valorant-api.com/currencies/e59aa87c-4cbf-517a-5983-6e81511be9b7/displayicon.png',
+        rewardType: type,
+        XP: nextTier.xp
     };
 
-    const battlepassInfo = await getBattlepassInfo();
-    const chapters = battlepassInfo.chapters.flatMap(chapter => chapter.levels) // only premium items
-    const nextTier = chapters[CurrentTier];
-
-    const rewardType = nextTier.reward.type;
-    const rewardUUID = nextTier.reward.uuid;
-    const xpAmount = nextTier.xp;
-
-    switch(rewardType) {
-        case "EquippableSkinLevel": {
-            const skin = await getSkin(rewardUUID);
-            return {
-                tier: CurrentTier + 1,
-                rewardName: l(skin.names, interaction),
-                rewardIcon: skin.icon,
-                rewardType: rewardType,
-                XP: xpAmount
-            };
-        }
-        case "EquippableCharmLevel": {
-            const buddy = await getBuddy(rewardUUID)
-            return {
-                tier: CurrentTier + 1,
-                rewardName: l(buddy.names, interaction),
-                rewardIcon: buddy.icon,
-                rewardType: rewardType,
-                XP: xpAmount
-            };
-        }
-        case "Currency":
-            // Always 10 Radianite, no UUID and req needed, return Image Link and "Radianite"
-            return {
-                tier: CurrentTier + 1,
-                rewardName: s(interaction).info.RADIANITE,
-                rewardIcon: 'https://media.valorant-api.com/currencies/e59aa87c-4cbf-517a-5983-6e81511be9b7/displayicon.png',
-                rewardType: rewardType,
-                XP: xpAmount
-            };
-        case "PlayerCard": {
-            const card = await getCard(rewardUUID);
-            return {
-                tier: CurrentTier + 1,
-                rewardName: l(card.names, interaction),
-                rewardIcon: card.icons.small,
-                rewardType: rewardType,
-                XP: xpAmount
-            };
-        }
-        case "Spray": {
-            const spray = await getSpray(rewardUUID);
-            return {
-                tier: CurrentTier + 1,
-                rewardName: l(spray.names, interaction),
-                rewardIcon: spray.icon,
-                rewardType: rewardType,
-                XP: xpAmount
-            };
-        }
-    }
+    const item = await rewardGetters[type]?.(uuid) || unknownItem(interaction, uuid);
+    return {
+        rewardName: l(item.names, interaction),
+        rewardIcon: item.icon || item.icons?.small,
+        rewardType: type,
+        XP: nextTier.xp
+    };
 }
 
-
-export const getBattlepassProgress = async (interaction, maxlevel, id=interaction.user.id) => {
+export const getBattlepassProgress = async (interaction, maxlevel, id=interaction.user.id, retry=true) => {
     const authSuccess = await authUser(id);
     if (!authSuccess.success)
         return authSuccess;
@@ -128,45 +86,48 @@ export const getBattlepassProgress = async (interaction, maxlevel, id=interactio
         headers: {
             "Authorization": "Bearer " + user.auth.rso,
             "X-Riot-Entitlements-JWT": user.auth.ent,
-            "X-Riot-ClientVersion": (await getValorantVersion()).riotClientVersion,
             ...riotClientHeaders(),
         }
     });
 
-    console.assert(req.statusCode === 200, `Valorant battlepass code is ${req.statusCode}!`, req);
-
-    const json = JSON.parse(req.body);
+    const json = parseJson(req.body);
     if (json.httpStatus === 400 && json.errorCode === "BAD_CLAIMS") {
         discardTokens(user);
-        return { success: false, temporary: true };
+        return retry ? await getBattlepassProgress(interaction, maxlevel, id, false) : { success: false, temporary: true };
     } else if (isMaintenance(json))
         return { success: false, maintenance: true };
 
+    if (!Array.isArray(json.Contracts)) {
+        console.error(`Riot didn't return the battlepass! Status code ${req.statusCode}, error ${json.errorCode}`);
+        return { success: false, temporary: true };
+    }
+
     const battlepassInfo = await getBattlepassInfo();
-    const contract = json.Contracts.find(contract => contract.ContractDefinitionID === battlepassInfo.uuid);
+    const contract = json.Contracts.find(contract => contract.ContractDefinitionID === battlepassInfo?.uuid);
+    const season_left = new Date(battlepassInfo?.end) - Date.now();
+
+    // between two acts, or before the first game of an act
+    if (!contract || !(season_left > 0)) return { success: false, unavailable: true };
 
     const contractData = {
         progressionLevelReached: contract.ProgressionLevelReached,
         progressionTowardsNextLevel: contract.ProgressionTowardsNextLevel,
-        totalProgressionEarned: contract.ContractProgression.TotalProgressionEarned,
+        totalProgressionEarned: contract.ContractProgression?.TotalProgressionEarned || 0,
         missions: {
-            missionArray: json.Missions,
-            weeklyCheckpoint: json.MissionMetadata.WeeklyCheckpoint
+            missionArray: json.Missions || [],
+            weeklyCheckpoint: json.MissionMetadata?.WeeklyCheckpoint || 0
         }
     }
 
-    const weeklyxp = await getWeeklyXP(contractData.missions);
+    const weeklyxp = await getWeeklyXP(contractData.missions).catch(e => {
+        console.error("Could not fetch the weekly missions!", e);
+        return 0;
+    });
     const battlepassPurchased = await getBattlepassPurchase(id);
 
-    if(battlepassPurchased.success === false) // login failed
-        return battlepassPurchased;
-
     // Calculate
-    const season_end = new Date(battlepassInfo.end);
-    const season_now = Date.now();
-    const season_left = Math.abs(season_end - season_now);
-    const season_days_left = Math.floor(season_left / (1000 * 60 * 60 * 24)); // 1000 * 60 * 60 * 24 is one day in milliseconds
-    const season_weeks_left = season_days_left / 7;
+    const season_days_left = Math.ceil(season_left / (1000 * 60 * 60 * 24)); // 1000 * 60 * 60 * 24 is one day in milliseconds
+    const season_weeks_left = Math.max(1, season_days_left / 7);
 
     let totalxp = contractData.totalProgressionEarned;
     let totalxpneeded = 0;
@@ -187,20 +148,20 @@ export const getBattlepassProgress = async (interaction, maxlevel, id=interactio
         success: true,
         bpdata: contractData,
         battlepassPurchased: battlepassPurchased,
-        nextReward: await getNextReward(interaction, contractData.progressionLevelReached),
+        nextReward: await getNextReward(interaction, contractData.progressionLevelReached, battlepassInfo),
         season_days_left: season_days_left,
-        totalxp: totalxp.toLocaleString(),
-        xpneeded: (await calculate_level_xp(contractData.progressionLevelReached + 1) - contractData.progressionTowardsNextLevel).toLocaleString(),
-        totalxpneeded: Math.max(0, totalxpneeded).toLocaleString(),
-        weeklyxp: weeklyxp.toLocaleString(),
-        spikerushneeded: Math.max(0, Math.ceil(totalxpneeded / spikerush_xp)).toLocaleString(),
-        normalneeded: Math.max(0, Math.ceil(totalxpneeded / average_unrated_xp)).toLocaleString(),
-        spikerushneededwithweeklies: Math.max(0, Math.ceil((totalxpneeded - weeklyxp) / spikerush_xp)).toLocaleString(),
-        normalneededwithweeklies: Math.max(0, Math.ceil((totalxpneeded - weeklyxp) / average_unrated_xp)).toLocaleString(),
-        dailyxpneeded: Math.max(0, Math.ceil(totalxpneeded / season_days_left)).toLocaleString(),
-        weeklyxpneeded: Math.max(0, Math.ceil(totalxpneeded / season_weeks_left)).toLocaleString(),
-        dailyxpneededwithweeklies: Math.max(0, Math.ceil((totalxpneeded - weeklyxp) / season_days_left)).toLocaleString(),
-        weeklyxpneededwithweeklies: Math.max(0, Math.ceil((totalxpneeded - weeklyxp) / season_weeks_left)).toLocaleString()
+        totalxp: totalxp.toLocaleString("en-US"),
+        xpneeded: (await calculate_level_xp(contractData.progressionLevelReached + 1) - contractData.progressionTowardsNextLevel).toLocaleString("en-US"),
+        totalxpneeded: Math.max(0, totalxpneeded).toLocaleString("en-US"),
+        weeklyxp: weeklyxp.toLocaleString("en-US"),
+        spikerushneeded: Math.max(0, Math.ceil(totalxpneeded / spikerush_xp)).toLocaleString("en-US"),
+        normalneeded: Math.max(0, Math.ceil(totalxpneeded / average_unrated_xp)).toLocaleString("en-US"),
+        spikerushneededwithweeklies: Math.max(0, Math.ceil((totalxpneeded - weeklyxp) / spikerush_xp)).toLocaleString("en-US"),
+        normalneededwithweeklies: Math.max(0, Math.ceil((totalxpneeded - weeklyxp) / average_unrated_xp)).toLocaleString("en-US"),
+        dailyxpneeded: Math.max(0, Math.ceil(totalxpneeded / season_days_left)).toLocaleString("en-US"),
+        weeklyxpneeded: Math.max(0, Math.ceil(totalxpneeded / season_weeks_left)).toLocaleString("en-US"),
+        dailyxpneededwithweeklies: Math.max(0, Math.ceil((totalxpneeded - weeklyxp) / season_days_left)).toLocaleString("en-US"),
+        weeklyxpneededwithweeklies: Math.max(0, Math.ceil((totalxpneeded - weeklyxp) / season_weeks_left)).toLocaleString("en-US")
     };
 };
 
@@ -236,26 +197,16 @@ const getWeeklyXP = async (userMissionsObj) => {
     return xp
 }
 
+// returns null if Riot didn't say
 const getBattlepassPurchase = async (id) => {
-    const authSuccess = await authUser(id);
-    if (!authSuccess.success)
-        return authSuccess;
-
     const user = getUser(id);
     console.log(`Fetching battlepass purchases for ${user.username}...`);
 
     const data = await getEntitlements(user, "f85cb6f7-33e5-4dc8-b609-ec7212301948", "battlepass");
-    if(!data.success) return false;
+    if(!data.success) return null;
 
     const battlepassInfo = await getBattlepassInfo();
-
-    for (let entitlement of data.entitlements.Entitlements) {
-        if (entitlement.ItemID === battlepassInfo.uuid) {
-            return true;
-        }
-    }
-
-    return false;
+    return data.entitlements.Entitlements.some(entitlement => entitlement.ItemID === battlepassInfo.uuid);
 }
 
 export const renderBattlepassProgress = async (interaction, targetId=interaction.user.id) => {

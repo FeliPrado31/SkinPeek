@@ -9,6 +9,7 @@ fromDiscordJs("@discordjs/rest").DefaultRestOptions.api = process.env.FAKE_DISCO
 
 const VP = "85ad13f7-3d1b-5128-9eb2-7cd8ee0b5741", KC = "85ca954a-41f2-ce94-9b45-8ca3dd39a00d";
 const SKIN = "e7c63390-eda7-46e0-bb7a-a6abdacd2433", SPRAY = "d5f120f8-ff8c-4aac-92ea-f2b5acbe9475";
+const FLEX = "03a572de-4234-31ed-d344-ababa488f981";
 const uuid = (n) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 const names = (name) => ({"en-US": name, "es-ES": `${name} ES`, "es-MX": `${name} MX`});
 const image = (path) => `https://media.valorant-api.com/${path}/displayicon.png`;
@@ -36,11 +37,21 @@ const responses = {
     "valorant-api.com/v1/sprays": {status: 200, data: [{uuid: uuid(20), displayName: names("Spray"), displayIcon: image("sprays/20")}]},
     "valorant-api.com/v1/seasons": {status: 200, data: [{uuid: uuid(70), type: "EAresSeasonType::Act", startTime: "2026-01-01T00:00:00Z", endTime: "2099-01-01T00:00:00Z"}]},
     "valorant-api.com/v1/contracts": {status: 200, data: [{uuid: uuid(71), content: {relationType: "Season", relationUuid: uuid(70), chapters: []}}]},
+    "valorant-api.com/v1/buddies": {status: 200, data: [{uuid: uuid(80), displayName: names("Buddy"), levels: [{uuid: uuid(81), displayIcon: image("buddies/81")}]}]},
+    "valorant-api.com/v1/playercards": {status: 200, data: [{uuid: uuid(82), displayName: names("Card"), smallArt: image("cards/82")}]},
+    "valorant-api.com/v1/playertitles": {status: 200, data: [{uuid: uuid(83), displayName: names("Title"), titleText: null}]},
+    "valorant-api.com/v1/flex": {status: 200, data: [{uuid: uuid(84), displayName: names("Flex"), displayIcon: image("flex/84")}]},
     "valorant-api.com/": {status: 200, data: []},
     "/store/v3/storefront/": {
-        SkinsPanelLayout: {SingleItemOffers: [1, 2, 3, 4].map(uuid), SingleItemOffersRemainingDurationInSeconds: 40000},
+        SkinsPanelLayout: {
+            SingleItemOffers: [1, 2, 3, 4].map(uuid),
+            SingleItemStoreOffers: [1, 2, 3, 4].map(n => ({OfferID: uuid(n), Cost: {[VP]: 1775}})),
+            SingleItemOffersRemainingDurationInSeconds: 40000
+        },
         AccessoryStore: {
-            AccessoryStoreOffers: [{Offer: {Cost: {[KC]: 4000}, Rewards: [{ItemTypeID: SPRAY, ItemID: uuid(20), Quantity: 1}]}, ContractID: uuid(71)}],
+            AccessoryStoreOffers: [{Offer: {Cost: {[KC]: 4000}, Rewards: [{ItemTypeID: SPRAY, ItemID: uuid(20), Quantity: 1}]}, ContractID: uuid(71)},
+                {Offer: {Cost: {[KC]: 5000}, Rewards: [{ItemTypeID: FLEX, ItemID: uuid(84), Quantity: 1}]}, ContractID: uuid(71)},
+                {Offer: {Cost: {[KC]: 6000}, Rewards: [{ItemTypeID: FLEX, ItemID: uuid(999), Quantity: 1}]}, ContractID: uuid(71)}],
             AccessoryStoreRemainingDurationInSeconds: 90000
         },
         FeaturedBundle: {Bundles: [bundle(30), bundle(31)]},

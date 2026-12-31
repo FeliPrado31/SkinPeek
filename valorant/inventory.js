@@ -1,4 +1,4 @@
-import {fetch, isMaintenance, userRegion, WeaponTypeUuid} from "../misc/util.js";
+import {fetch, isMaintenance, parseJson, userRegion, WeaponTypeUuid} from "../misc/util.js";
 import {authUser, discardTokens, getUser} from "./auth.js";
 import {authFailureMessage, basicEmbed, skinCollectionSingleEmbed, collectionOfWeaponEmbed} from "../discord/embed.js";
 import config from "../misc/config.js";
@@ -16,14 +16,17 @@ export const getEntitlements = async (user, itemTypeId, itemType="item") => {
         }
     });
 
-    console.assert(req.statusCode === 200, `Valorant ${itemType} entitlements code is ${req.statusCode}!`, req);
-
-    const json = JSON.parse(req.body);
+    const json = parseJson(req.body);
     if (json.httpStatus === 400 && json.errorCode === "BAD_CLAIMS") {
         discardTokens(user);
         return { success: false, temporary: true };
     } else if (isMaintenance(json))
         return { success: false, maintenance: true };
+
+    if (!Array.isArray(json.Entitlements)) {
+        console.error(`Riot didn't return the ${itemType} of a user! Status code ${req.statusCode}, error ${json.errorCode}`);
+        return { success: false, temporary: true };
+    }
 
     return {
         success: true,
@@ -81,10 +84,7 @@ const fetchPlayerData = async (user, service, name) => {
         }
     });
 
-    let json = {};
-    try {
-        json = JSON.parse(req.body);
-    } catch {} // error pages are not always JSON
+    const json = parseJson(req.body);
 
     if(json.httpStatus === 400 && json.errorCode === "BAD_CLAIMS") {
         discardTokens(user);

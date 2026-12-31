@@ -1,6 +1,7 @@
 {
   "translation_by": "Put your name here if translating :)",
   "error":{
+    "PROFILE_UNAVAILABLE": "**Profiles aren't working right now.** It's not your fault. Try again in a few minutes.",
     "NOT_SAVED_YET": "**This change isn't saved yet**, because the bot can't reach its database. It will keep trying, but check again later and repeat the command if needed.",
     "NOT_REGISTERED": "**You're not registered with the bot!** Try `/cookies`.",
     "NOT_REGISTERED_OTHER": "**That user is not registered with the bot!**",
@@ -50,10 +51,18 @@
     "GENERIC_ERROR": ":no_entry_sign: **There was an error trying to do that!** I blame Riot.\n`{e}`",
     "NOT_A_NUMBER": "This is not a number, please enter a valid number.",
     "INVALID_PAGE_NUMBER": "Invalid page number, please enter a value between **1 - {max}**",
-    "NO_MATCH_DATA": "No {m} matches was found, maybe it's time to queue up?",
+    "NO_MATCH_DATA": "**No ranked matches found.** Play one and come back!",
     "WAIT_FOR_PREVIUS_REQUEST": "We're still working on your previous request, please wait a moment before trying again!"
   },
   "info":{
+    "UNKNOWN_ITEM": "New item (I don't know its name yet)",
+    "NO_BUNDLES": "**There are no featured bundles right now.** Try again later.",
+    "NO_EQUIPPED_SKIN": "I'll see it after you open the game",
+    "NO_SKINS_FOR_WEAPON": "No skins for this weapon yet, only the default one:",
+    "COLLECTION_UNKNOWN_PRICES": "Not counting {n} whose price I don't know",
+    "ALERT_REMOVED_BUTTON": "Removed",
+    "ACCOUNT_SIGNED_OUT": "🔒 Signed out. Use `/cookies` to sign in",
+    "UNRANKED": "Unranked",
     "SHOP_HEADER": "Daily shop for **{u}** (new shop <t:{t}:R>)",
     "ACCESSORY_SHOP_HEADER": "Accessory shop for **{u}** (new shop <t:{t}:R>)",
     "BUNDLE_HEADER": "Featured bundle: **{b}**",
@@ -124,7 +133,7 @@
     "STATS_CHOICE": "Which skin would you like to see the stats of?",
     "COLLECTION_HEADER": "**{u}**'s Skin Collection:",
     "COLLECTION_WEAPON_HEADER": "**{u}**'s {w} Collection *(page **{p}** of **{t}**)*",
-    "COLLECTION_VALUE": "Skins Value:",
+    "COLLECTION_VALUE": "Value of the equipped skins:",
     "COLLECTION_VIEW_IMAGES": "View images",
     "COLLECTION_VIEW_ALL": "View all",
     "ACCOUNT_SWITCHED": "Switched to account number **{n}. {u}**",
@@ -135,7 +144,7 @@
     "SWITCH_DESIGN_BUTTON": "Switch design",
     "ACCESSORY_SHOP_SWITCH_BUTTON": "Accessory shop",
     "DAILY_SHOP_SWITCH_BUTTON": "Skin shop",
-    "NIGHT_MARKET_BUTTON": "Night.Market",
+    "NIGHT_MARKET_BUTTON": "Night Market",
     "BATTLEPASS_BUTTON": "Battlepass",
     "COLLECTION_BUTTON": "Collection",
     "COMPETITIVE_HISTORY_BUTTON": "Competitive Match History",
@@ -156,6 +165,10 @@
     "PROFILE_PEAK_RANK": "Peak Rank"
   },
   "battlepass": {
+    "UNAVAILABLE": "**I can't see a battlepass for you right now.** Play a game in this act and try again. If an act just ended, wait for the new one.",
+    "TITLE": "Title",
+    "FLEX": "Flex",
+    "OTHER": "Other",
     "CALCULATIONS_TITLE": "\uD83D\uDCC8 Battlepass Calculation",
     "FINISHED": "\uD83C\uDF89 Congratulations, you've finished the battlepass!",
     "TIER_HEADER": "**{u}**'s battlepass tier:",
@@ -215,7 +228,7 @@
     "RANKED_RATING": "RR",
     "AVERAGE_DAMAGE_ROUND": "Adr",
     "AVERAGE_COMBAT_SCORE": "Acs",
-    "HS_PERCENT": "HS%",
-    "PERCENT": "%{v}"
+    "HS_PERCENT": "HS",
+    "PERCENT": "{v}%"
   }
 }

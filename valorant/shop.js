@@ -8,6 +8,8 @@ import {
     getPuuid,
     isMaintenance, isSameDay,
     userRegion,
+    writeFileAtomic,
+    parseJson,
     riotClientHeaders,
 } from "../misc/util.js";
 import { addBundleData, addPrices, getSkin, getSkinFromSkinUuid } from "./cache.js";
@@ -35,9 +37,7 @@ export const getShop = async (id, account = null, retry = true) => {
         },
         body: JSON.stringify({})
     });
-    console.assert(req.statusCode === 200, `Valorant skins offers code is ${req.statusCode}!`);
-
-    const json = JSON.parse(req.body);
+    const json = parseJson(req.body);
     if (json.httpStatus === 400 && json.errorCode === "BAD_CLAIMS") {
         discardTokens(user);
         return retry ? await getShop(id, account, false) : { success: false, temporary: true };
@@ -62,10 +62,11 @@ export const getShop = async (id, account = null, retry = true) => {
 
     // save bundle data & prices
     addPrices(json.SkinsPanelLayout.SingleItemStoreOffers);
-    Promise.all(json.FeaturedBundle.Bundles.map(rawBundle => formatBundle(rawBundle))).then(async bundles => {
-        for (const bundle of bundles)
-            await addBundleData(bundle);
-    });
+    try {
+        for (const rawBundle of json.FeaturedBundle?.Bundles || []) await addBundleData(await formatBundle(rawBundle));
+    } catch (e) {
+        console.error("Could not save the bundles!", e);
+    }
 
     return { success: true, shop: json };
 }
@@ -81,16 +82,7 @@ export const getOffers = async (id, account = null, forAlerts = false) => {
         success: true,
         offers: resp.shop.SkinsPanelLayout.SingleItemOffers,
         expires: Math.floor(Date.now() / 1000) + resp.shop.SkinsPanelLayout.SingleItemOffersRemainingDurationInSeconds,
-        accessory: {
-            offers: (resp.shop.AccessoryStore.AccessoryStoreOffers || []).map(rawAccessory => {
-                return {
-                    cost: rawAccessory.Offer.Cost["85ca954a-41f2-ce94-9b45-8ca3dd39a00d"],
-                    rewards: rawAccessory.Offer.Rewards,
-                    contractID: rawAccessory.ContractID
-                }
-            }),
-            expires: Math.floor(Date.now() / 1000) + resp.shop.AccessoryStore.AccessoryStoreRemainingDurationInSeconds
-        }
+        accessory: formatAccessories(resp.shop.AccessoryStore)
     };
     return forAlerts ? offers : await easterEggOffers(id, account, offers);
 }
@@ -102,7 +94,7 @@ export const getBundles = async (id, account = null) => {
     const resp = await getShop(id, account);
     if (!resp.success) return resp;
 
-    const formatted = await Promise.all(resp.shop.FeaturedBundle.Bundles.map(rawBundle => formatBundle(rawBundle)));
+    const formatted = await Promise.all((resp.shop.FeaturedBundle?.Bundles || []).map(rawBundle => formatBundle(rawBundle)));
 
     return { success: true, bundles: formatted };
 }
@@ -137,13 +129,16 @@ export const getBalance = async (id, account = null, retry = true) => {
             ...riotClientHeaders(),
         }
     });
-    console.assert(req.statusCode === 200, `Valorant balance code is ${req.statusCode}!`, req);
-
-    const json = JSON.parse(req.body);
+    const json = parseJson(req.body);
     if (json.httpStatus === 400 && json.errorCode === "BAD_CLAIMS") {
         discardTokens(user);
         return retry ? await getBalance(id, account, false) : { success: false, temporary: true };
     } else if (isMaintenance(json)) return { success: false, maintenance: true };
+
+    if (!json.Balances) {
+        console.error(`Riot didn't return a balance! Status code ${req.statusCode}, error ${json.errorCode}`);
+        return { success: false, temporary: true };
+    }
 
     return {
         success: true,
@@ -158,18 +153,36 @@ export const getNextNightMarketTimestamp = async () => {
     // only fetch every 5 minutes
     if (nextNMTimestampUpdated > Date.now() - 5 * 60 * 1000) return nextNMTimestamp;
 
-    // thx Mistral for maintaining this!
-    const req = await fetch("https://gist.githubusercontent.com/mistralwz/17bb10db4bb77df5530024bcb0385042/raw/nmdate.txt");
+    nextNMTimestampUpdated = Date.now(); // even if it fails, don't try again right away
+    try {
+        // thx Mistral for maintaining this!
+        const req = await fetch("https://gist.githubusercontent.com/mistralwz/17bb10db4bb77df5530024bcb0385042/raw/nmdate.txt");
 
-    const [timestamp] = req.body.split("\n");
-    nextNMTimestamp = parseInt(timestamp);
-    if (isNaN(nextNMTimestamp) || nextNMTimestamp < Date.now() / 1000) nextNMTimestamp = null;
+        nextNMTimestamp = parseInt(req.statusCode === 200 ? req.body : "");
+    } catch (e) {
+        console.error("Could not find out when the next Night Market is!", e.message);
+    }
+    if (!(nextNMTimestamp > Date.now() / 1000)) nextNMTimestamp = null;
 
-    nextNMTimestampUpdated = Date.now();
     return nextNMTimestamp;
 }
 
-export let NMTimestamp = null;
+let nightMarketEnd = null;
+
+/** Whether there is a Night Market now. Everyone has it at the same time, so it's enough if one user had it */
+export const isThereANM = () => {
+    if (nightMarketEnd === null) { // the bot just started
+        nightMarketEnd = 0;
+        try {
+            for (const file of fs.readdirSync("data/shopCache")) {
+                const cached = parseJson(fs.readFileSync("data/shopCache/" + file, "utf-8"));
+                if (cached.night_market?.expires > nightMarketEnd) nightMarketEnd = cached.night_market.expires;
+            }
+        } catch { } // nothing was cached yet
+    }
+    return nightMarketEnd > Date.now() / 1000;
+}
+
 /** Shop cache format:
  * {
  *     offers: {
@@ -214,8 +227,7 @@ export const getShopCache = (puuid, target = "offers", print = true) => {
         let expiresTimestamp;
         if (target === "offers") expiresTimestamp = shopCache[target].expires;
         else if (target === "night_market") expiresTimestamp = shopCache[target] ? shopCache[target].expires : getMidnightTimestamp(shopCache.timestamp);
-        else if (target === "bundles") expiresTimestamp = Math.min(...shopCache.bundles.map(bundle => bundle.expires), get9PMTimetstamp(Date.now()));
-        else if (target === "all") expiresTimestamp = Math.min(shopCache.offers.expires, ...shopCache.bundles.map(bundle => bundle.expires), get9PMTimetstamp(Date.now()), shopCache.night_market.expires);
+        else if (target === "bundles") expiresTimestamp = Math.min(...shopCache.bundles.map(bundle => bundle.expires), next9PMTimestamp(shopCache.timestamp));
         else console.error("Invalid target for shop cache! " + target);
 
         if (Date.now() / 1000 > expiresTimestamp) return null;
@@ -229,26 +241,24 @@ export const getShopCache = (puuid, target = "offers", print = true) => {
     return null;
 }
 
-const addShopCache = (puuid, shopJson) => {
-    if (!config.useShopCache) return;
+const formatAccessories = (store) => ({
+    offers: (store?.AccessoryStoreOffers || []).map(rawAccessory => ({
+        cost: rawAccessory.Offer.Cost["85ca954a-41f2-ce94-9b45-8ca3dd39a00d"],
+        rewards: rawAccessory.Offer.Rewards,
+        contractID: rawAccessory.ContractID
+    })),
+    expires: Math.floor(Date.now() / 1000) + (store?.AccessoryStoreRemainingDurationInSeconds || 0)
+});
 
+const addShopCache = (puuid, shopJson) => {
     const now = Date.now();
     const shopCache = {
         offers: {
             offers: shopJson.SkinsPanelLayout.SingleItemOffers,
             expires: Math.floor(now / 1000) + shopJson.SkinsPanelLayout.SingleItemOffersRemainingDurationInSeconds,
-            accessory: {
-                offers: (shopJson.AccessoryStore.AccessoryStoreOffers || []).map(rawAccessory => {
-                    return {
-                        cost: rawAccessory.Offer.Cost["85ca954a-41f2-ce94-9b45-8ca3dd39a00d"],
-                        rewards: rawAccessory.Offer.Rewards,
-                        contractID: rawAccessory.ContractID
-                    }
-                }),
-                expires: Math.floor(now / 1000) + shopJson.AccessoryStore.AccessoryStoreRemainingDurationInSeconds
-            }
+            accessory: formatAccessories(shopJson.AccessoryStore)
         },
-        bundles: shopJson.FeaturedBundle.Bundles.map(rawBundle => {
+        bundles: (shopJson.FeaturedBundle?.Bundles || []).map(rawBundle => {
             return {
                 uuid: rawBundle.DataAssetID,
                 expires: Math.floor(now / 1000) + rawBundle.DurationRemainingInSeconds,
@@ -258,12 +268,16 @@ const addShopCache = (puuid, shopJson) => {
         timestamp: now
     }
 
-    if (shopJson.BonusStore) NMTimestamp = now
+    if (shopCache.night_market) nightMarketEnd = shopCache.night_market.expires;
+    if (!config.useShopCache) return;
 
-    fs.mkdirSync("data/shopCache", {recursive: true});
-    fs.writeFileSync("data/shopCache/" + puuid + ".json", JSON.stringify(shopCache, null, 2));
-
-    console.log(`Added shop cache for user ${discordTag(puuid)}`);
+    try {
+        fs.mkdirSync("data/shopCache", {recursive: true});
+        writeFileAtomic("data/shopCache/" + puuid + ".json", JSON.stringify(shopCache, null, 2));
+        console.log(`Added shop cache for user ${discordTag(puuid)}`);
+    } catch (e) {
+        console.error("Could not save a shop!", e);
+    }
 }
 
 const getMidnightTimestamp = (timestamp) => {
@@ -271,9 +285,9 @@ const getMidnightTimestamp = (timestamp) => {
     return Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate(), 23, 59, 59, 999) / 1000;
 }
 
-const get9PMTimetstamp = (timestamp) => { // new bundles appear at 9PM UTC
+const next9PMTimestamp = (timestamp) => { // new bundles appear at 9PM UTC
     const date = new Date(timestamp);
-    return Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate(), 20, 59, 59, 999) / 1000;
+    return Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate() + (date.getUTCHours() >= 21 ? 1 : 0), 20, 59, 59, 999) / 1000;
 }
 
 

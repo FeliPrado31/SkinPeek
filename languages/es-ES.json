@@ -1,6 +1,7 @@
 {
     "translation_by": "Rxven <3",
     "error":{
+      "PROFILE_UNAVAILABLE": "**Los perfiles no funcionan ahora.** No es culpa tuya. Inténtalo de nuevo en unos minutos.",
       "NOT_SAVED_YET": "**Este cambio aún no se ha guardado**, porque el bot no puede conectar con su base de datos. Lo seguirá intentando, pero compruébalo más tarde y repite el comando si hace falta.",
       "NOT_REGISTERED": "**¡No estás registrado con el bot!** Prueba `/cookies`.",
       "INVALID_COOKIES": "**¡Eso no funcionó!** Copia el valor de la cookie `ssid` de auth.riotgames.com y pégalo en `/cookies`. Si sigue fallando, vuelve a iniciar sesión en Riot para obtener una nueva.",
@@ -36,6 +37,14 @@
       "GENERIC_ERROR": ":no_entry_sign: ** ¡Hubo un error al intentar hacer eso! ** Culpo a Riot.\n`{e}`"
     },
     "info":{
+      "UNKNOWN_ITEM": "Artículo nuevo (aún no sé su nombre)",
+      "NO_BUNDLES": "**No hay paquetes destacados ahora.** Vuelve a intentarlo más tarde.",
+      "NO_EQUIPPED_SKIN": "Lo veré cuando abras el juego",
+      "NO_SKINS_FOR_WEAPON": "Aún no hay skins para esta arma, solo la básica:",
+      "COLLECTION_UNKNOWN_PRICES": "Sin contar {n} cuyo precio no conozco",
+      "ALERT_REMOVED_BUTTON": "Eliminada",
+      "ACCOUNT_SIGNED_OUT": "🔒 Sesión cerrada. Usa `/cookies` para entrar",
+      "UNRANKED": "Sin rango",
       "SHOP_HEADER": "Tienda diaria de **{u}** (cambia <t:{t}:R>)",
       "ACCESSORY_SHOP_HEADER": "Tienda de accesorios de **{u}** (cambia <t:{t}:R>)",
       "BUNDLE_HEADER": "Paquete destacado: **{b}**",
@@ -100,6 +109,10 @@
       "UNHANDLED_COMMAND": "¡Eres un mago Harry!"
     },
     "battlepass": {
+      "UNAVAILABLE": "**No veo un pase de batalla tuyo ahora.** Juega una partida de este acto y vuelve a intentarlo. Si acaba de terminar un acto, espera al nuevo.",
+      "TITLE": "Título",
+      "FLEX": "Flex",
+      "OTHER": "Otro",
       "CALCULATIONS_TITLE": "\uD83D\uDCC8 Cálculo del pase de batalla",
       "FINISHED": "\uD83C\uDF89 Congratulations, you've finished the battlepass!",
       "TIER_HEADER": "{u}'s nivel de pase de batalla:",

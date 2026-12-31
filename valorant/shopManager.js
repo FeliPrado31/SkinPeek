@@ -1,8 +1,7 @@
-import {isToday} from "../misc/util.js";
 import {VPEmoji, KCEmoji} from "../discord/emoji.js";
 import {renderBundles, renderNightMarket, renderOffers, renderAccessoryOffers} from "../discord/embed.js";
 import {getUser} from "./auth.js";
-import {getBundles, getNightMarket, getOffers, NMTimestamp} from "./shop.js";
+import {getBundles, getNightMarket, getOffers} from "./shop.js";
 
 export const fetchShop = async (interaction, user, targetId=interaction.user.id, accessory = null) => {
     // start uploading emoji now
@@ -19,15 +18,6 @@ export const fetchShop = async (interaction, user, targetId=interaction.user.id,
         return await renderAccessoryOffers(shop, interaction, user, await KCEmojiPromise, targetId)
     }
     
-}
-
-export const isThereANM = () => {
-    if(!NMTimestamp)return false;
-    if(isToday(NMTimestamp))return true;
-    else {
-        //NMTimestamp = null; not working, waiting for fix.
-        return false;
-    }
 }
 
 export const fetchBundles = async (interaction) => {

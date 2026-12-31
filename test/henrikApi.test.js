@@ -30,9 +30,9 @@ test("sends the key and returns the data", async () => {
 
 test("returns the API's errors, even if they aren't JSON", async () => {
     respondWith('{"errors": [{"message": "Not found"}]}', 404);
-    assert.deepEqual((await call()).error, {message: "Not found"});
+    assert.deepEqual((await call()).error, {message: "Not found", notFound: true});
     respondWith("<html>", 502);
-    assert.deepEqual((await call()).error, {message: "HTTP 502"});
+    assert.deepEqual((await call()).error, {message: "HTTP 502", notFound: false});
 });
 
 test("stops when HenrikDev says there is nothing left, until it resets", async () => {
@@ -92,9 +92,32 @@ test("the match history joins the matches with their rank changes", async () => 
     const player = {puuid: id, team: "Red", character: "Jett", damage_made: 3000, assets: {agent: {small: "a"}}, stats: {headshots: 1, bodyshots: 2, legshots: 1, score: 4000, kills: 20, deaths: 10, assists: 3}};
     const match = {metadata: {matchid: "m", map: "Bind", rounds_played: 20}, players: {all_players: [player]}, teams: {red: {rounds_won: 13, rounds_lost: 7}}};
     fetch = mock.method(globalThis, "fetch", async (url) => new Response(JSON.stringify({data: url.includes("mmr-history") ? [{match_id: "m", mmr_change_to_last_game: 18, images: {large: "i"}}] : [match]})));
-    const {data} = await fetchMatchHistory(null, user());
+    const {data} = await fetchMatchHistory(user());
     assert.equal(data[0].player.mmr, "+18");
     assert.equal(data[0].player.kd, "2.0");
-    await fetchMatchHistory(null, user());
+    await fetchMatchHistory(user());
     assert.equal(fetch.mock.callCount(), 2);
+});
+
+test("someone who never played ranked still has a profile", async () => {
+    fetch = mock.method(globalThis, "fetch", async (url) => url.includes("/account/")
+        ? new Response(JSON.stringify({data: {name: "Test", tag: "EUW", account_level: 5}}))
+        : new Response(JSON.stringify({errors: [{message: "Not found"}]}), {status: 404}));
+    const info = await getAccountInfo(user());
+    assert.ok(info.success);
+    const {embeds} = await renderProfile({user: {id: "1"}}, info, "1");
+    assert.equal(embeds[0].author.name, "Unranked");
+    assert.doesNotMatch(JSON.stringify(embeds), /undefined|null|NaN/);
+    assert.deepEqual(await fetchMatchHistory(user()), {success: false, empty: true});
+});
+
+test("a match without shots, deaths or a rank change has no strange numbers", async () => {
+    const id = user().puuid;
+    const player = {puuid: id, team: "Red", character: "Jett", damage_made: 0, stats: {headshots: 0, bodyshots: 0, legshots: 0, score: 0, kills: 0, deaths: 0, assists: 0}};
+    const match = {metadata: {matchid: "m", map: "Bind", rounds_played: 0}, players: {all_players: [player]}, teams: null};
+    const other = {...match, players: {all_players: []}};
+    fetch = mock.method(globalThis, "fetch", async (url) => new Response(JSON.stringify({data: url.includes("mmr-history") ? null : [match, other]})));
+    const {data} = await fetchMatchHistory(user());
+    assert.equal(data.length, 1);
+    assert.doesNotMatch(JSON.stringify(data), /undefined|NaN|Infinity/);
 });

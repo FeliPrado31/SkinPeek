@@ -2,6 +2,7 @@ import {
     getBuddy,
     getBundle,
     getCard,
+    getFlex,
     getSkin,
     getSkinFromSkinUuid,
     getSpray,
@@ -14,18 +15,17 @@ import {
     itemTypes,
     removeAlertActionRow,
     removeAlertButton,
-    fetchChannel, isDefaultSkin, WeaponTypeUuid, ordinalSuffix
+    fetchChannel, isDefaultSkin, WeaponTypeUuid, ordinalSuffix, unknownItem
 } from "../misc/util.js";
 import config from "../misc/config.js";
-import {DEFAULT_VALORANT_LANG, discToValLang, l, s, hideUsername} from "../misc/languages.js";
+import {DEFAULT_VALORANT_LANG, valorantLanguage, l, s, hideUsername} from "../misc/languages.js";
 import {ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder, MessageFlags, StringSelectMenuBuilder, StringSelectMenuOptionBuilder} from "discord.js";
 import {getStatsFor} from "../misc/stats.js";
 import {getUser} from "../valorant/auth.js";
 import {readUserJson, removeDupeAccounts, updateAccount} from "../valorant/accountSwitcher.js";
 import {getSetting, humanifyValue, settingIsVisible, settingName} from "../misc/settings.js";
 import {VPEmoji} from "./emoji.js";
-import {getNextNightMarketTimestamp, getShopCache} from "../valorant/shop.js";
-import {isThereANM} from "../valorant/shopManager.js";
+import {getNextNightMarketTimestamp, getShopCache, isThereANM} from "../valorant/shop.js";
 
 export const VAL_COLOR_1 = 0xFD4553;
 export const VAL_COLOR_2 = 0x202225;
@@ -76,10 +76,24 @@ export const skinChosenEmbed = async (interaction, skin) => {
     return {
         description: description,
         color: VAL_COLOR_1,
-        thumbnail: {
-            url: skin.icon
-        }
+        thumbnail: image(skin.icon)
     }
+}
+
+// adds the notice of the bot's owner, if there is one
+const addNotice = (embeds, user) => {
+    // users shouldn't see the same notice twice
+    if(!config.notice || !user || config.onlyShowNoticeOnce && user.lastNoticeSeen === config.notice) return;
+
+    try {
+        // the notice can either be just a simple string, or a raw JSON embed data object
+        if(typeof config.notice === "string" && !config.notice.startsWith('{')) embeds.push(basicEmbed(config.notice));
+        else embeds.push(EmbedBuilder.from(typeof config.notice === "string" ? JSON.parse(config.notice) : config.notice).toJSON());
+    } catch(e) {
+        return console.error("The notice in the config is not valid!", e);
+    }
+
+    updateAccount(user.id, user.puuid, account => account.lastNoticeSeen = config.notice);
 }
 
 export const renderOffers = async (shop, interaction, valorantUser, VPemoji, otherId=null) => {
@@ -111,26 +125,12 @@ export const renderOffers = async (shop, interaction, valorantUser, VPemoji, oth
 
     for(const uuid of shop.offers) {
         const skin = await getSkin(uuid);
-        const price = isDefaultSkin(skin) ? "0" : skin.price; // force render price for defaults
-        const embed = await skinEmbed(skin.uuid, price, interaction, VPemoji);
+        const price = skin && isDefaultSkin(skin) ? "0" : skin?.price; // force render price for defaults
+        const embed = await skinEmbed(uuid, price, interaction, VPemoji);
         embeds.push(embed);
     }
 
-    // show notice if there is one
-    if(config.notice && valorantUser) {
-        // users shouldn't see the same notice twice
-        if(!config.onlyShowNoticeOnce || valorantUser.lastNoticeSeen !== config.notice) {
-
-            // the notice can either be just a simple string, or a raw JSON embed data object
-            if(typeof config.notice === "string") {
-                if(config.notice.startsWith('{')) embeds.push(EmbedBuilder.from(JSON.parse(config.notice)).toJSON());
-                else embeds.push(basicEmbed(config.notice));
-            }
-            else embeds.push(EmbedBuilder.from(config.notice).toJSON());
-
-            updateAccount(valorantUser.id, valorantUser.puuid, account => account.lastNoticeSeen = config.notice);
-        }
-    }
+    addNotice(embeds, valorantUser);
 
     let components;
     if(forOtherUser && !getSetting(otherId, "othersCanUseAccountButtons")) {
@@ -186,8 +186,12 @@ export const renderAccessoryOffers = async (shop, interaction, valorantUser, KCe
                 case "de7caa6b-adf7-4588-bbd1-143831e786c6": //titles
                     embeds.push(await titleEmbed(reward.ItemID, offer.cost, interaction, KCemoji))
                     break;
+                case itemTypes.FLEX:
+                    embeds.push(await flexEmbed(reward.ItemID, offer.cost, interaction, KCemoji))
+                    break;
                 default:
-                    console.log(reward.ItemTypeID);
+                    console.error(`Unknown item type in the accessory shop: ${reward.ItemTypeID}`);
+                    embeds.push({...basicEmbed(priceDescription(KCemoji, offer.cost)), title: s(interaction).info.UNKNOWN_ITEM});
             }
         }
     }
@@ -197,21 +201,7 @@ export const renderAccessoryOffers = async (shop, interaction, valorantUser, KCe
         embeds.push(basicEmbed(s(interaction).info.NO_MORE_ACCESSORIES));
     }
 
-    // show notice if there is one
-    if(config.notice && valorantUser) {
-        // users shouldn't see the same notice twice
-        if(!config.onlyShowNoticeOnce || valorantUser.lastNoticeSeen !== config.notice) {
-
-            // the notice can either be just a simple string, or a raw JSON embed data object
-            if(typeof config.notice === "string") {
-                if(config.notice.startsWith('{')) embeds.push(EmbedBuilder.from(JSON.parse(config.notice)).toJSON());
-                else embeds.push(basicEmbed(config.notice));
-            }
-            else embeds.push(EmbedBuilder.from(config.notice).toJSON());
-
-            updateAccount(valorantUser.id, valorantUser.puuid, account => account.lastNoticeSeen = config.notice);
-        }
-    }
+    addNotice(embeds, valorantUser);
 
     let components = switchAccountButtons(interaction, "accessoryshop", true, "accessory", id);
 
@@ -249,10 +239,13 @@ export const getSkinLevels = async (offers, interaction, nightmarket = false) =>
 export const renderBundles = async (bundles, interaction, VPemoji) => {
     if(!bundles.success) return authFailureMessage(interaction, bundles, s(interaction).error.AUTH_ERROR_BUNDLES);
 
-    bundles = bundles.bundles;
+    // the list has the names and images, and the shop has when they expire
+    bundles = await Promise.all(bundles.bundles.map(async ({uuid, expires}) => ({...await getBundle(uuid) || unknownItem(interaction), expires})));
+
+    if(bundles.length === 0) return {embeds: [basicEmbed(s(interaction).info.NO_BUNDLES)]};
 
     if(bundles.length === 1) {
-        const bundle = await getBundle(bundles[0].uuid);
+        const [bundle] = bundles;
 
         const renderedBundle = await renderBundle(bundle, interaction, VPemoji, false);
         const titleEmbed = renderedBundle.embeds[0];
@@ -270,45 +263,44 @@ export const renderBundles = async (bundles, interaction, VPemoji) => {
 
     const buttons = [];
 
-    for(const bundleData of bundles) {
-        const bundle = await getBundle(bundleData.uuid);
-
+    for(const bundle of bundles) {
         const subName = bundle.subNames ? l(bundle.subNames, interaction) + "\n" : "";
         const slantedDescription = bundle.descriptions ? "*" + l(bundle.descriptions, interaction) + "*\n" : "";
         const embed = {
             title: s(interaction).info.BUNDLE_NAME.f({b: l(bundle.names, interaction)}),
-            description: `${subName}${slantedDescription}${VPemoji} **${bundle.price || s(interaction).info.FREE}** - ${s(interaction).info.EXPIRES.f({t:bundle.expires})}`,
+            description: `${subName}${slantedDescription}${bundlePrice(bundle, interaction, VPemoji)} - ${s(interaction).info.EXPIRES.f({t:bundle.expires})}`,
             color: VAL_COLOR_2,
-            thumbnail: {
-                url: bundle.icon
-            }
+            thumbnail: image(bundle.icon)
         };
         embeds.push(embed);
 
-        if(buttons.length < 5) {
-            buttons.push(new ButtonBuilder().setCustomId(`viewbundle/${interaction.user.id}/${bundle.uuid}`).setStyle(ButtonStyle.Primary).setLabel(l(bundle.names, interaction)).setEmoji("🔎"));
+        if(bundle.uuid && buttons.length < 5) {
+            buttons.push(new ButtonBuilder().setCustomId(`viewbundle/${interaction.user.id}/${bundle.uuid}`).setStyle(ButtonStyle.Primary).setLabel(l(bundle.names, interaction).slice(0, 80)).setEmoji("🔎"));
         }
     }
 
     return {
         embeds: embeds,
-        components: [new ActionRowBuilder().addComponents(...buttons)]
+        components: buttons.length ? [new ActionRowBuilder().addComponents(...buttons)] : []
     };
+}
+
+const bundlePrice = ({price, basePrice}, interaction, emoji) => {
+    if(typeof price !== "number") return `**${s(interaction).info.SKIN_PRICE_UNKNOWN}**`;
+    if(price === 0) return `${emoji} **${s(interaction).info.FREE}**`;
+    return `${emoji} **${price}**` + (basePrice && basePrice !== price ? ` ~~${basePrice}~~` : "");
 }
 
 export const renderBundle = async (bundle, interaction, emoji, includeExpires=true) => {
     const subName = bundle.subNames ? l(bundle.subNames, interaction) + "\n" : "";
     const slantedDescription = bundle.descriptions ? "*" + l(bundle.descriptions, interaction) + "*\n" : "";
-    const strikedBundleBasePrice = bundle.basePrice ? " ~~" + bundle.basePrice + "~~" : "";
     const UnixStamp = bundle.last_seen / 1000 ? `\n_${s(interaction).info.BUNDLE_RELEASED.f({t: Math.round(bundle.last_seen / 1000)})}_\n` : "";
 
     if(!bundle.items) return {embeds: [{
         title: s(interaction).info.BUNDLE_NAME.f({b: l(bundle.names, interaction)}),
         description: `${subName}${slantedDescription}`,
         color: VAL_COLOR_1,
-        image: {
-            url: bundle.icon
-        },
+        image: image(bundle.icon),
         footer: {
             text: s(interaction).info.NO_BUNDLE_DATA
         }
@@ -316,11 +308,9 @@ export const renderBundle = async (bundle, interaction, emoji, includeExpires=tr
 
     const bundleTitleEmbed = {
         title: s(interaction).info.BUNDLE_NAME.f({b: l(bundle.names, interaction)}),
-        description: `${subName}${slantedDescription}${UnixStamp}${emoji} **${bundle.price}**${strikedBundleBasePrice}`,
+        description: `${subName}${slantedDescription}${UnixStamp}${bundlePrice(bundle, interaction, emoji)}`,
         color: VAL_COLOR_3,
-        image: {
-            url: bundle.icon
-        }
+        image: image(bundle.icon)
     }
 
     if(includeExpires && bundle.expires) bundleTitleEmbed.description += ` (${(bundle.expires > Date.now() / 1000 ? 
@@ -349,9 +339,7 @@ export const renderNightMarket = async (market, interaction, targetId, emoji) =>
     }];
 
     for(const offer of market.offers) {
-        const skin = await getSkin(offer.uuid);
-
-        const embed = await skinEmbed(skin.uuid, skin.price, interaction, emoji);
+        const embed = await skinEmbed(offer.uuid, null, interaction, emoji);
         embed.description = `${emoji} **${offer.nmPrice}**\n${emoji} ~~${offer.realPrice}~~ (-${offer.percent}%)`;
 
         embeds.push(embed);
@@ -367,25 +355,21 @@ export const renderNightMarket = async (market, interaction, targetId, emoji) =>
 }
 
 export const renderBattlepass = async (battlepass, targetlevel, interaction, targetId=interaction.user.id) => {
-    if(!battlepass.success) return authFailureMessage(interaction, battlepass, s(interaction).error.AUTH_ERROR_BPASS);
-    if(battlepass.nextReward.rewardType === "EquippableCharmLevel"){
-        battlepass.nextReward.rewardType = s(interaction).battlepass.GUN_BUDDY;
+    if(!battlepass.success) {
+        if(battlepass.unavailable) return {embeds: [basicEmbed(s(interaction).battlepass.UNAVAILABLE)]};
+        return authFailureMessage(interaction, battlepass, s(interaction).error.AUTH_ERROR_BPASS);
     }
-    if(battlepass.nextReward.rewardType === "EquippableSkinLevel"){
-        battlepass.nextReward.rewardType = s(interaction).battlepass.SKIN;
-    }
-    if(battlepass.nextReward.rewardType === "PlayerCard"){
-        battlepass.nextReward.rewardType = s(interaction).battlepass.CARD;
-    }
-    if(battlepass.nextReward.rewardType === "Currency") {
-        battlepass.nextReward.rewardType = s(interaction).battlepass.CURRENCY;
-    }
-    if(battlepass.nextReward.rewardType === "Spray") {
-        battlepass.nextReward.rewardType = s(interaction).battlepass.SPRAY;
-    }
-    if(battlepass.nextReward.rewardName === undefined) {
-        battlepass.nextReward.rewardName = "Name not found"
-    }
+
+    const strings = s(interaction).battlepass;
+    const rewardTypes = {
+        EquippableSkinLevel: strings.SKIN,
+        EquippableCharmLevel: strings.GUN_BUDDY,
+        PlayerCard: strings.CARD,
+        Currency: strings.CURRENCY,
+        Spray: strings.SPRAY,
+        Title: strings.TITLE,
+        Totem: strings.FLEX
+    };
     const user = getUser(targetId);
 
     const forOtherUser = targetId !== interaction.user.id;
@@ -408,7 +392,7 @@ export const renderBattlepass = async (battlepass, targetlevel, interaction, tar
         embeds.push({
             title: s(interaction).battlepass.CALCULATIONS_TITLE,
             thumbnail: {url: thumbnails[Math.floor(Math.random()*thumbnails.length)]},
-            description: `${headerText}\n${createProgressBar(battlepass.xpneeded, battlepass.bpdata.progressionTowardsNextLevel, battlepass.bpdata.progressionLevelReached)}`,
+            description: `${headerText}\n${createProgressBar(battlepass.nextReward.XP, battlepass.bpdata.progressionTowardsNextLevel, battlepass.bpdata.progressionLevelReached)}`,
             color: VAL_COLOR_1,
             fields: [
                 {
@@ -476,14 +460,12 @@ export const renderBattlepass = async (battlepass, targetlevel, interaction, tar
             color: VAL_COLOR_1,
             fields: [
                 {
-                    "name": `**${s(interaction).battlepass.TYPE}:** \`${battlepass.nextReward.rewardType}\``,
+                    "name": `**${s(interaction).battlepass.TYPE}:** ${rewardTypes[battlepass.nextReward.rewardType] || strings.OTHER}`,
                     "value": `**${s(interaction).battlepass.REWARD}:** ${battlepass.nextReward.rewardName}\n**XP:** ${battlepass.bpdata.progressionTowardsNextLevel}/${battlepass.nextReward.XP}`,
                     "inline": true
                 },
             ],
-            thumbnail: {
-                url: battlepass.nextReward.rewardIcon,
-            },
+            thumbnail: image(battlepass.nextReward.rewardIcon),
         });
     } else {
         embeds.push({
@@ -516,7 +498,7 @@ const renderBundleItems = async (bundle, interaction, VPemojiString) => {
         if(item.amount !== 1) embed.title = `${item.amount}x ${embed.title}`;
         if(item.basePrice && item.price !== item.basePrice) {
             embed.description = `${VPemojiString} **${item.price || s(interaction).info.FREE}** ~~${item.basePrice}~~`;
-            if(item.type === itemTypes.TITLE && item.item) embed.description = "`" + item.item.text + "`\n\n" + embed.description
+            if(item.type === itemTypes.TITLE && item.item) embed.description = "`" + l(item.item.text, interaction) + "`\n\n" + embed.description
         }
 
         embeds.push(embed);
@@ -538,12 +520,13 @@ const bundleItemEmbed = async (item, interaction, VPemojiString) => {
         case itemTypes.CARD: return cardEmbed(item.uuid, item.price, interaction, VPemojiString);
         case itemTypes.SPRAY: return sprayEmbed(item.uuid, item.price, interaction, VPemojiString);
         case itemTypes.TITLE: return titleEmbed(item.uuid, item.price, interaction, VPemojiString);
+        case itemTypes.FLEX: return flexEmbed(item.uuid, item.price, interaction, VPemojiString);
         default: return basicEmbed(s(interaction).error.UNKNOWN_ITEM_TYPE.f({t: item.type}));
     }
 }
 
 export const skinEmbed = async (uuid, price, interactionOrId, VPemojiString, channel = null) => {
-    const skin = await getSkin(uuid);
+    const skin = await getSkin(uuid) || unknownItem(interactionOrId, uuid);
     const colorMap = {
       '0cebb8be-46d7-c12a-d306-e9907bfc5a25': 0x009984,
       'e046854e-406c-37f4-6607-19a9ba8426fc': 0xf99358,
@@ -552,64 +535,75 @@ export const skinEmbed = async (uuid, price, interactionOrId, VPemojiString, cha
       '411e4a55-4e59-7757-41f0-86a53f101bb5': 0xf9d563
     };
 
-    const color = colorMap[skin.rarity] || '000000'; // default to black
+    const color = colorMap[skin.rarity] || 0x000000; // default to black
     return {
         title: await skinNameAndEmoji(skin, interactionOrId.channel || channel, interactionOrId),
         url: config.linkItemImage ? skin.icon : null,
         description: priceDescription(VPemojiString, price),
         color: color,
-        thumbnail: {
-            url: skin.icon
-        }
+        thumbnail: image(skin.icon)
     };
 }
 
 const buddyEmbed = async (uuid, price, locale, emojiString) => {
-    const buddy = await getBuddy(uuid);
+    const buddy = await getBuddy(uuid) || unknownItem(locale, uuid);
     return {
         title: l(buddy.names, locale),
         url: config.linkItemImage ? buddy.icon : null,
         description: priceDescription(emojiString, price),
         color: VAL_COLOR_2,
-        thumbnail: {
-            url: buddy.icon
-        }
+        thumbnail: image(buddy.icon)
     }
 }
 
 const cardEmbed = async (uuid, price, locale, emojiString) => {
-    const card = await getCard(uuid);
+    const card = await getCard(uuid) || unknownItem(locale, uuid);
     return {
         title: l(card.names, locale),
         url: config.linkItemImage ? card.icons.large : null,
         description: priceDescription(emojiString, price),
         color: VAL_COLOR_2,
-        thumbnail: {
-            url: card.icons.large
-        }
+        thumbnail: image(card.icons.large)
     }
 }
 
 const sprayEmbed = async (uuid, price, locale, emojiString) => {
-    const spray = await getSpray(uuid);
+    const spray = await getSpray(uuid) || unknownItem(locale, uuid);
     return {
         title: l(spray.names, locale),
         url: config.linkItemImage ? spray.icon : null,
         description: priceDescription(emojiString, price),
         color: VAL_COLOR_2,
-        thumbnail: {
-            url: spray.icon
-        }
+        thumbnail: image(spray.icon)
     }
 }
 
 const titleEmbed = async (uuid, price, locale, emojiString) => {
-    const title = await getTitle(uuid);
+    const title = await getTitle(uuid) || unknownItem(locale, uuid);
     return {
         title: l(title.names, locale),
-        description: "`" + l(title.text, locale) + "`\n\n" + (priceDescription(emojiString, price) || ""),
+        description: (title.text ? "`" + l(title.text, locale) + "`\n\n" : "") + (priceDescription(emojiString, price) || ""),
         color: VAL_COLOR_2,
     }
+}
+
+const flexEmbed = async (uuid, price, locale, emojiString) => {
+    const flex = await getFlex(uuid) || unknownItem(locale, uuid);
+    return {
+        title: l(flex.names, locale),
+        url: config.linkItemImage ? flex.icon : null,
+        description: priceDescription(emojiString, price),
+        color: VAL_COLOR_2,
+        thumbnail: image(flex.icon)
+    }
+}
+
+const weaponName = (weapon, interaction) => weapon ? l(weapon.names, interaction) : s(interaction).info.UNKNOWN_ITEM;
+
+const priceOrReason = async (skin, interaction, emoji) => {
+    if(skin.price) return `${emoji} ${skin.price}`;
+    if(!config.fetchSkinPrices) return s(interaction).info.SKIN_PRICES_HIDDEN;
+    return skin.uuid && await isNeverSold(skin) ? s(interaction).info.SKIN_NOT_FOR_SALE : s(interaction).info.SKIN_PRICE_UNKNOWN;
 }
 
 export const skinCollectionSingleEmbed = async (interaction, id, user, {loadout, favorites}) => {
@@ -617,23 +611,24 @@ export const skinCollectionSingleEmbed = async (interaction, id, user, {loadout,
         interaction.message.interactionMetadata && interaction.message.interactionMetadata.user.id !== user.id :
         interaction.user.id !== user.id;
 
-    let totalValue = 0;
+    let totalValue = 0, unknownPrices = 0;
     const skinsUuid = [];
     const createField = async (weaponUuid, inline=true) => {
         const weapon = await getWeapon(weaponUuid);
         const skinUuid = loadout.Guns.find(gun => gun.ID === weaponUuid)?.SkinID
         if(!skinUuid) return {
-            name: 'No information available',
-            value: 'Login to the game for display',
+            name: weaponName(weapon, interaction),
+            value: s(interaction).info.NO_EQUIPPED_SKIN,
             inline: inline
         }
-        const skin = await getSkinFromSkinUuid(skinUuid);
-        skinsUuid.push(skin);
-        totalValue += skin.price;
+        const skin = await getSkinFromSkinUuid(skinUuid) || unknownItem(interaction);
+        if(skin.uuid) skinsUuid.push(skin.uuid);
+        if(skin.price) totalValue += skin.price;
+        else if(!skin.uuid || !await isNeverSold(skin)) unknownPrices++;
 
         const starEmoji = favorites.FavoritedContent[skin.skinUuid] ? "⭐ " : "";
         return {
-            name: l(weapon.names, interaction),
+            name: weaponName(weapon, interaction),
             value: `${starEmoji}${await skinNameAndEmoji(skin, interaction.channel, interaction)}`,
             inline: inline
         }
@@ -671,12 +666,15 @@ export const skinCollectionSingleEmbed = async (interaction, id, user, {loadout,
         await createField(WeaponTypeUuid.Shorty),
         await createField(WeaponTypeUuid.Bucky),
         await createField(WeaponTypeUuid.Judge),
+
+        await createField(WeaponTypeUuid.Bandit),
+        await createField(WeaponTypeUuid.Warden),
     ]
 
     const emoji = await VPEmoji(interaction);
     fields.push(emptyField, {
         name: s(interaction).info.COLLECTION_VALUE,
-        value: `${emoji} ${totalValue}`,
+        value: `${emoji} ${totalValue}` + (unknownPrices ? `\n*${s(interaction).info.COLLECTION_UNKNOWN_PRICES.f({n: unknownPrices})}*` : ""),
         inline: true
     }, emptyField);
 
@@ -699,7 +697,7 @@ export const skinCollectionSingleEmbed = async (interaction, id, user, {loadout,
     const components = [new ActionRowBuilder().addComponents(collectionSwitchEmbedButton(interaction, true, id)),]
     if(!someoneElseUsedCommand) components.push(...switchAccountButtons(interaction, "cl", false, false, id))
     
-    const levels = await getSkinLevels(skinsUuid.map(item=>item.uuid), interaction);
+    const levels = await getSkinLevels(skinsUuid, interaction);
     if(levels) components.unshift(levels);
 
     return {
@@ -713,38 +711,33 @@ export const skinCollectionPageEmbed = async (interaction, id, user, {loadout, f
         interaction.message.interactionMetadata && interaction.message.interactionMetadata.user.id !== user.id :
         interaction.user.id !== user.id;
 
-    let totalValue = 0;
     const emoji = await VPEmoji(interaction);
-
 
     const createEmbed = async (weaponUuid) => {
         const weapon = await getWeapon(weaponUuid);
         const skinUuid = loadout.Guns.find(gun => gun.ID === weaponUuid)?.SkinID
         if(!skinUuid) return {
-            title: 'No information available',
-            description: 'Login to the game for display',
+            title: weaponName(weapon, interaction),
+            description: s(interaction).info.NO_EQUIPPED_SKIN,
             color: VAL_COLOR_1,
         }
-        const skin = await getSkinFromSkinUuid(skinUuid);
-        totalValue += skin.price;
+        const skin = await getSkinFromSkinUuid(skinUuid) || unknownItem(interaction);
 
         const starEmoji = favorites.FavoritedContent[skin.skinUuid] ? " ⭐" : "";
         return {
-            title: l(weapon.names, interaction),
-            description: `**${await skinNameAndEmoji(skin, interaction.channel, interaction)}**${starEmoji}\n${emoji} ${skin.price || 'N/A'}`,
+            title: weaponName(weapon, interaction),
+            description: `**${await skinNameAndEmoji(skin, interaction.channel, interaction)}**${starEmoji}\n${await priceOrReason(skin, interaction, emoji)}`,
             color: VAL_COLOR_2,
-            thumbnail: {
-                url: skin.icon
-            }
+            thumbnail: image(skin.icon)
         }
     }
 
     const pages = [
         [WeaponTypeUuid.Vandal, WeaponTypeUuid.Phantom, WeaponTypeUuid.Operator, WeaponTypeUuid.Outlaw, WeaponTypeUuid.Knife],
         [WeaponTypeUuid.Classic, WeaponTypeUuid.Sheriff, WeaponTypeUuid.Spectre, WeaponTypeUuid.Marshal],
-        [WeaponTypeUuid.Frenzy, WeaponTypeUuid.Ghost, WeaponTypeUuid.Bulldog, WeaponTypeUuid.Guardian],
+        [WeaponTypeUuid.Frenzy, WeaponTypeUuid.Ghost, WeaponTypeUuid.Bandit, WeaponTypeUuid.Bulldog, WeaponTypeUuid.Guardian],
         [WeaponTypeUuid.Shorty, WeaponTypeUuid.Bucky, WeaponTypeUuid.Judge],
-        [WeaponTypeUuid.Stinger, WeaponTypeUuid.Ares, WeaponTypeUuid.Odin],
+        [WeaponTypeUuid.Stinger, WeaponTypeUuid.Ares, WeaponTypeUuid.Odin, WeaponTypeUuid.Warden],
     ];
 
     if(pageIndex < 0) pageIndex = pages.length - 1;
@@ -813,25 +806,23 @@ export const collectionOfWeaponEmbed = async (interaction, id, user, weaponTypeU
     });
 
     const embedsPerPage = 5;
-    const maxPages = Math.ceil(filteredSkins.length / embedsPerPage);
+    const maxPages = Math.max(1, Math.ceil(filteredSkins.length / embedsPerPage));
 
     if(pageIndex < 0) pageIndex = maxPages - 1;
     if(pageIndex >= maxPages) pageIndex = 0;
 
-    const weaponName = await getWeapon(weaponTypeUuid).then(weapon => l(weapon.names, interaction));
-    const embeds = [basicEmbed(s(interaction).info.COLLECTION_WEAPON_HEADER.f({u: usernameText, w: weaponName, p: pageIndex + 1, t: maxPages}, id))];
+    const weapon = await getWeapon(weaponTypeUuid);
+    const embeds = [basicEmbed(s(interaction).info.COLLECTION_WEAPON_HEADER.f({u: usernameText, w: weaponName(weapon, interaction), p: pageIndex + 1, t: maxPages}, id))];
     const skinEmbed = async (skin) => ({
         title: await skinNameAndEmoji(skin, interaction.channel, interaction),
-        description: `${emoji} ${skin.price || 'N/A'}`,
+        description: `${await priceOrReason(skin, interaction, emoji)}`,
         color: VAL_COLOR_2,
-        thumbnail: {
-            url: skin.icon
-        }
+        thumbnail: image(skin.icon)
     })
     if(filteredSkins.length === 0) {
-        const weapon = await getWeapon(weaponTypeUuid);
-        const skin = await getSkinFromSkinUuid(weapon.defaultSkinUuid);
-        embeds.push(await skinEmbed(skin));
+        embeds.push(secondaryEmbed(s(interaction).info.NO_SKINS_FOR_WEAPON));
+        const skin = weapon && await getSkinFromSkinUuid(weapon.defaultSkinUuid);
+        if(skin) embeds.push(await skinEmbed(skin));
     }
     else for(const skin of filteredSkins.slice(pageIndex * embedsPerPage, (pageIndex + 1) * embedsPerPage)) {
         embeds.push(await skinEmbed(skin));
@@ -873,7 +864,7 @@ export const botInfoEmbed = (interaction, client, guildCount, userCount, registe
         },
         {
             name: s(interaction).info.INFO_SOURCE,
-            value: "[SkinPeek](https://github.com/giorgi-o/SkinPeek) by [Giorgio](https://github.com/giorgi-o)",
+            value: "[FeliPrado31/SkinPeek](https://github.com/FeliPrado31/SkinPeek)\nbased on [SkinPeek](https://github.com/giorgi-o/SkinPeek) by [Giorgio](https://github.com/giorgi-o)",
             inline: true
         },
         {
@@ -921,11 +912,11 @@ const competitiveMatchEmbed = (interaction, matchData) => {
         green: 7654512
     }
     let embedColor;
-    if (matchData.teams.red.has_won === true) {
+    if (matchData.teams.red?.has_won === true) {
         if (matchData.player.team === "Red") {
             embedColor = colors.green;
         } else embedColor = colors.red;
-    } else if (matchData.teams.blue.has_won === true) {
+    } else if (matchData.teams.blue?.has_won === true) {
         if (matchData.player.team === "Blue") {
             embedColor = colors.green;
         } else embedColor = colors.red;
@@ -933,8 +924,8 @@ const competitiveMatchEmbed = (interaction, matchData) => {
         embedColor = colors.grey;
     }
 
-    const mapDesc = `**${"`"+matchData.player.mmr+"`"}**`;
-    const embedDescription = `${mapDesc}・${roundDesc}・${hsPercentDesc}・${adsDesc}・${acsDesc}`;
+    const mmr = matchData.player.mmr;
+    const embedDescription = `${mmr === undefined ? "" : `**\`${mmr} RR\`**・`}${roundDesc}・${hsPercentDesc}・${adsDesc}・${acsDesc}`;
     const embed = {
         "title": embedTitle,
         "description": embedDescription,
@@ -951,85 +942,59 @@ const competitiveMatchEmbed = (interaction, matchData) => {
     return embed
 }
 
-const careerFailureMessage = (interaction, {error, retryAt}) => {
+const careerFailureMessage = (interaction, {error, retryAt, empty}, components) => {
     const strings = s(interaction).error;
-    const text = retryAt ? strings.PROFILE_RATELIMIT.f({t: Math.ceil(retryAt / 1000)}) : strings.GENERIC_ERROR.f({e: error});
-    return {embeds: [basicEmbed(text)]};
+    if(empty) return {embeds: [basicEmbed(strings.NO_MATCH_DATA)], components};
+    if(!retryAt) console.error(`HenrikDev's API failed: ${error}`);
+    return {embeds: [basicEmbed(retryAt ? strings.PROFILE_RATELIMIT.f({t: Math.ceil(retryAt / 1000)}) : strings.PROFILE_UNAVAILABLE)], components};
+}
+
+const careerHeaderEmbed = (interaction, {account, mmr}, targetId) => {
+    const {currenttierpatched: rank, ranking_in_tier: rr, images} = mmr.current_data || {};
+    const {UNRANKED, PROFILE_PEAK_RANK} = s(interaction).info;
+    return {
+        title: hideUsername({u: `${account.name}\`#${account.tag}\``}, targetId).u + (account.account_level ? ` • Lv. ${account.account_level}` : ""),
+        description: `${PROFILE_PEAK_RANK} ┊ **${mmr.highest_rank?.patched_tier || UNRANKED}**`,
+        color: 16632621, //TODO color according to account level
+        author: {
+            name: rank && typeof rr === "number" ? `${rank} • ${rr} RR` : rank || UNRANKED,
+            icon_url: images?.large || undefined
+        },
+        thumbnail: image(account.card?.small)
+    };
 }
 
 export const renderCompetitiveMatchHistory = async (interaction, accountData, matchHistoryData, targetId=interaction.user.id) => { //will be edited in the future
-    if(!accountData.success) return careerFailureMessage(interaction, accountData)
-    if(!matchHistoryData.success) return careerFailureMessage(interaction, matchHistoryData)
-    const account = accountData.data
-    const userName = hideUsername({u: account.account.name + "`#"+ account.account.tag + "`"}, targetId).u
-    const embeds = [{
-        "title": userName + ` • Lv. ${account.account.account_level}`,
-        "description": `${s(interaction).info.PROFILE_PEAK_RANK} ┊ **${account.mmr.highest_rank?.patched_tier}**`,
-        "color": 16632621, //TODO color according to account level
-        "author": {
-            "name": interaction.user.username + ` • ${account.mmr.current_data.ranking_in_tier} RR`,
-            "icon_url": account.mmr.current_data.images.large
-        },
-        "thumbnail": {
-            "url": account.account.card?.small
-        }
-    }];
-    for (let i = 0; i < matchHistoryData.data.length; i++) {
-        const embed = competitiveMatchEmbed(interaction, matchHistoryData.data[i])
-        embeds.push(embed);
-    }
-    const rows = switchAccountButtons(interaction, "comphistory", true, false, targetId)
-    return {embeds: embeds, components: rows}
+    const rows = [returnToProfileRow(interaction, targetId), ...switchAccountButtons(interaction, "comphistory", true, false, targetId)];
+    if(!accountData.success) return careerFailureMessage(interaction, accountData, rows);
+    if(!matchHistoryData.success) return careerFailureMessage(interaction, matchHistoryData, rows);
+
+    const embeds = [
+        careerHeaderEmbed(interaction, accountData.data, targetId),
+        ...matchHistoryData.data.slice(0, 9).map(match => competitiveMatchEmbed(interaction, match)) // discord allows 10 embeds
+    ];
+    return {embeds, components: rows};
 }
 
-export const renderProfile = async (interaction, data1, targetId=interaction.user.id) => { //will be edited in the future
-    if(!data1.success) return careerFailureMessage(interaction, data1)
-    const valorantUser = getUser(targetId)
-    const data = data1.data
-    const userName = hideUsername({u: data.account.name + "`#"+ data.account.tag + "`"}, targetId).u
-    const embeds = [{
-        "title": userName + ` • Lv. ${data.account.account_level}`,
-        "description": `${s(interaction).info.PROFILE_PEAK_RANK} ┊ **${data.mmr.highest_rank?.patched_tier}**`,
-        "color": 16632621, //TODO color according to account level
-        "author": {
-            "name": interaction.user.username + ` • ${data.mmr.current_data.ranking_in_tier} RR`,
-            "icon_url": data.mmr.current_data.images.large
-        },
-        "thumbnail": {
-            "url": data.account.card?.small
-        }
-    }];
+export const renderProfile = async (interaction, data, targetId=interaction.user.id) => { //will be edited in the future
+    if(!data.success) return careerFailureMessage(interaction, data);
 
-    if(config.notice && valorantUser) {
-        // users shouldn't see the same notice twice
-        if(!config.onlyShowNoticeOnce || valorantUser.lastNoticeSeen !== config.notice) {
+    const embeds = [careerHeaderEmbed(interaction, data.data, targetId)];
+    addNotice(embeds, getUser(targetId));
 
-            // the notice can either be just a simple string, or a raw JSON embed data object
-            if(typeof config.notice === "string") {
-                if(config.notice.startsWith('{')) embeds.push(EmbedBuilder.from(JSON.parse(config.notice)).toJSON());
-                else embeds.push(basicEmbed(config.notice));
-            }
-            else embeds.push(EmbedBuilder.from(config.notice).toJSON());
-
-            updateAccount(valorantUser.id, valorantUser.puuid, account => account.lastNoticeSeen = config.notice);
-        }
-    }
-
-    const rows = profileButtons(interaction, targetId)
-    switchAccountButtons(interaction, "profile", true, false, targetId).map(a => rows.push(a))
-
-    return {embeds: embeds, components: rows}
+    return {
+        embeds,
+        components: [...profileButtons(interaction, targetId), ...switchAccountButtons(interaction, "profile", true, false, targetId)]
+    };
 }
 
-const profileButtons = (interaction, id, back=false) => {
-    if(back){ // not implemented yet
-        const returnButton = new ButtonBuilder()
-        .setStyle(ButtonStyle.Primary)
-        .setLabel(s(interaction).info.RETURN_BUTTON)
-        .setEmoji("↩️")
-        .setCustomId(`account/profile/${id}/c`);
-        return [new ActionRowBuilder().setComponents(returnButton)]
-    }
+const returnToProfileRow = (interaction, id) => new ActionRowBuilder().setComponents(new ButtonBuilder()
+    .setStyle(ButtonStyle.Primary)
+    .setLabel(s(interaction).info.RETURN_BUTTON)
+    .setEmoji("↩️")
+    .setCustomId(`account/profile/${id}/c`));
+
+const profileButtons = (interaction, id) => {
     const shopButton = new ButtonBuilder()
         .setStyle(ButtonStyle.Primary)
         .setLabel(s(interaction).info.DAILY_SHOP_SWITCH_BUTTON)
@@ -1040,7 +1005,7 @@ const profileButtons = (interaction, id, back=false) => {
         .setStyle(ButtonStyle.Danger)
         .setLabel(s(interaction).info.NIGHT_MARKET_BUTTON)
         .setEmoji("🌑")
-        .setDisabled(!isThereANM()) // should be working
+        .setDisabled(!isThereANM())
         .setCustomId(`account/nm/${id}/c`);
 
     const battlepassButton = new ButtonBuilder()
@@ -1078,6 +1043,9 @@ export const ownerMessageEmbed = (messageContent, author) => {
         }
     }
 }
+
+// discord doesn't accept an image without a url
+const image = (url) => url ? {url} : undefined;
 
 export const priceDescription = (VPemojiString, price) => {
     if(price) return `${VPemojiString} ${price}`;
@@ -1142,9 +1110,7 @@ export const switchAccountButtons = (interaction, customId, oneAccountButton=fal
 
 const alertFieldDescription = async (interaction, channel_id, emojiString, skin) => {
     if(channel_id === interaction.channelId) {
-        if(skin.price) return `${emojiString} ${skin.price}`;
-        if(config.fetchSkinPrices) return await isNeverSold(skin) ? s(interaction).info.SKIN_NOT_FOR_SALE : s(interaction).info.SKIN_PRICE_UNKNOWN;
-        return s(interaction).info.SKIN_PRICES_HIDDEN;
+        return await priceOrReason(skin, interaction, emojiString);
     } else {
         const channel = await fetchChannel(channel_id);
         if(channel && !channel.guild) return s(interaction).info.ALERT_IN_DM_CHANNEL;
@@ -1168,16 +1134,14 @@ export const alertsPageEmbed = async (interaction, alerts, pageIndex, emojiStrin
     if(alerts.length === 1) {
         const alert = alerts[0];
 
-        const skin = await getSkin(alert.uuid);
+        const skin = await getSkin(alert.uuid) || unknownItem(interaction, alert.uuid);
 
         return {
             embeds: [{
                 title: s(interaction).info.ONE_ALERT,
                 color: VAL_COLOR_1,
                 description: `**${await skinNameAndEmoji(skin, interaction.channel, interaction)}**\n${await alertFieldDescription(interaction, alert.channel_id, emojiString, skin)}`,
-                thumbnail: {
-                    url: skin.icon
-                }
+                thumbnail: image(skin.icon)
             }],
             components: [removeAlertActionRow(interaction.user.id, alert.uuid, s(interaction).info.REMOVE_ALERT_BUTTON, puuid)].concat(components),
             flags: MessageFlags.Ephemeral
@@ -1202,7 +1166,7 @@ export const alertsPageEmbed = async (interaction, alerts, pageIndex, emojiStrin
     let n = pageIndex * config.alertsPerPage;
     const alertsToRender = alerts.slice(n, n + config.alertsPerPage);
     for(const alert of alertsToRender) {
-        const skin = await getSkin(alert.uuid);
+        const skin = await getSkin(alert.uuid) || unknownItem(interaction, alert.uuid);
         embed.fields.push({
             name: `**${n+1}.** ${await skinNameAndEmoji(skin, interaction.channel, interaction)}`,
             value: await alertFieldDescription(interaction, alert.channel_id, emojiString, skin),
@@ -1231,11 +1195,10 @@ export const alertsPageEmbed = async (interaction, alerts, pageIndex, emojiStrin
 }
 
 export const allStatsEmbed = async (interaction, stats, pageIndex=0) => {
-    const skinCount = Object.keys(stats.items).length;
+    if(!config.trackStoreStats) return {embeds: [basicEmbed(s(interaction).error.STATS_DISABLED)]};
 
-    if(skinCount === 0) return {
-        embeds: [basicEmbed(config.trackStoreStats ? s(interaction).error.EMPTY_STATS : s(interaction).error.STATS_DISABLED)]
-    }
+    const skinCount = Object.keys(stats.items).length;
+    if(skinCount === 0) return {embeds: [basicEmbed(s(interaction).error.EMPTY_STATS)]};
 
     const maxPages = Math.ceil(skinCount / config.statsPerPage);
 
@@ -1245,7 +1208,7 @@ export const allStatsEmbed = async (interaction, stats, pageIndex=0) => {
     const skinsToDisplay = Object.keys(stats.items).slice(pageIndex * config.statsPerPage, pageIndex * config.statsPerPage + config.statsPerPage);
     const embeds = [basicEmbed(s(interaction).info.STATS_HEADER.f({c: stats.shopsIncluded, p: pageIndex + 1, t: maxPages}))];
     for(const uuid of skinsToDisplay) {
-        const skin = await getSkin(uuid);
+        const skin = await getSkin(uuid) || unknownItem(interaction, uuid);
         const statsForSkin = getStatsFor(uuid);
         embeds.push(await statsForSkinEmbed(skin, statsForSkin, interaction));
     }
@@ -1258,7 +1221,8 @@ export const allStatsEmbed = async (interaction, stats, pageIndex=0) => {
 
 export const statsForSkinEmbed = async (skin, stats, interaction) => {
     let description;
-    if(stats.count === 0) description = s(interaction).error.NO_STATS_FOR_SKIN.f({d: config.statsExpirationDays || '∞'});
+    if(!config.trackStoreStats) description = s(interaction).error.STATS_DISABLED;
+    else if(stats.count === 0) description = s(interaction).error.NO_STATS_FOR_SKIN.f({d: config.statsExpirationDays || '∞'});
     else {
         const percentage = Math.round(stats.count / stats.shopsIncluded * 100 * 100) / 100;
         const crownEmoji = stats.rank[0] === 1 || stats.rank[0] === stats.rank[1] ? ':crown: ' : '';
@@ -1269,9 +1233,7 @@ export const statsForSkinEmbed = async (skin, stats, interaction) => {
         title: await skinNameAndEmoji(skin, interaction.channel, interaction),
         description: description,
         color: VAL_COLOR_2,
-        thumbnail: {
-            url: skin.icon
-        }
+        thumbnail: image(skin.icon)
     }
 }
 
@@ -1281,6 +1243,7 @@ export const accountsListEmbed = (interaction, userJson) => {
         let fieldValue;
         if(!account.username) fieldValue = s(interaction).info.NO_USERNAME;
         else fieldValue = account.username;
+        if(!account.auth) fieldValue += `\n${s(interaction).info.ACCOUNT_SIGNED_OUT}`;
 
         fields.push({
             name: `${parseInt(i) + 1}. ${userJson.currentAccount === parseInt(i) + 1 ? s(interaction).info.ACCOUNT_CURRENTLY_SELECTED : ''}`,
@@ -1349,8 +1312,9 @@ export const valMaintenancesEmbeds = (interaction, {maintenances, incidents, id:
 
 export const valMaintenanceEmbed = (interaction, target, isIncident, regionName) => {
     const update = target.updates[0] || {};
-    const strings = update.translations || target.titles;
-    const string = (strings.find(s => s.locale.replace('_', '-') === (discToValLang[interaction.locale] || DEFAULT_VALORANT_LANG)) || strings[0]).content;
+    const strings = update.translations?.length ? update.translations : target.titles || [];
+    const inLanguage = (language) => strings.find(string => string.locale.replace('_', '-') === language);
+    const string = (inLanguage(valorantLanguage(interaction)) || inLanguage(DEFAULT_VALORANT_LANG) || strings[0])?.content || "-";
     const lastUpdate = Math.round(new Date(update.created_at || target.created_at) / 1000);
     const targetType = isIncident ? s(interaction).info.INCIDENT_TYPE : s(interaction).info.MAINTENANCE_TYPE;
 
@@ -1381,11 +1345,9 @@ export const secondaryEmbed = (content) => {
     }
 }
 
-const createProgressBar = (totalxpneeded, currentxp, level) => {
-    const totalxp = parseFloat(totalxpneeded.replace(/[,\.]/g, '')) + parseFloat(String(currentxp).replace(/[,\.]/g, '')); // I don't know why, but in the country I was in, the data had "." instead of ","
-
+const createProgressBar = (totalxp, currentxp, level) => {
     const totalBars = 14; // Total number of bars and circles
-    const filledBars = Math.floor((currentxp / totalxp) * totalBars);
+    const filledBars = totalxp > 0 ? Math.min(totalBars, Math.floor((currentxp / totalxp) * totalBars)) : 0;
     const emptyBars = totalBars - filledBars;
 
     const line = '▬';

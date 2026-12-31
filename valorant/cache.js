@@ -1,41 +1,41 @@
-import { asyncReadJSONFile, fetch, isMaintenance, itemTypes, userRegion } from "../misc/util.js";
+import { asyncReadJSONFile, fetch, fetchRiotVersionData, isMaintenance, itemTypes, userRegion, writeFileAtomic } from "../misc/util.js";
 import { authUser, getUser, getUserList } from "./auth.js";
 import config from "../misc/config.js";
 import fuzzysort from "fuzzysort";
 import fs from "fs";
-import { DEFAULT_VALORANT_LANG, discToValLang } from "../misc/languages.js";
+import { DEFAULT_VALORANT_LANG, valorantLanguage } from "../misc/languages.js";
 import { client } from "../discord/bot.js";
 import { sendShardMessage } from "../misc/shardMessage.js";
 import { riotClientHeaders } from "../misc/util.js";
 
 const formatVersion = 14;
-let gameVersion;
+const DAY = 24 * 60 * 60 * 1000;
+let gameVersion = null;
+let loadedFromDisk = false;
 
-let weapons, skins, rarities, buddies, sprays, cards, titles, bundles, battlepass;
+let weapons, skins, rarities, buddies, sprays, cards, titles, flexes, bundles, battlepass;
 let prices = { timestamp: null };
 let pricesRetryAfter = 0; // don't call the offers endpoint again before this time if it failed
 
 export const clearCache = () => {
-    weapons = skins = rarities = buddies = sprays = cards = titles = bundles = battlepass = null;
+    weapons = skins = rarities = buddies = sprays = cards = titles = flexes = bundles = battlepass = null;
     prices = { timestamp: null };
     pricesRetryAfter = 0;
-}
-
-export const getValorantVersion = async () => {
-    console.log("Fetching current valorant version...");
-
-    const req = await fetch("https://valorant-api.com/v1/version");
-    console.assert(req.statusCode === 200, `Valorant version status code is ${req.statusCode}!`, req);
-
-    const json = JSON.parse(req.body);
-    console.assert(json.status === 200, `Valorant version data status code is ${json.status}!`, json);
-
-    return json.data;
+    gameVersion = null;
+    loadedFromDisk = false;
+    retryAfter.clear();
 }
 
 export const loadSkinsJSON = async (filename = "data/skins.json") => {
-    const jsonData = await asyncReadJSONFile(filename).catch(() => { });
+    loadedFromDisk = true;
+
+    const jsonData = await asyncReadJSONFile(filename).catch(e => {
+        if (e.code !== "ENOENT") console.error(`Could not read ${filename}, everything in it will be downloaded again!`, e.message);
+    });
     if (!jsonData || jsonData.formatVersion !== formatVersion) return;
+
+    // the lists are still useful if valorant-api.com is down
+    gameVersion ??= jsonData.gameVersion;
 
     weapons = jsonData.weapons;
     skins = jsonData.skins;
@@ -46,42 +46,78 @@ export const loadSkinsJSON = async (filename = "data/skins.json") => {
     sprays = jsonData.sprays;
     cards = jsonData.cards;
     titles = jsonData.titles;
+    flexes = jsonData.flexes;
     battlepass = jsonData.battlepass;
 }
 
 export const saveSkinsJSON = (filename = "data/skins.json") => {
-    fs.writeFileSync(filename, JSON.stringify({ formatVersion, gameVersion, weapons, skins, prices, bundles, rarities, buddies, sprays, cards, titles, battlepass }, null, 2));
+    try {
+        fs.mkdirSync("data", { recursive: true });
+        writeFileAtomic(filename, JSON.stringify({ formatVersion, gameVersion, weapons, skins, prices, bundles, rarities, buddies, sprays, cards, titles, flexes, battlepass }));
+    } catch (e) { // everything is still in memory
+        console.error(`Could not save ${filename}!`, e);
+    }
 }
 
+// what is being downloaded, so that everyone who needs the same list waits for the same request
+const inProgress = new Map();
+const retryAfter = new Map();
+
+// downloads something once. If it fails, what we had is kept, and it isn't tried again right away
+const download = (name, load, hadData) => {
+    if (inProgress.has(name)) return inProgress.get(name);
+    if (Date.now() < (retryAfter.get(name) || 0)) return Promise.resolve(false);
+
+    const promise = load().then(() => {
+        retryAfter.delete(name);
+        return true;
+    }, e => {
+        console.error(`Could not download the ${name}!`, e);
+        retryAfter.set(name, Date.now() + (hadData ? 5 * 60 * 1000 : 10 * 1000));
+        return false;
+    }).finally(() => inProgress.delete(name));
+    inProgress.set(name, promise);
+    return promise;
+}
+
+const lists = {
+    skins: { get: () => skins, load: version => getSkinList(version) },
+    bundles: { get: () => bundles, load: version => getBundleList(version) },
+    rarities: { get: () => rarities, load: version => getRarities(version), isEnabled: () => config.fetchSkinRarities },
+    buddies: { get: () => buddies, load: version => getBuddies(version) },
+    cards: { get: () => cards, load: version => getCards(version) },
+    sprays: { get: () => sprays, load: version => getSprays(version) },
+    titles: { get: () => titles, load: version => getTitles(version) },
+    flexes: { get: () => flexes, load: version => getFlexes(version) },
+    battlepass: { get: () => battlepass, load: version => fetchBattlepassInfo(version) }
+};
+
+/** Makes sure that these lists (or all of them) are loaded.
+ * The prices are only refreshed if they are asked for, because that uses the accounts of the users. */
 export const fetchData = async (types = null, checkVersion = false) => {
     try {
-        if (checkVersion || !gameVersion) {
-            gameVersion = (await getValorantVersion()).manifestId;
-            await loadSkinsJSON();
-        }
+        if (!loadedFromDisk) await loadSkinsJSON();
+        if (checkVersion || !gameVersion) await download("game version", async () => {
+            gameVersion = (await fetchRiotVersionData()).manifestId;
+        }, gameVersion);
 
-        if (types === null) types = [skins, prices, bundles, rarities, buddies, cards, sprays, titles, battlepass];
+        // valorant-api.com sometimes adds things after the version changed, so also refresh them every day
+        const isOutdated = (list) => !list || list.version !== gameVersion || types === null && Date.now() - (list.timestamp || 0) > DAY;
 
         const promises = [];
-
-        if (types.includes(skins) && (!skins || skins.version !== gameVersion)) promises.push(getSkinList(gameVersion));
-        if (types.includes(bundles) && (!bundles || bundles.version !== gameVersion)) promises.push(getBundleList(gameVersion));
-        if (types.includes(rarities) && (!rarities || rarities.version !== gameVersion)) promises.push(getRarities(gameVersion));
-        if (types.includes(buddies) && (!buddies || buddies.version !== gameVersion)) promises.push(getBuddies(gameVersion));
-        if (types.includes(cards) && (!cards || cards.version !== gameVersion)) promises.push(getCards(gameVersion));
-        if (types.includes(sprays) && (!sprays || sprays.version !== gameVersion)) promises.push(getSprays(gameVersion));
-        if (types.includes(titles) && (!titles || titles.version !== gameVersion)) promises.push(getTitles(gameVersion));
-        if (types.includes(battlepass) && (!battlepass || battlepass.version !== gameVersion || !battlepass.rewardSkins)) promises.push(fetchBattlepassInfo(gameVersion));
-
-        const pricesExpired = !prices || Date.now() - prices.timestamp > 24 * 60 * 60 * 1000;
-        const refreshPrices = pricesExpired || (types.includes(prices) && prices.version !== gameVersion);
-        if (refreshPrices && Date.now() >= pricesRetryAfter) {
-            if (getUserList().length) pricesRetryAfter = Date.now() + 60 * 60 * 1000;
-            promises.push(getPrices(gameVersion).then(success => { if (success) pricesRetryAfter = 0; }));
+        for (const [name, { get, load, isEnabled }] of Object.entries(lists)) {
+            if (types && !types.includes(name) || isEnabled && !isEnabled() || !isOutdated(get())) continue;
+            promises.push(download(name, () => load(gameVersion), get()));
         }
 
-        if (promises.length === 0) return;
-        await Promise.all(promises);
+        const pricesExpired = prices.version !== gameVersion || Date.now() - prices.timestamp > DAY;
+        if ((!types || types.includes("prices")) && pricesExpired && Date.now() >= pricesRetryAfter) {
+            if (getUserList().length) pricesRetryAfter = Date.now() + DAY;
+            promises.push(getPrices(gameVersion).then(success => { if (success) pricesRetryAfter = 0; return success; }));
+        }
+
+        const results = await Promise.all(promises);
+        if (!results.includes(true)) return;
 
         saveSkinsJSON();
 
@@ -93,19 +129,34 @@ export const fetchData = async (types = null, checkVersion = false) => {
     }
 }
 
+// the CDN keeps each url for hours, so the version and the day are in it
+const fetchList = async (path, version) => {
+    const url = new URL(`https://valorant-api.com/v1/${path}`);
+    url.searchParams.set("v", `${version}-${new Date().toISOString().slice(0, 10)}`);
+
+    const req = await fetch(url.href);
+    if (req.statusCode !== 200) throw new Error(`valorant-api.com answered ${req.statusCode}`);
+
+    const json = JSON.parse(req.body);
+    if (!Array.isArray(json.data) || !json.data.length) throw new Error("valorant-api.com answered an empty list");
+    return json.data;
+}
+
+// turns the answer into {uuid: item}
+const createList = (version, items) => {
+    const list = { version, timestamp: Date.now() };
+    for (const item of items) if (item?.uuid) list[item.uuid] = item;
+    return list;
+}
+
 export const getSkinList = async (gameVersion) => {
     console.log("Fetching valorant skin list...");
 
-    const req = await fetch("https://valorant-api.com/v1/weapons?language=all");
-    console.assert(req.statusCode === 200, `Valorant skins status code is ${req.statusCode}!`, req);
+    const data = await fetchList("weapons?language=all", gameVersion);
 
-    const json = JSON.parse(req.body);
-    console.assert(json.status === 200, `Valorant skins data status code is ${json.status}!`, json);
-
-    skins = { version: gameVersion };
-    weapons = {};
-    for (const weapon of json.data) {
-        weapons[weapon.uuid] = {
+    const newWeapons = {}, newSkins = [];
+    for (const weapon of data) {
+        newWeapons[weapon.uuid] = {
             uuid: weapon.uuid,
             names: weapon.displayName,
             icon: weapon.displayIcon,
@@ -113,58 +164,45 @@ export const getSkinList = async (gameVersion) => {
         }
         for (const skin of weapon.skins) {
             const levelOne = skin.levels[0];
+            if (!levelOne) continue;
 
-            let icon;
-            if (skin.themeUuid === "5a629df4-4765-0214-bd40-fbb96542941f") { // default skins
-                icon = skin.chromas[0] && skin.chromas[0].fullRender;
-            } else {
-                for (let i = 0; i < skin.levels.length; i++) {
-                    if (skin.levels[i] && skin.levels[i].displayIcon) {
-                        icon = skin.levels[i].displayIcon;
-                        break;
-                    }
-                }
-            }
-            if (!icon) icon = null;
-            skins[levelOne.uuid] = {
+            const chromas = skin.chromas || [];
+            const isDefault = skin.themeUuid === "5a629df4-4765-0214-bd40-fbb96542941f";
+            const icon = isDefault ? chromas[0]?.fullRender : skin.levels.find(level => level?.displayIcon)?.displayIcon;
+            newSkins.push({
                 uuid: levelOne.uuid,
                 skinUuid: skin.uuid,
                 weapon: weapon.uuid,
                 names: skin.displayName,
-                icon: icon,
+                icon: icon || null,
                 rarity: skin.contentTierUuid,
                 defaultSkinUuid: weapon.defaultSkinUuid,
                 levels: skin.levels,
-                chromas: skin.chromas,
-            }
+                chromas,
+            });
         }
     }
 
-    saveSkinsJSON();
+    weapons = newWeapons;
+    skins = createList(gameVersion, newSkins);
 }
 
 const getPrices = async (gameVersion, id = null) => {
-    if (!config.fetchSkinPrices) return;
+    if (!config.fetchSkinPrices) return false;
 
-    // if no ID is passed, try with all users
+    // if no ID is passed, try with some users. If it fails with all of them, it's not because of their accounts
     if (id === null) {
-        for (const id of getUserList()) {
-            const user = getUser(id);
-            if (!user || !user.auth) continue;
-
-            const success = await getPrices(gameVersion, id);
+        const ids = getUserList().filter(id => getUser(id)?.auth).slice(0, 3);
+        for (const id of ids) {
+            const success = await getPrices(gameVersion, id).catch(e => console.error("Could not fetch the skin prices!", e));
             if (success) return true;
         }
         return false;
     }
 
-    let user = getUser(id);
-    if (!user) return false;
-
     const authSuccess = await authUser(id);
-    if (!authSuccess.success || !user.auth.rso || !user.auth.ent || !user.region) return false;
-
-    user = getUser(id);
+    const user = getUser(id);
+    if (!authSuccess.success || !user?.auth?.rso || !user.auth.ent || !user.region) return false;
     console.log(`Fetching skin prices using ${user.username}'s access token...`);
 
     // https://github.com/techchrism/valorant-api-docs/blob/trunk/docs/Store/GET%20Store_GetOffers.md
@@ -191,17 +229,19 @@ const getPrices = async (gameVersion, id = null) => {
 export const addPrices = (offers, version = null) => {
     if (!Array.isArray(offers)) return false;
 
-    // Only a full offers refresh replaces the cache and updates its timestamp.
-    const updated = version ? { version, timestamp: Date.now() } : prices;
-    let changed = false;
+    // Only a full offers refresh updates the timestamp.
+    const updated = version ? { ...prices, version, timestamp: Date.now() } : prices;
+    let found = false, changed = false;
     for (const offer of offers) {
         if (!offer?.OfferID || !offer.Cost) continue;
         const [price] = Object.values(offer.Cost);
-        if (typeof price !== "number" || updated[offer.OfferID] === price) continue;
+        if (typeof price !== "number") continue;
+        found = true;
+        if (updated[offer.OfferID] === price) continue;
         updated[offer.OfferID] = price;
         changed = true;
     }
-    if (!changed) return false;
+    if (!found || !changed && !version) return false;
 
     prices = updated;
     saveSkinsJSON();
@@ -211,35 +251,28 @@ export const addPrices = (offers, version = null) => {
 const getBundleList = async (gameVersion) => {
     console.log("Fetching valorant bundle list...");
 
-    const req = await fetch("https://valorant-api.com/v1/bundles?language=all");
-    console.assert(req.statusCode === 200, `Valorant bundles status code is ${req.statusCode}!`, req);
+    const data = await fetchList("bundles?language=all", gameVersion);
+    bundles = createList(gameVersion, data.map(bundle => ({
+        // what shops told us about it: the list doesn't have it
+        items: null,
+        price: null,
+        basePrice: null,
+        expires: null,
+        last_seen: null,
+        ...bundles?.[bundle.uuid],
 
-    const json = JSON.parse(req.body);
-    console.assert(json.status === 200, `Valorant bundles data status code is ${json.status}!`, json);
-
-    bundles = { version: gameVersion };
-    for (const bundle of json.data) {
-        bundles[bundle.uuid] = {
-            uuid: bundle.uuid,
-            names: bundle.displayName,
-            subNames: bundle.displayNameSubText,
-            descriptions: bundle.extraDescription,
-            icon: bundle.displayIcon,
-            items: null,
-            price: null,
-            basePrice: null,
-            expires: null,
-            last_seen: null
-        }
-    }
-
-    saveSkinsJSON();
+        uuid: bundle.uuid,
+        names: bundle.displayName,
+        subNames: bundle.displayNameSubText,
+        descriptions: bundle.extraDescription,
+        icon: bundle.displayIcon
+    })));
 }
 
 export const addBundleData = async (bundleData) => {
-    await fetchData([bundles]);
+    await fetchData(["bundles"]);
 
-    const bundle = bundles[bundleData.uuid];
+    const bundle = bundles?.[bundleData.uuid];
     if (bundle) {
         bundle.items = bundleData.items.map(item => {
             return {
@@ -260,117 +293,73 @@ export const addBundleData = async (bundleData) => {
 }
 
 const getRarities = async (gameVersion) => {
-    if (!config.fetchSkinRarities) return false;
-
     console.log("Fetching skin rarities list...");
 
-    const req = await fetch("https://valorant-api.com/v1/contenttiers/");
-    console.assert(req.statusCode === 200, `Valorant rarities status code is ${req.statusCode}!`, req);
-
-    const json = JSON.parse(req.body);
-    console.assert(json.status === 200, `Valorant rarities data status code is ${json.status}!`, json);
-
-    rarities = { version: gameVersion };
-    for (const rarity of json.data) {
-        rarities[rarity.uuid] = {
-            uuid: rarity.uuid,
-            name: rarity.devName,
-            icon: rarity.displayIcon
-        }
-    }
-
-    saveSkinsJSON();
-
-    return true;
+    const data = await fetchList("contenttiers", gameVersion);
+    rarities = createList(gameVersion, data.map(rarity => ({
+        uuid: rarity.uuid,
+        name: rarity.devName,
+        icon: rarity.displayIcon
+    })));
 }
 
-export const getBuddies = async (gameVersion) => {
+const getBuddies = async (gameVersion) => {
     console.log("Fetching gun buddies list...");
 
-    const req = await fetch("https://valorant-api.com/v1/buddies?language=all");
-    console.assert(req.statusCode === 200, `Valorant buddies status code is ${req.statusCode}!`, req);
-
-    const json = JSON.parse(req.body);
-    console.assert(json.status === 200, `Valorant buddies data status code is ${json.status}!`, json);
-
-    buddies = { version: gameVersion };
-    for (const buddy of json.data) {
-        const levelOne = buddy.levels[0];
-        buddies[levelOne.uuid] = {
-            uuid: levelOne.uuid,
-            names: buddy.displayName,
-            icon: levelOne.displayIcon
-        }
-    }
-
-    saveSkinsJSON();
+    const data = await fetchList("buddies?language=all", gameVersion);
+    buddies = createList(gameVersion, data.map(buddy => ({
+        uuid: buddy.levels[0]?.uuid,
+        names: buddy.displayName,
+        icon: buddy.levels[0]?.displayIcon
+    })));
 }
 
-export const getCards = async (gameVersion) => {
+const getCards = async (gameVersion) => {
     console.log("Fetching player cards list...");
 
-    const req = await fetch("https://valorant-api.com/v1/playercards?language=all");
-    console.assert(req.statusCode === 200, `Valorant cards status code is ${req.statusCode}!`, req);
-
-    const json = JSON.parse(req.body);
-    console.assert(json.status === 200, `Valorant cards data status code is ${json.status}!`, json);
-
-    cards = { version: gameVersion };
-    for (const card of json.data) {
-        cards[card.uuid] = {
-            uuid: card.uuid,
-            names: card.displayName,
-            icons: {
-                small: card.smallArt,
-                wide: card.wideArt,
-                large: card.largeArt
-            }
+    const data = await fetchList("playercards?language=all", gameVersion);
+    cards = createList(gameVersion, data.map(card => ({
+        uuid: card.uuid,
+        names: card.displayName,
+        icons: {
+            small: card.smallArt,
+            wide: card.wideArt,
+            large: card.largeArt
         }
-    }
-
-    saveSkinsJSON();
+    })));
 }
 
-export const getSprays = async (gameVersion) => {
+const getSprays = async (gameVersion) => {
     console.log("Fetching sprays list...");
 
-    const req = await fetch("https://valorant-api.com/v1/sprays?language=all");
-    console.assert(req.statusCode === 200, `Valorant sprays status code is ${req.statusCode}!`, req);
-
-    const json = JSON.parse(req.body);
-    console.assert(json.status === 200, `Valorant sprays data status code is ${json.status}!`, json);
-
-    sprays = { version: gameVersion };
-    for (const spray of json.data) {
-        sprays[spray.uuid] = {
-            uuid: spray.uuid,
-            names: spray.displayName,
-            icon: spray.fullTransparentIcon || spray.displayIcon
-        }
-    }
-
-    saveSkinsJSON();
+    const data = await fetchList("sprays?language=all", gameVersion);
+    sprays = createList(gameVersion, data.map(spray => ({
+        uuid: spray.uuid,
+        names: spray.displayName,
+        icon: spray.fullTransparentIcon || spray.displayIcon
+    })));
 }
 
-export const getTitles = async (gameVersion) => {
+const getTitles = async (gameVersion) => {
     console.log("Fetching player titles list...");
 
-    const req = await fetch("https://valorant-api.com/v1/playertitles?language=all");
-    console.assert(req.statusCode === 200, `Valorant titles status code is ${req.statusCode}!`, req);
+    const data = await fetchList("playertitles?language=all", gameVersion);
+    titles = createList(gameVersion, data.map(title => ({
+        uuid: title.uuid,
+        names: title.displayName,
+        text: title.titleText
+    })));
+}
 
-    const json = JSON.parse(req.body);
-    console.assert(json.status === 200, `Valorant titles data status code is ${json.status}!`, json);
+const getFlexes = async (gameVersion) => {
+    console.log("Fetching flex list...");
 
-    titles = { version: gameVersion };
-    for (const title of json.data) {
-        titles[title.uuid] = {
-            uuid: title.uuid,
-            names: title.displayName,
-            text: title.titleText
-        }
-    }
-
-    saveSkinsJSON();
+    const data = await fetchList("flex?language=all", gameVersion);
+    flexes = createList(gameVersion, data.map(flex => ({
+        uuid: flex.uuid,
+        names: flex.displayName,
+        icon: flex.displayIcon
+    })));
 }
 
 export const fetchBattlepassInfo = async (gameVersion) => {
@@ -381,27 +370,15 @@ export const fetchBattlepassInfo = async (gameVersion) => {
     // episode = 3 acts
     // season = both act and episode. basically any "event" with a start and end date.
 
-    // fetch seasons data (current act end date)
-    const req1 = await fetch("https://valorant-api.com/v1/seasons");
-    console.assert(req1.statusCode === 200, `Valorant seasons status code is ${req1.statusCode}!`, req1);
-
-    const seasons_json = JSON.parse(req1.body);
-    console.assert(seasons_json.status === 200, `Valorant seasons data status code is ${seasons_json.status}!`, seasons_json);
-
-    // fetch battlepass data (battlepass uuid)
-    const req2 = await fetch("https://valorant-api.com/v1/contracts");
-    console.assert(req2.statusCode === 200, `Valorant contracts status code is ${req2.statusCode}!`, req2);
-
-    const contracts_json = JSON.parse(req2.body);
-    console.assert(contracts_json.status === 200, `Valorant contracts data status code is ${contracts_json.status}!`, contracts_json);
+    const seasons = await fetchList("seasons", gameVersion); // current act end date
+    const contracts = await fetchList("contracts", gameVersion); // battlepass uuid
 
     // we need to find the "current battlepass season" i.e. the last season to have a battlepass.
     // it's not always the current season, since between acts there is sometimes a period during
     // server maintenance where the new act has started but there is no battlepass contract for it yet.
 
     // get all acts
-    // const seasonUuids = seasons_json.data.filter(season => season.type === "EAresSeasonType::Act").map(season => season.uuid);
-    const all_acts = seasons_json.data.filter(season => season.type === "EAresSeasonType::Act");
+    const all_acts = seasons.filter(season => season.type === "EAresSeasonType::Act");
     // sort them by start date (oldest first)
     all_acts.sort((a, b) => new Date(a.startTime) - new Date(b.startTime));
     // and reverse
@@ -410,7 +387,7 @@ export const fetchBattlepassInfo = async (gameVersion) => {
     // the acts are already sorted beforehand, so this is more efficient.
 
     // get all battlepass contracts
-    const all_bp_contracts = contracts_json.data.filter(contract => contract.content.relationType === "Season");
+    const all_bp_contracts = contracts.filter(contract => contract.content.relationType === "Season");
 
     // find the last act that has a battlepass
     let currentSeason = null;
@@ -425,22 +402,22 @@ export const fetchBattlepassInfo = async (gameVersion) => {
     }
 
     // skins from battlepasses, agent contracts and events, which are never sold in the shop
-    const rewardSkins = contracts_json.data
+    const rewardSkins = contracts
         .flatMap(contract => contract.content.chapters)
         .flatMap(chapter => [...chapter.levels.map(level => level.reward), ...(chapter.freeRewards || [])])
         .filter(reward => reward.type === "EquippableSkinLevel")
         .map(reward => reward.uuid);
 
-    // save data
+    if (!currentBattlepass) throw new Error("There is no battlepass in the list");
+
     battlepass = {
         version: gameVersion,
+        timestamp: Date.now(),
         uuid: currentBattlepass.uuid,
         end: currentSeason.endTime,
         chapters: currentBattlepass.content.chapters,
         rewardSkins
     }
-
-    saveSkinsJSON();
 }
 
 export const getItem = async (uuid, type) => {
@@ -450,13 +427,14 @@ export const getItem = async (uuid, type) => {
         case itemTypes.CARD: return await getCard(uuid);
         case itemTypes.SPRAY: return await getSpray(uuid);
         case itemTypes.TITLE: return await getTitle(uuid);
+        case itemTypes.FLEX: return await getFlex(uuid);
     }
 }
 
 export const getSkin = async (uuid, reloadData = true) => {
-    if (reloadData) await fetchData([skins, prices]);
+    if (reloadData) await fetchData(["skins"]);
 
-    let skin = skins[uuid];
+    const skin = skins?.[uuid];
     if (!skin) return null;
 
     skin.price = await getPrice(uuid);
@@ -465,9 +443,9 @@ export const getSkin = async (uuid, reloadData = true) => {
 }
 
 export const getSkinFromSkinUuid = async (uuid, reloadData = true) => {
-    if (reloadData) await fetchData([skins, prices]);
+    if (reloadData) await fetchData(["skins"]);
 
-    let skin = Object.values(skins).find(skin => skin.skinUuid === uuid);
+    const skin = Object.values(skins || {}).find(skin => skin.skinUuid === uuid);
     if (!skin) return null;
 
     skin.price = await getPrice(skin.uuid);
@@ -476,25 +454,17 @@ export const getSkinFromSkinUuid = async (uuid, reloadData = true) => {
 }
 
 export const getWeapon = async (uuid) => {
-    await fetchData([skins]);
+    await fetchData(["skins"]);
 
-    return weapons[uuid] || null;
+    return weapons?.[uuid] || null;
 }
 
 export const getPrice = async (uuid) => {
-    if (!prices) await fetchData([prices]);
-
     if (prices[uuid]) return prices[uuid];
 
-    if (!bundles) await fetchData([bundles]); // todo rewrite this part
-    const bundle = Object.values(bundles).find(bundle => bundle.items?.find(item => item.uuid === uuid));
-    if (bundle) {
-        const bundleItem = bundle.items.find(item => item.uuid === uuid);
-        return bundleItem.price || null;
-    }
-
-    return null;
-
+    // it may have been in a bundle, where the price before the discount is the one of the shop
+    const item = getAllBundles().flatMap(bundle => bundle.items || []).find(item => item.uuid === uuid);
+    return item?.basePrice || item?.price || null;
 }
 
 // a missing price only means that the bot hasn't seen the skin in a shop yet
@@ -502,23 +472,23 @@ export const isNeverSold = async (skin) => {
     if (skin.price) return false;
     if (!skin.rarity) return true; // default skins
 
-    await fetchData([battlepass]);
+    await fetchData(["battlepass"]);
     return battlepass?.rewardSkins?.includes(skin.uuid) || false;
 }
 
 export const getRarity = async (uuid) => {
-    if (!rarities) await fetchData([rarities]);
-    if (rarities) return rarities[uuid] || null;
+    if (!rarities) await fetchData(["rarities"]);
+    return rarities?.[uuid] || null;
 }
 
 export const getAllSkins = async () => {
-    return await Promise.all(Object.values(skins).filter(o => typeof o === "object").map(skin => getSkin(skin.uuid, false)));
+    return await Promise.all(Object.values(skins || {}).filter(o => typeof o === "object").map(skin => getSkin(skin.uuid, false)));
 }
 
-export const searchSkin = async (query, locale, limit = 20, threshold = 0.4) => {
-    await fetchData([skins, prices]);
+export const searchSkin = async (query, interaction, limit = 20, threshold = 0.4) => {
+    await fetchData(["skins"]);
 
-    const valLocale = discToValLang[locale];
+    const valLocale = valorantLanguage(interaction);
     const keys = [`names.${valLocale}`];
     if (valLocale !== DEFAULT_VALORANT_LANG) keys.push(`names.${DEFAULT_VALORANT_LANG}`);
 
@@ -531,19 +501,19 @@ export const searchSkin = async (query, locale, limit = 20, threshold = 0.4) => 
 }
 
 export const getBundle = async (uuid) => {
-    await fetchData([bundles]);
-    return bundles[uuid];
+    await fetchData(["bundles"]);
+    return bundles?.[uuid] || null;
 }
 
 export const getAllBundles = () => {
     // reverse the array so that the older bundles are first
-    return Object.values(bundles).reverse().filter(o => typeof o === "object")
+    return Object.values(bundles || {}).reverse().filter(o => typeof o === "object");
 }
 
-export const searchBundle = async (query, locale, limit = 20, threshold = 0.5) => {
-    await fetchData([bundles]);
+export const searchBundle = async (query, interaction, limit = 20, threshold = 0.5) => {
+    await fetchData(["bundles"]);
 
-    const valLocale = discToValLang[locale];
+    const valLocale = valorantLanguage(interaction);
     const keys = [`names.${valLocale}`];
     if (valLocale !== DEFAULT_VALORANT_LANG) keys.push(`names.${DEFAULT_VALORANT_LANG}`);
 
@@ -555,26 +525,31 @@ export const searchBundle = async (query, locale, limit = 20, threshold = 0.5) =
 }
 
 export const getBuddy = async (uuid) => {
-    if (!buddies) await fetchData([buddies]);
-    return buddies[uuid];
+    if (!buddies) await fetchData(["buddies"]);
+    return buddies?.[uuid] || null;
 }
 
 export const getSpray = async (uuid) => {
-    if (!sprays) await fetchData([sprays]);
-    return sprays[uuid];
+    if (!sprays) await fetchData(["sprays"]);
+    return sprays?.[uuid] || null;
 }
 
 export const getCard = async (uuid) => {
-    if (!cards) await fetchData([cards]);
-    return cards[uuid];
+    if (!cards) await fetchData(["cards"]);
+    return cards?.[uuid] || null;
 }
 
 export const getTitle = async (uuid) => {
-    if (!titles) await fetchData([titles]);
-    return titles[uuid];
+    if (!titles) await fetchData(["titles"]);
+    return titles?.[uuid] || null;
+}
+
+export const getFlex = async (uuid) => {
+    if (!flexes) await fetchData(["flexes"]);
+    return flexes?.[uuid] || null;
 }
 
 export const getBattlepassInfo = async () => {
-    if (!battlepass) await fetchData([battlepass]);
+    if (!battlepass) await fetchData(["battlepass"]);
     return battlepass;
 }

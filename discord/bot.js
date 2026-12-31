@@ -69,9 +69,9 @@ import {
     fetchChannel, fetchMaintenances, getProxyManager, initProxyManager,
     removeAlertActionRow,
     skinNameAndEmoji,
+    unknownItem,
     WeaponTypeUuid,
     WeaponType,
-    fetch,
     calcLength,
     fetchRiotVersionData,
     parseCookieInput,
@@ -80,7 +80,7 @@ import { checkAbuse, interactionKind } from "../misc/abuse.js";
 import config, { envName, isFromEnv, loadConfig, saveConfig, secretSettings } from "../misc/config.js";
 import { flushUserStore, isUserSaved } from "../misc/userStore.js";
 import { localError, localLog, sendConsoleOutput } from "../misc/logger.js";
-import { DEFAULT_VALORANT_LANG, discToValLang, l, s } from "../misc/languages.js";
+import { DEFAULT_VALORANT_LANG, l, s } from "../misc/languages.js";
 import {
     logoutUser,
     deleteUser,
@@ -126,11 +126,7 @@ client.once(Events.ClientReady, async () => {
     console.log(`Logged in as ${client.user.tag}!`);
 
     console.log("Loading skins...");
-    // the price refresh needs the Riot version data, so fetch it first
-    fetchRiotVersionData()
-        .then(() => console.log("Fetched latest Riot user-agent!"))
-        .catch(e => console.error("Could not fetch the latest Riot version!", e))
-        .then(() => fetchData())
+    fetchData(null, true)
         .then(() => console.log("Skins loaded!"))
         .catch(e => console.error("Could not load the skins!", e))
         .then(() => { if (config.refreshSkins) return checkAlerts(); }); // in case the bot was off when the shops changed
@@ -171,6 +167,8 @@ client.once(Events.ClientReady, async () => {
     if (client.shard) client.shard.send("shardReady");
 });
 
+const updateRiotVersion = () => fetchRiotVersionData().catch(e => console.error("Could not fetch the latest Riot version!", e));
+
 export const scheduleTasks = () => {
     console.log("Scheduling tasks...");
 
@@ -190,7 +188,7 @@ export const scheduleTasks = () => {
     if (config.logToChannel && config.logFrequency) cronTasks.push(cron.schedule(config.logFrequency, sendConsoleOutput));
 
     // check for a new riot client version (new user agent) every 15mins
-    if (config.updateUserAgent) cronTasks.push(cron.schedule(config.updateUserAgent, fetchRiotVersionData));
+    if (config.updateUserAgent) cronTasks.push(cron.schedule(config.updateUserAgent, updateRiotVersion));
 }
 
 export const destroyTasks = () => {
@@ -751,21 +749,21 @@ client.on(Events.InteractionCreate, async (interaction) => {
                 case "bundle": {
                     await defer(interaction);
 
-                    const searchQuery = interaction.options.get("bundle").value.replace(/collection/i, "").replace(/bundle/i, "");
-                    const searchResults = await searchBundle(searchQuery, interaction.locale, 25);
+                    const searchQuery = interaction.options.get("bundle").value.replace(/collection|bundle/gi, "").trim();
+                    const searchResults = await searchBundle(searchQuery, interaction, 25);
 
                     const emoji = await VPEmoji(interaction);
 
                     // if the name matches exactly, and there is only one with that name
-                    const nameMatchesExactly = (interaction) => searchResults.filter(r => l(r.obj.names, interaction).toLowerCase() === searchQuery.toLowerCase()).length === 1;
+                    const exactMatches = searchResults.filter(r => hasName(r.obj, searchQuery, interaction));
 
                     if (searchResults.length === 0) {
                         return await answer(interaction, {
                             embeds: [basicEmbed(s(interaction).error.BUNDLE_NOT_FOUND)],
                             flags: MessageFlags.Ephemeral
                         });
-                    } else if (searchResults.length === 1 || nameMatchesExactly(interaction) || nameMatchesExactly()) { // check both localized and english
-                        const bundle = searchResults[0].obj;
+                    } else if (searchResults.length === 1 || exactMatches.length === 1) {
+                        const bundle = (exactMatches[0] || searchResults[0]).obj;
                         const message = await renderBundle(bundle, interaction, emoji)
 
                         return await replyWithComponents(interaction, message);
@@ -773,9 +771,12 @@ client.on(Events.InteractionCreate, async (interaction) => {
                         const row = new ActionRowBuilder();
 
                         const options = searchResults.map(result => {
+                            const { uuid, names, subNames, descriptions } = result.obj;
+                            const details = [subNames, descriptions].filter(Boolean).map(names => l(names, interaction)).filter(Boolean).join(" - ");
                             return {
-                                label: l(result.obj.names, interaction),
-                                value: `bundle-${result.obj.uuid}`
+                                label: l(names, interaction).slice(0, 95),
+                                value: `bundle-${uuid}`,
+                                ...(details && { description: details.slice(0, 100) })
                             }
                         });
 
@@ -830,7 +831,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
 
                     const balance = await getBalance(interaction.user.id);
 
-                    if (!balance.success) return await answer(interaction, authFailureMessage(interaction, balance, "**Could not fetch your balance**, most likely you got logged out. Try logging in again."));
+                    if (!balance.success) return await answer(interaction, authFailureMessage(interaction, balance, s(interaction).error.AUTH_ERROR_BALANCE));
 
                     const theVPEmoji = await VPEmojiPromise;
                     const theRadEmoji = await RadEmojiPromise || "";
@@ -868,31 +869,26 @@ client.on(Events.InteractionCreate, async (interaction) => {
                     if (failure) return await answer(interaction, failure);
 
                     const searchQuery = interaction.options.get("skin").value
-                    const searchResults = await searchSkin(searchQuery, interaction.locale, 25);
+                    const searchResults = await searchSkin(searchQuery, interaction, 25);
 
                     // filter out results for which the user already has an alert set up
-                    const filteredResults = [];
-                    for (const result of searchResults) {
-                        const otherAlert = alertExists(interaction.user.id, result.obj.uuid);
-                        if (!otherAlert) filteredResults.push(result);
-                    }
+                    const filteredResults = searchResults.filter(result => !alertExists(interaction.user.id, result.obj.uuid));
+                    const exactMatch = searchResults.find(result => hasName(result.obj, searchQuery, interaction));
 
-                    if (filteredResults.length === 0) {
+                    if (filteredResults.length === 0 || exactMatch && !filteredResults.includes(exactMatch)) {
                         if (searchResults.length === 0) return await answer(interaction, {
                             embeds: [basicEmbed(s(interaction).error.SKIN_NOT_FOUND)]
                         });
 
-                        const skin = searchResults[0].obj;
+                        const skin = (exactMatch || searchResults[0]).obj;
                         const otherAlert = alertExists(interaction.user.id, skin.uuid);
                         return await answer(interaction, {
                             embeds: [basicEmbed(s(interaction).error.DUPLICATE_ALERT.f({ s: await skinNameAndEmoji(skin, interaction.channel, interaction), c: otherAlert.channel_id }))],
                             components: [removeAlertActionRow(interaction.user.id, skin.uuid, s(interaction).info.REMOVE_ALERT_BUTTON, valorantUser?.puuid)],
                             flags: MessageFlags.Ephemeral
                         });
-                    } else if (filteredResults.length === 1 ||
-                        l(filteredResults[0].obj.names, interaction.locale).toLowerCase() === searchQuery.toLowerCase() ||
-                        l(filteredResults[0].obj.names).toLowerCase() === searchQuery.toLowerCase()) {
-                        const skin = filteredResults[0].obj;
+                    } else if (filteredResults.length === 1 || exactMatch) {
+                        const skin = (exactMatch || filteredResults[0]).obj;
 
                         addAlert(interaction.user.id, {
                             uuid: skin.uuid,
@@ -907,7 +903,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
                         const row = new ActionRowBuilder();
                         const options = filteredResults.splice(0, 25).map(result => {
                             return {
-                                label: l(result.obj.names, interaction),
+                                label: l(result.obj.names, interaction).slice(0, 100),
                                 value: `skin-${result.obj.uuid}`
                             }
                         });
@@ -1098,16 +1094,16 @@ client.on(Events.InteractionCreate, async (interaction) => {
                     const skinName = (interaction.options.get("skin") || {}).value;
 
                     if (skinName) {
-                        const skins = await searchSkin(skinName, interaction.locale, 25);
+                        if (!config.trackStoreStats) return await answer(interaction, { embeds: [basicEmbed(s(interaction).error.STATS_DISABLED)] });
+
+                        const skins = await searchSkin(skinName, interaction, 25);
 
                         if (skins.length === 0) {
                             return await answer(interaction, {
                                 embeds: [basicEmbed(s(interaction).error.SKIN_NOT_FOUND)]
                             });
-                        } else if (skins.length === 1 ||
-                            l(skins[0].obj.names, interaction.locale).toLowerCase() === skinName.toLowerCase() ||
-                            l(skins[0].obj.names).toLowerCase() === skinName.toLowerCase()) {
-                            const skin = skins[0].obj;
+                        } else if (skins.length === 1 || skins.some(result => hasName(result.obj, skinName, interaction))) {
+                            const skin = (skins.find(result => hasName(result.obj, skinName, interaction)) || skins[0]).obj;
 
                             const stats = getStatsFor(skin.uuid);
 
@@ -1118,7 +1114,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
                             const row = new ActionRowBuilder();
                             const options = skins.map(result => {
                                 return {
-                                    label: l(result.obj.names, interaction),
+                                    label: l(result.obj.names, interaction).slice(0, 100),
                                     value: `skin-${result.obj.uuid}`
                                 }
                             });
@@ -1195,8 +1191,8 @@ client.on(Events.InteractionCreate, async (interaction) => {
                     });
                     await defer(interaction);
 
-                    const json = await fetchMaintenances(valorantUser.region);
-                    await answer(interaction, valMaintenancesEmbeds(interaction, json));
+                    const status = await fetchMaintenances(valorantUser.region).catch(e => console.error("Could not fetch the status of Valorant!", e));
+                    await answer(interaction, status ? valMaintenancesEmbeds(interaction, status) : authFailureMessage(interaction, { temporary: true }));
 
                     break;
                 }
@@ -1277,6 +1273,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
 
                     const chosenSkin = interaction.values[0].substr(5);
                     const skin = await getSkin(chosenSkin);
+                    if (!skin) return await interaction.reply({ embeds: [basicEmbed(s(interaction).error.SKIN_NOT_FOUND)], flags: MessageFlags.Ephemeral });
 
                     const otherAlert = alertExists(interaction.user.id, chosenSkin);
                     if (otherAlert) return await interaction.reply({
@@ -1307,7 +1304,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
                     }
 
                     const chosenSkin = interaction.values[0].substr(5);
-                    const skin = await getSkin(chosenSkin);
+                    const skin = await getSkin(chosenSkin) || unknownItem(interaction, chosenSkin);
                     const stats = getStatsFor(chosenSkin);
 
                     await interaction.update({
@@ -1327,6 +1324,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
 
                     const chosenBundle = interaction.values[0].substring(7);
                     const bundle = await getBundle(chosenBundle);
+                    if (!bundle) return await interaction.reply({ embeds: [basicEmbed(s(interaction).error.BUNDLE_NOT_FOUND)], flags: MessageFlags.Ephemeral });
 
                     const emoji = await VPEmoji(interaction);
                     const message = await renderBundle(bundle, interaction, emoji);
@@ -1340,17 +1338,13 @@ client.on(Events.InteractionCreate, async (interaction) => {
                     break;
                 }
                 case "select-skin-with-level": {
-                    let skinUuid = interaction.values[0];
-                    let skin = await getSkin(skinUuid);
+                    const skinUuid = interaction.values[0];
+                    const skin = await getSkin(skinUuid);
+                    if (!skin) return await interaction.reply({ embeds: [basicEmbed(s(interaction).error.SKIN_NOT_FOUND)], flags: MessageFlags.Ephemeral });
+
                     const levelSelector = new StringSelectMenuBuilder()
                         .setCustomId(`select-skin-level`)
                         .setPlaceholder(s(interaction).info.SELECT_LEVEL_OF_SKIN)
-
-                    if(!skin){
-                        const req = await fetch(`https://valorant-api.com/v1/weapons/skins/${skinUuid}?language=all`);
-                        skin = JSON.parse(req.body).data;
-                        skinUuid = skin.levels[0].uuid;
-                    }
 
                     for (let i = 0; i < skin.levels.length; i++) {
                         const level = skin.levels[i];
@@ -1380,10 +1374,11 @@ client.on(Events.InteractionCreate, async (interaction) => {
                 case "get-level-video": {
                     const [type, uuid, skinUuid] = interaction.values[0].split('/');
                     const rawSkin = await getSkin(skinUuid);
-                    const skin = rawSkin[type].filter(x => x.uuid === uuid);
-                    const name = l(skin[0].displayName, interaction)
-                    const link = skin[0].streamedVideo || skin[0].displayIcon || skin[0].fullRender || rawSkin.icon;
+                    const version = rawSkin?.[type]?.find(x => x.uuid === uuid);
+                    const link = version && (version.streamedVideo || version.displayIcon || version.fullRender || rawSkin.icon);
+                    if (!link) return await interaction.reply({ embeds: [basicEmbed(s(interaction).error.SKIN_NOT_FOUND)], flags: MessageFlags.Ephemeral });
 
+                    const name = l(version.displayName, interaction);
                     await interaction.reply(mediaMessage(name, link));
                 }
             }
@@ -1401,12 +1396,14 @@ client.on(Events.InteractionCreate, async (interaction) => {
                     flags: MessageFlags.Ephemeral
                 });
 
+                await defer(interaction, true);
+
                 const success = removeAlert(id, uuid, prefix);
                 if (success) {
                     const skin = await getSkin(uuid);
 
                     const channel = interaction.channel || await fetchChannel(interaction.channelId);
-                    await interaction.reply({
+                    await answer(interaction, {
                         embeds: [basicEmbed(s(interaction).info.ALERT_REMOVED.f({ s: await skinNameAndEmoji(skin, channel, interaction) }))],
                         flags: MessageFlags.Ephemeral
                     });
@@ -1417,11 +1414,11 @@ client.on(Events.InteractionCreate, async (interaction) => {
                     if (interaction.message.interaction?.commandName === "alert") { // if the message is the response to /alert
                         await interaction.message.delete().catch(() => { });
                     } else if (!interaction.message.interactionMetadata) { // the message is an automatic alert
-                        const components = editButton(interaction.message, interaction.customId, { label: "Removed", disabled: true });
+                        const components = editButton(interaction.message, interaction.customId, { label: s(interaction).info.ALERT_REMOVED_BUTTON, disabled: true });
                         await interaction.message.edit({ components }).catch(() => { });
                     }
                 } else {
-                    await interaction.reply({ embeds: [basicEmbed(s(interaction).error.GHOST_ALERT)], flags: MessageFlags.Ephemeral });
+                    await answer(interaction, { embeds: [basicEmbed(s(interaction).error.GHOST_ALERT)], flags: MessageFlags.Ephemeral });
                 }
             } else if (interaction.customId.startsWith("signin/")) {
                 const [, id] = interaction.customId.split('/');
@@ -1477,6 +1474,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
                 });
 
                 const bundle = await getBundle(uuid);
+                if (!bundle) return await interaction.reply({ embeds: [basicEmbed(s(interaction).error.BUNDLE_NOT_FOUND)], flags: MessageFlags.Ephemeral });
                 const emoji = await VPEmoji(interaction);
                 await interaction.update(matchLayout(interaction.message, {
                     components: [],
@@ -1588,21 +1586,15 @@ client.on(Events.InteractionCreate, async (interaction) => {
             // console.log("Received autocomplete interaction from " + interaction.user.tag);
             if (interaction.commandName === "alert" || interaction.commandName === "stats") {
                 const focusedValue = interaction.options.getFocused();
-                const searchResults = await searchSkin(focusedValue, interaction.locale, 5);
+                const searchResults = await searchSkin(focusedValue, interaction, 5);
 
-                await interaction.respond(searchResults.map(result => ({
-                    name: result.obj.names[discToValLang[interaction.locale] || DEFAULT_VALORANT_LANG],
-                    value: result.obj.names[DEFAULT_VALORANT_LANG],
-                })));
+                await interaction.respond(nameChoices(searchResults, interaction));
             } else if (interaction.commandName === "bundle") {
 
                 const focusedValue = interaction.options.getFocused();
-                const searchResults = await searchBundle(focusedValue, interaction.locale, 5);
+                const searchResults = await searchBundle(focusedValue, interaction, 25);
 
-                await interaction.respond(searchResults.map(result => ({
-                    name: result.obj.names[discToValLang[interaction.locale] || DEFAULT_VALORANT_LANG],
-                    value: result.obj.names[DEFAULT_VALORANT_LANG],
-                })));
+                await interaction.respond(nameChoices(searchResults, interaction));
             } else if (["account", "forget", "logout"].includes(interaction.commandName)) {
                 const focusedValue = interaction.options.getFocused();
 
@@ -1633,6 +1625,16 @@ client.on(Events.InteractionCreate, async (interaction) => {
         }
     }
 });
+
+// whether that is the name of a skin or a bundle, in English or in the language of the user
+const hasName = ({ names }, name, interaction) => [l(names, interaction), names[DEFAULT_VALORANT_LANG]]
+    .some(n => n?.toLowerCase() === name.trim().toLowerCase());
+
+// suggestions while typing. Several bundles have the same name, so it's only there once
+const nameChoices = (results, interaction) => {
+    const names = new Map(results.map(({ obj }) => [obj.names[DEFAULT_VALORANT_LANG], l(obj.names, interaction)]));
+    return [...names].slice(0, 5).map(([value, name]) => ({ name: name.slice(0, 100), value: value.slice(0, 100) }));
+}
 
 const warnIfNotSaved = async (interaction) => {
     if (!await isUserSaved(interaction.user.id)) await interaction.followUp({
@@ -1674,7 +1676,7 @@ const accountPage = async (interaction, customId, id) => {
         case "alerts": return await fetchAlerts(interaction);
         case "cl": return await renderCollection(interaction, id);
         case "profile": return await renderProfile(interaction, await getAccountInfo(getUser(id)), id);
-        case "comphistory": return await renderCompetitiveMatchHistory(interaction, await getAccountInfo(getUser(id)), await fetchMatchHistory(interaction, getUser(id), "competitive"), id);
+        case "comphistory": return await renderCompetitiveMatchHistory(interaction, await getAccountInfo(getUser(id)), await fetchMatchHistory(getUser(id), "competitive"), id);
         default: { // clw-<number>
             const weaponName = Object.keys(WeaponTypeUuid)[parseInt(customId.split("-")[1])];
             return await renderCollection(interaction, id, weaponName);

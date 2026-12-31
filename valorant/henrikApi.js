@@ -69,5 +69,5 @@ const request = async (path) => {
     }
 
     if(resp.ok && json) return {data: json.data, error: null};
-    return {data: null, error: {message: json?.errors?.[0]?.message || `HTTP ${resp.status}`}};
+    return {data: null, error: {message: json?.errors?.[0]?.message || `HTTP ${resp.status}`, notFound: resp.status === 404}};
 }
