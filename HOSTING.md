@@ -8,12 +8,16 @@ Precios consultados el 31 de diciembre de 2026.
 |---|---|---|---|
 | **Tu PC con Docker** (empieza aquí) | 0 | Riot ve la conexión de tu casa. Las cookies no salen de tu PC. | Solo funciona con la PC encendida y sin suspender. |
 | **Fly.io** (siguiente paso para 24/7) | Unos 3,84 USD al mes, dentro de los 5 USD de uso mensual gratis | No administras un servidor. Tiene disco persistente. | Pide tarjeta. Si te pasas de 5 USD, empieza a cobrar. Riot podría bloquear su IP. |
+| Cloudflare Containers | Unos 7 a 12 USD al mes (estimado, incluye el plan de 5 USD) | Usa la misma imagen. | El disco se borra en cada reinicio: hay que añadir almacenamiento externo y un Worker que lo mantenga encendido. Riot podría bloquear su IP. |
+| Vercel Daemons (beta) | 20 USD al mes (plan Pro) | Usa la misma imagen. | El plan gratis se detiene hacia el día 17 de cada mes. El disco se borra en cada reinicio. Riot podría bloquear su IP. |
 | Oracle Cloud Always Free | 0 | Servidor completo. | Pide tarjeta. Oracle puede quitarte el servidor si parece inactivo, y este bot casi no usa CPU. Riot podría bloquear su IP. |
 | Hetzner | Desde unos 5,49 EUR al mes | Servidor completo. | La guía de SkinPeek lo nombra como proveedor con IPs bloqueadas por Riot. |
 
-La [guía de SkinPeek](https://github.com/giorgi-o/SkinPeek/wiki/SkinPeek-Admin-Guide) avisa que Riot bloquea las IPs de algunos proveedores (error 403/1020). No hemos probado si Fly.io funciona. Por eso conviene probar primero en casa: si ahí funciona y en Fly.io no, el problema es la IP.
+La [guía de SkinPeek](https://github.com/giorgi-o/SkinPeek/wiki/SkinPeek-Admin-Guide) avisa que Riot bloquea las IPs de algunos proveedores (error 403/1020). No hemos probado ninguna de las opciones en la nube. Por eso conviene probar primero en casa: si ahí funciona y en Fly.io no, el problema es la IP.
 
-Fuentes: [Fly.io](https://docs.fly.io/about/pricing), [Oracle](https://docs.oracle.com/en-us/iaas/Content/FreeTier/freetier_topic-Always_Free_Resources.htm), [Hetzner](https://cloudverg.com/tools/server-prices/hetzner) (precio de un tercero).
+Vercel Functions y Cloudflare Workers, sin contenedores, no sirven tal cual: el bot mantiene una conexión permanente con Discord y esas funciones no están pensadas para eso. Habría que reescribir cómo recibe los comandos.
+
+Fuentes: [Fly.io](https://docs.fly.io/about/pricing), [Cloudflare](https://developers.cloudflare.com/containers/platform/pricing), [Vercel](https://vercel.com/kb/guide/background-workers-on-vercel), [Oracle](https://docs.oracle.com/en-us/iaas/Content/FreeTier/freetier_topic-Always_Free_Resources.htm), [Hetzner](https://cloudverg.com/tools/server-prices/hetzner) (precio de un tercero).
 
 ## Antes de empezar
 
