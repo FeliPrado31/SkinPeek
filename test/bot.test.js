@@ -14,7 +14,7 @@ const root = fileURLToPath(new URL("../", import.meta.url));
 const discord = new FakeDiscord();
 let folder, bot, output = "";
 
-const noLimits = {SKINPEEK_COMMANDS_PER_MINUTE: "1000", SKINPEEK_ACTIONS_PER_MINUTE: "1000"};
+const noLimits = {SKINPEEK_COMMANDS_PER_MINUTE: "1000", SKINPEEK_ACTIONS_PER_MINUTE: "1000", SKINPEEK_LOGINS_PER10_MINUTES: "1000", SKINPEEK_TOTAL_LOGINS_PER_MINUTE: "1000"};
 
 const startBot = async (env = noLimits) => {
     let started = "";
@@ -281,12 +281,30 @@ test("/alert and automatic buttons remove from the original account after switch
     assert.deepEqual(readUser().accounts.map(a => a.alerts.length), [0, 2]);
 });
 
+test("removing an alert from /alerts updates the list", async () => {
+    const original = readUser();
+    const uuids = [1, 2, 3].map(n => `00000000-0000-4000-8000-00000000000${n}`);
+    const accounts = original.accounts.map((a, i) => i ? a : {...a, alerts: uuids.map(uuid => ({uuid, channel_id: ids.channel}))});
+    fs.writeFileSync(userFile(), JSON.stringify({...original, currentAccount: 1, accounts}));
+    const {message} = await discord.command("alerts");
+    assert.equal(message.embeds[0].fields.length, 3);
+
+    const source = {...message, interaction: {id: "1", type: 2, name: "alerts", user}, interaction_metadata: {id: "1", type: 2, user, authorizing_integration_owners: {}}};
+    const edited = discord.edited.length;
+    await discord.click(source, buttonId(message, `removealert/${uuids[1]}`), i => i.message);
+    await waitFor(() => discord.edited.length > edited, "the list to change");
+    const list = discord.edited.at(-1);
+    assert.equal(list.embeds[0].fields.length, 2);
+    assert.doesNotMatch(JSON.stringify(list.components), new RegExp(uuids[1]));
+    fs.writeFileSync(userFile(), JSON.stringify(original));
+});
+
 test("a menu for a new alert keeps the account it was opened with", async () => {
     const json = readUser();
     fs.writeFileSync(userFile(), JSON.stringify({...json, currentAccount: 1}));
     const {message} = await discord.command("alert", [{name: "skin", type: 3, value: "Skin"}]);
     const menu = flatten(message.components).find(c => c.custom_id?.startsWith("skin-select/"));
-    assert.equal(menu.custom_id, "skin-select/puuid");
+    assert.doesNotMatch(menu.custom_id, /puuid/);
 
     fs.writeFileSync(userFile(), JSON.stringify({...json, currentAccount: 2}));
     const source = {...message, interaction_metadata: {id: "1", type: 2, user: {id: ids.user, username: "tester", discriminator: "0"}, authorizing_integration_owners: {}}};
@@ -299,15 +317,137 @@ test("a menu for a new alert keeps the account it was opened with", async () => 
     assert.deepEqual(readUser().accounts, json.accounts);
 });
 
+// does something while the bot is waiting for an answer from Riot
+const during = async (request, start, change) => {
+    const file = path.join(folder, "held-request");
+    fs.rmSync(file + "-arrived", {force: true});
+    fs.writeFileSync(file, request);
+    try {
+        const pending = start();
+        await waitFor(() => fs.existsSync(file + "-arrived"), "the request to " + request);
+        await change();
+        fs.rmSync(file);
+        return await pending;
+    } finally {
+        fs.rmSync(file, {force: true});
+        fs.rmSync(file + "-arrived", {force: true});
+    }
+}
+
+test("someone who closes or deletes their collection while it's loading isn't shown", async () => {
+    const id = "200000000000000004", file = path.join(folder, "data", "users", id + ".json");
+    const {accounts: [account], settings} = readUser();
+    const other = (puuid) => ({currentAccount: 1, accounts: [{...account, id, puuid, username: "Slow#1", alerts: []}], settings: {...settings, dailyShop: false}});
+    const options = [{name: "user", type: 6, value: id}, {name: "weapon", type: 3, value: "Vandal"}];
+    const resolved = {users: {[id]: {...user, id}}};
+
+    for(const [puuid, change, answer] of [
+        ["slow-1", () => fs.writeFileSync(file, JSON.stringify({...other("slow-1"), settings: {...settings, othersCanViewColl: false}})), /no permite que otras personas vean su colección/],
+        ["slow-2", () => fs.rmSync(file), /no ha iniciado sesión|no tiene/]
+    ]) {
+        fs.writeFileSync(file, JSON.stringify(other(puuid)));
+        const {message} = await during("entitlements/" + puuid, () => discord.command("collection", options, {resolved}), change);
+        assert.match(message.embeds[0].description, answer);
+        assert.equal(message.components.length, 0);
+    }
+});
+
+test("someone who deletes one account while its shop is loading shows the one that is left", async () => {
+    const id = "200000000000000004", file = path.join(folder, "data", "users", id + ".json");
+    const {accounts: [first], settings} = readUser();
+    const accounts = ["gone-1", "left-1"].map(puuid => ({...first, id, puuid, username: puuid, alerts: []}));
+    const save = (accounts, changes) => fs.writeFileSync(file, JSON.stringify({currentAccount: 1, accounts, settings: {...settings, dailyShop: false, ...changes}}));
+    const options = [{name: "user", type: 6, value: id}];
+    const resolved = {users: {[id]: {...user, id}}};
+
+    save(accounts);
+    const {message} = await during("storefront/gone-1", () => discord.command("shop", options, {resolved}), () => save(accounts.slice(1)));
+    assert.match(textOf(message), /Skin 1/);
+    assert.deepEqual(["gone-1", "left-1"].map(puuid => fs.existsSync(path.join(folder, "data", "shopCache", puuid + ".json"))), [false, true]);
+
+    // the same shop, but its buttons were turned off while it was loading
+    save([{...accounts[0], puuid: "gone-2"}], {othersCanUseAccountButtons: true});
+    const {followUps: [refusal]} = await during("storefront/gone-2", () => discord.click({...message}, `account/shop/${id}/daily`, i => i.followUps?.[0]),
+        () => save([{...accounts[0], puuid: "gone-2"}], {othersCanUseAccountButtons: false}));
+    assert.ok(refusal.flags & MessageFlags.Ephemeral);
+    fs.rmSync(file);
+});
+
+test("account buttons select the account they were made for", async () => {
+    const original = readUser();
+    const [first] = original.accounts;
+    const accounts = ["p1", "p2", "p3"].map(puuid => ({...first, puuid, username: puuid, alerts: []}));
+    const save = (accounts, currentAccount=1) => fs.writeFileSync(userFile(), JSON.stringify({...original, currentAccount, accounts}));
+    save(accounts);
+    const {message} = await discord.command("shop");
+    const button = flatten(message.components).find(c => c.label === "p2").custom_id;
+    assert.doesNotMatch(button, /p2/); // others could look up the hidden name of an account with its puuid
+
+    save(accounts.slice(1), 2);
+    await discord.click({...message}, button);
+    assert.equal(readUser().accounts[readUser().currentAccount - 1].puuid, "p2");
+
+    save(accounts.slice(2));
+    const {message: refusal} = await discord.click({...message}, button, i => i.message);
+    assert.ok(refusal.flags & MessageFlags.Ephemeral);
+
+    // from messages sent by older versions
+    save(accounts);
+    await discord.click({...message}, `account/shop/${ids.user}/3`);
+    assert.equal(readUser().currentAccount, 3);
+    fs.writeFileSync(userFile(), JSON.stringify(original));
+});
+
 test("/forget deletes the selected account and then all remaining accounts", async () => {
     await discord.command("forget", account("2"));
     assert.deepEqual(readUser().accounts.map(a => a.puuid), ["puuid"]);
     const {message} = await discord.command("forget");
     assert.ok(message.flags & MessageFlags.Ephemeral);
     assert.ok(fs.existsSync(userFile())); // it asks first
-    await discord.click(message, "forget", i => i.message);
+
+    // an account that was added later wasn't part of what they accepted to delete
+    const json = readUser();
+    fs.writeFileSync(userFile(), JSON.stringify({...json, accounts: [...json.accounts, {...json.accounts[0], puuid: "later"}]}));
+    const oldButton = buttonId(message, "forget/");
+    await discord.click(message, oldButton, i => i.message);
+    assert.equal(readUser().accounts.length, 2);
+    assert.notEqual(buttonId(message, "forget/"), oldButton);
+
+    await discord.click(message, buttonId(message, "forget/"), i => i.message);
     assert.equal(fs.existsSync(userFile()), false);
     assert.equal(message.components.length, 0);
+    fs.writeFileSync(userFile(), JSON.stringify(json));
+});
+
+test("/forget wins over a sign-in and a shop that were still loading", async () => {
+    const forget = async () => {
+        const {message} = await discord.command("forget");
+        await discord.click(message, buttonId(message, "forget/"), i => i.message);
+    };
+    const {message: login} = await during("auth.riotgames.com/userinfo", () => discord.submit("cookies", "cookies", cookie("good")), forget);
+    assert.match(login.embeds[0].description, /Se borró todo/);
+    assert.equal(fs.existsSync(userFile()), false);
+
+    // the same if they still have another account
+    await discord.submit("cookies", "cookies", cookie("good"));
+    const json = readUser(), other = {...json.accounts[0], puuid: "other", username: "Other#1"};
+    fs.writeFileSync(userFile(), JSON.stringify({...json, accounts: [...json.accounts, other]}));
+    const {message: relogin} = await during("auth.riotgames.com/userinfo", () => discord.submit("cookies", "cookies", cookie("good")), () => discord.command("forget", account("1")));
+    assert.match(relogin.embeds[0].description, /\/accounts/);
+    assert.deepEqual(readUser().accounts.map(a => a.puuid), ["other"]);
+
+    fs.rmSync(userFile());
+    await discord.submit("cookies", "cookies", cookie("good"));
+    const {message: balance} = await during("wallet", () => discord.command("balance"), forget);
+    assert.match(balance.embeds[0].description, /Aún no has iniciado sesión/);
+
+    await discord.submit("cookies", "cookies", cookie("good"));
+    const shopFile = path.join(folder, "data", "shopCache", "puuid.json");
+    fs.rmSync(shopFile, {force: true});
+    const {message: shop} = await during("storefront", () => discord.command("shop"), forget);
+    assert.match(textOf(shop), /Aún no has iniciado sesión/);
+    assert.equal(fs.existsSync(shopFile), false);
+    assert.equal(fs.existsSync(userFile()), false);
 });
 
 test("someone who spams commands is told to slow down, then ignored", async () => {

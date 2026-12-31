@@ -11,7 +11,7 @@ import {s} from "../misc/languages.js";
 import {tokenExpiry} from "../misc/util.js";
 import {defaultSettings, getSetting, handleSettingDropdown} from "../misc/settings.js";
 import {removeSavedPasswords, transferUserDataFromOldUsersJson} from "../valorant/auth.js";
-import {deleteUser, logoutUser, findTargetAccountIndex, readUserJson, saveUserJson, switchAccount} from "../valorant/accountSwitcher.js";
+import {deleteUser, deleteWholeUser, logoutUser, findTargetAccountIndex, readUserJson, saveUserJson, switchAccount} from "../valorant/accountSwitcher.js";
 
 const root = process.cwd();
 let folder;
@@ -71,6 +71,49 @@ test("a damaged user file is kept aside instead of being replaced", t => {
     assert.equal(fs.readFileSync("data/users/" + backup, "utf-8"), '{"accounts": [');
 });
 
+test("deleting everything also deletes the damaged copies, but not someone else's", t => {
+    t.mock.method(console, "error", () => {});
+    fs.writeFileSync("data/users/1.json", "{");
+    fs.writeFileSync("data/users/11.json.corrupt-1", "{");
+    assert.equal(readUserJson("1"), null);
+    saveUserJson("1", {currentAccount: 1, accounts: [{puuid: "abc"}]});
+    deleteUser("1", 1);
+    assert.deepEqual(fs.readdirSync("data/users"), ["11.json.corrupt-1"]);
+});
+
+test("someone who uses /forget isn't transferred from users.json later", () => {
+    fs.writeFileSync("data/users.json", JSON.stringify({1: {puuid: "abc"}, 2: {puuid: "def"}}));
+    deleteWholeUser("1");
+    assert.deepEqual(JSON.parse(fs.readFileSync("data/users.json", "utf-8")), {2: {puuid: "def"}});
+});
+
+test("someone without an account can still delete their damaged copies", t => {
+    t.mock.method(console, "error", () => {});
+    fs.writeFileSync("data/users/1.json", "{");
+    assert.equal(readUserJson("1"), null);
+    deleteWholeUser("1");
+    assert.deepEqual(fs.readdirSync("data/users"), []);
+});
+
+test("a user file that can't be replaced keeps what it had", t => {
+    const before = fs.readFileSync("data/users/1.json", "utf-8");
+    const rename = t.mock.method(fs, "renameSync", () => { throw Object.assign(new Error("in use"), {code: "EPERM"}); });
+    assert.throws(() => saveUserJson("1", {currentAccount: 1, accounts: []}), /in use/);
+    assert.equal(fs.readFileSync("data/users/1.json", "utf-8"), before);
+    assert.deepEqual(fs.readdirSync("data/users"), ["1.json"]);
+
+    // it's usually only for a moment
+    let failures = 2;
+    rename.mock.restore();
+    const {renameSync} = fs;
+    t.mock.method(fs, "renameSync", (...args) => {
+        if(failures--) throw Object.assign(new Error("in use"), {code: "EPERM"});
+        renameSync(...args);
+    });
+    saveUserJson("1", {currentAccount: 1, accounts: []});
+    assert.deepEqual(readUserJson("1").accounts, []);
+});
+
 test("reading a setting doesn't rewrite the user", t => {
     saveUserJson("1", {currentAccount: 1, accounts: [{puuid: "abc"}], settings: {...defaultSettings}});
     const write = t.mock.method(fs, "writeFileSync");
@@ -128,6 +171,7 @@ test("messages go to a DM when the channel is blocked", async t => {
     t.mock.method(console, "error", () => {});
     const dm = t.mock.fn();
     t.mock.method(client.users, "fetch", async () => ({send: dm}));
+    saveUserJson("1", {currentAccount: 1, accounts: [player("first")]});
     await sendCredentialsExpired("1", alert);
     assert.equal(request.mock.callCount(), 0);
     assert.equal(dm.mock.callCount(), 1);

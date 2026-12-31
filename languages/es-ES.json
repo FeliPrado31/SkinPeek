@@ -2,7 +2,7 @@
   "translation_by": "Rxven <3",
   "error": {
     "PROFILE_UNAVAILABLE": "**Los perfiles no funcionan ahora.** No es culpa tuya. Inténtalo de nuevo en unos minutos.",
-    "NOT_SAVED_YET": "**Este cambio aún no se ha guardado**, porque el bot no puede conectar con su base de datos. Lo seguirá intentando, pero compruébalo más tarde y repite el comando si hace falta.",
+    "NOT_SAVED_YET": "**Este cambio todavía no se ha guardado** por un problema con la base de datos del bot. Vuelve a mirar en unos minutos y repite el comando si hace falta.",
     "NOT_REGISTERED": "**Aún no has iniciado sesión.** Usa `/cookies` para conectar tu cuenta de Valorant.",
     "NOT_REGISTERED_OTHER": "**Esa persona no ha iniciado sesión en el bot.**",
     "INVALID_COOKIES": "**¡Eso no funcionó!** Copia el valor de la cookie `ssid` de auth.riotgames.com y pégalo en `/cookies`. Si sigue fallando, vuelve a iniciar sesión en Riot para obtener una nueva.",

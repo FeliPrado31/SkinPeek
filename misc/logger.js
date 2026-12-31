@@ -15,9 +15,19 @@ export const localError = (...args) => oldError(shardString(), ...args);
 
 // for 15 minutes, anyone with the token of an interaction can answer it as if they were the bot
 export const hideTokens = (error) => {
+    if(typeof error === "string") return hideKeys(error);
     if(typeof error?.url === "string") error.url = error.url.replace(/(\/(?:webhooks|interactions)\/\d+\/)[^/?]+/, "$1[hidden]");
+    if(error instanceof Error) {
+        // an invalid header has its whole value in the error
+        const {message, stack} = error;
+        if(hideKeys(message) !== message) error.message = hideKeys(message);
+        if(stack && hideKeys(stack) !== stack) error.stack = hideKeys(stack);
+        if(error.cause instanceof Error && error.cause !== error) hideTokens(error.cause);
+    }
     return error;
 }
+
+const hideKeys = (text) => [config.token, config.HDevToken].filter(Boolean).reduce((text, key) => text.replaceAll(key, "[hidden]"), String(text));
 
 export const loadLogger = () => {
     console.log = (...args) => {
@@ -26,7 +36,7 @@ export const loadLogger = () => {
     }
 
     console.error = (...args) => {
-        args.forEach(hideTokens);
+        args = args.map(hideTokens);
         oldError(shardString(), ...args);
         if(config.logToChannel) messagesToLog.push("> " + shardString() + escapeMarkdown(args.map(e => (e instanceof Error ? e.stack : String(e)).split('\n').join('\n> ' + shardString())).join(" ")));
     }

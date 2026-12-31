@@ -22,7 +22,7 @@ export const textOf = (message) => flatten(message.components).filter(c => c.typ
 export const buttonId = (message, start) => flatten(message.components).find(c => c.custom_id?.startsWith(start))?.custom_id;
 
 export class FakeDiscord {
-    commands = []; deploys = 0; emojis = []; sent = []; dms = []; problems = [];
+    commands = []; deploys = 0; emojis = []; sent = []; edited = []; dms = []; problems = [];
     #interactions = new Map(); #nextId = 500000000000000000n; #seq = 0; #socket;
 
     async start() {
@@ -164,6 +164,12 @@ export class FakeDiscord {
             this.#check(body, body.flags);
             const message = this.#message(body);
             this.sent.push(message);
+            return message;
+        }
+        if(path.startsWith(`/channels/${ids.channel}/messages/`) && method === "PATCH") {
+            this.#check(body, body.flags);
+            const message = this.#message(body);
+            this.edited.push(message);
             return message;
         }
         if(match = path.match(/^\/users\/(\w+)$/)) return match[1] === ids.user ? user : bot;

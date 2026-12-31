@@ -111,14 +111,24 @@ const INSERT_USER = "INSERT INTO skinpeek_users (id_hash, data) VALUES ($1, $2) 
 const importUserFiles = async () => {
     const ids = listUserFiles();
     if(!ids.length) return;
-    if(users.size) return console.warn("There are users in data/users, but they are ignored because the database already has users!");
+    if(users.size) {
+        // out of the way, so that they aren't imported in a later start, when the database may be empty because everyone used /forget
+        const ignored = `data/users.ignored-${Date.now()}`;
+        try {
+            fs.renameSync("data/users", ignored);
+        } catch(e) { // e.g. it's a folder mounted in a container
+            return console.warn(`There are users in data/users, but they are ignored because the database already has users! Delete or move them, because they could be imported again if the database is ever empty. They couldn't be moved: ${e.message}`);
+        }
+        return console.warn(`There were users in data/users, but they were not imported because the database already has users! They were moved to ${ignored}. They are not encrypted, so delete them if you don't need them.`);
+    }
 
     const imported = new Map();
     for(const id of ids) {
         try {
             imported.set(id, JSON.stringify(JSON.parse(fs.readFileSync(`data/users/${id}.json`, "utf-8"))));
         } catch(e) {
-            console.error(`Could not import data/users/${id}.json:`, e.message);
+            // the message of a JSON error has a piece of the file, and the file has cookies
+            console.error(`Could not import data/users/${id}.json: ${e.code || "it's not valid JSON"}`);
         }
     }
 
@@ -149,7 +159,7 @@ const writePending = async () => {
 
             if(pending.get(id) === json) pending.delete(id); // otherwise it changed in the meantime, so write it again
         } catch(e) {
-            if(/^(22|23|54)/.test(e.code)) { // invalid data, broken constraint or too big, so trying again won't help
+            if(json !== null && /^(22|23|54)/.test(e.code)) { // invalid data, broken constraint or too big, so trying again won't help
                 console.error("The database rejected a user, so it won't be saved until it changes:", e.message);
                 if(pending.get(id) === json) {
                     pending.delete(id);
@@ -168,10 +178,17 @@ const writePending = async () => {
     }
 }
 
+const startWriting = () => {
+    writing = writePending().finally(() => {
+        writing = null;
+        if(pending.size) startWriting(); // something changed right when it was finishing
+    });
+}
+
 const queueWrite = (id, json) => {
     rejected.delete(id);
     pending.set(id, json);
-    if(!writing) writing = writePending().finally(() => writing = null);
+    if(!writing) startWriting();
 }
 
 // waits until the latest change to this user is saved. returns false if it takes too long
@@ -182,7 +199,8 @@ export const isUserSaved = async (id, timeout=5000) => {
 
 // call before exiting. returns whether everything was saved
 export const flushUserStore = async (timeout=20_000) => {
-    if(writing) await Promise.race([writing, wait(timeout)]);
+    const deadline = Date.now() + timeout;
+    while(writing && Date.now() < deadline) await Promise.race([writing, wait(deadline - Date.now())]);
     const unsaved = pending.size + rejected.size;
     if(unsaved) console.error(`${unsaved} users could not be saved to the database!`);
     return unsaved === 0;
@@ -208,7 +226,7 @@ export const readUserFromStore = (id) => {
     } catch(e) {
         const backup = `${filename}.corrupt-${Date.now()}`;
         fs.renameSync(filename, backup);
-        console.error(`${filename} is damaged! It was moved to ${backup}, and this user will have to sign in again.`, e.message);
+        console.error(`${filename} is damaged! It was moved to ${backup}, and this user will have to sign in again.`);
         return null;
     }
 }
@@ -216,7 +234,7 @@ export const readUserFromStore = (id) => {
 export const writeUserToStore = (id, user) => {
     if(pool) {
         const json = JSON.stringify(user);
-        if(users.get(String(id)) === json) return;
+        if(users.get(String(id)) === json && !rejected.has(String(id))) return;
 
         users.set(String(id), json);
         queueWrite(String(id), json);
@@ -226,10 +244,31 @@ export const writeUserToStore = (id, user) => {
     }
 }
 
+// users.json is from very old versions, and it's kept if some users could not be saved. see transferUserDataFromOldUsersJson
+const deleteFromOldUsersJson = (id) => {
+    let usersJson;
+    try {
+        usersJson = JSON.parse(fs.readFileSync("data/users.json", "utf-8"));
+    } catch(e) {
+        if(e.code !== "ENOENT") console.error("Could not read data/users.json to delete a user from it!", e.code || "It's not valid JSON");
+        return;
+    }
+    if(!(id in usersJson)) return;
+    delete usersJson[id];
+    writeFileAtomic("data/users.json", JSON.stringify(usersJson));
+}
+
 export const deleteUserFromStore = (id) => {
+    deleteFromOldUsersJson(id);
     if(pool) {
         if(users.delete(String(id))) queueWrite(String(id), null);
-    } else fs.unlinkSync("data/users/" + id + ".json");
+    } else {
+        fs.rmSync("data/users/" + id + ".json", {force: true});
+        ensureUsersFolder();
+        for(const name of fs.readdirSync("data/users")) { // damaged and temporary copies have cookies too
+            if(name.startsWith(`${id}.json.`)) fs.rmSync("data/users/" + name, {force: true});
+        }
+    }
 }
 
 export const listUsersInStore = () => pool ? [...users.keys()] : listUserFiles();

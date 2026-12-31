@@ -12,13 +12,13 @@ import config from "../misc/config.js";
 import { s } from "../misc/languages.js";
 import { isRateLimited } from "../misc/rateLimit.js";
 import { fetchRiotVersionData } from "../misc/util.js";
-import { skinChosenEmbed } from "../discord/embed.js";
+import { renderAccessoryOffers, skinChosenEmbed } from "../discord/embed.js";
 import { addUser } from "../valorant/accountSwitcher.js";
 import { getUser, redeemCookies, refreshToken, User } from "../valorant/auth.js";
 import { clearCache, fetchBattlepassInfo, fetchData, getPrice, getSkin, isNeverSold, loadSkinsJSON } from "../valorant/cache.js";
 import { getLoadout } from "../valorant/inventory.js";
 import { getBattlepassProgress } from "../valorant/battlepass.js";
-import { getBalance, getShop, isThereANM } from "../valorant/shop.js";
+import { getBalance, getOffers, getShop, isThereANM } from "../valorant/shop.js";
 
 const root = process.cwd();
 const payload = Buffer.from(JSON.stringify({ sub: "player", exp: 4102444800 })).toString("base64url");
@@ -319,6 +319,28 @@ test("a failed loadout request is not cached and the next one works", async () =
     const count = requests.length;
     assert.deepEqual(await getLoadout(user), { success: true, loadout, favorites });
     assert.equal(requests.length, count);
+});
+
+test("an old session isn't used for the account that was selected meanwhile", async () => {
+    await fetchRiotVersionData();
+    const user = registerCollector("collector-a");
+    registerCollector("collector-b"); // this one is selected now
+    responses[loadoutUrl.replace("collector", "collector-a")] = { body: { Guns: [{ ID: "a" }] } };
+    responses[favoritesUrl.replace("collector", "collector-a")] = { body: {} };
+    assert.deepEqual((await getLoadout(user)).loadout.Guns, [{ ID: "a" }]);
+});
+
+test("a shop without the accessories isn't shown as having them all", async () => {
+    await fetchRiotVersionData();
+    registerUser();
+    const shop = { SingleItemOffers: [], SingleItemStoreOffers: [], SingleItemOffersRemainingDurationInSeconds: 100 };
+    responses[storefront] = { body: { SkinsPanelLayout: shop } };
+    const result = await getOffers("1");
+    assert.equal(result.success, true);
+    assert.equal(result.accessory, null);
+    const interaction = { user: { id: "1" }, locale: "en-GB" };
+    const { embeds } = await renderAccessoryOffers(result, interaction, getUser("1"), "KC", "1");
+    assert.equal(embeds[0].description, s(interaction).error.RIOT_UNAVAILABLE);
 });
 
 test("the collection still loads when favorites fail", async () => {

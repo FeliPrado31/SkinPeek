@@ -160,6 +160,14 @@ const findAccount = (id, puuid) => {
     return index === -1 ? {} : {json, number: index + 1, user: getUser(id, index + 1)};
 }
 
+const hasAlert = (user, {uuid, channel_id}) => Boolean(user?.alerts.some(alert => alert.uuid === uuid && alert.channel_id === channel_id));
+
+// whether something of this account is still sent to that channel
+const usesChannel = (id, puuid, channel_id) => {
+    const {user} = findAccount(id, puuid);
+    return Boolean(user) && (user.alerts.some(alert => alert.channel_id === channel_id) || getSetting(id, "dailyShop") === channel_id);
+}
+
 const whatToCheck = (id, puuid, force) => {
     const {json, number, user} = findAccount(id, puuid);
     if(!user) return null;
@@ -178,7 +186,6 @@ const checkAccount = async (id, puuid, {alerts, dailyShop}) => {
     if(!user) return {success: false}; // it was deleted while waiting
     console.log(`Checking user ${discordTag(id)}'s ${user.username} account for alerts...`);
 
-    const channels = [...new Set([...alerts.map(alert => alert.channel_id), dailyShop].filter(Boolean))];
     const hadSession = Boolean(user.auth);
 
     let offers;
@@ -195,6 +202,12 @@ const checkAccount = async (id, puuid, {alerts, dailyShop}) => {
     const current = findAccount(id, puuid);
     if(current.number !== number) return {success: false, usedRiot};
     user = current.user;
+
+    // they may also have removed alerts, or changed where the daily shop is sent
+    alerts = alerts.filter(alert => hasAlert(user, alert));
+    if(dailyShop) dailyShop = number === current.json.currentAccount && getSetting(id, "dailyShop");
+    if(!alerts.length && !dailyShop) return {success: offers.success, usedRiot};
+    const channels = [...new Set([...alerts.map(alert => alert.channel_id), dailyShop].filter(Boolean))];
 
     if(!offers.success) {
         if(!user.auth) {
@@ -222,7 +235,9 @@ const checkAccount = async (id, puuid, {alerts, dailyShop}) => {
 
     // after saving the above, so that a problem here doesn't stop the alerts or repeat them
     if(dailyShop) {
-        await sendDailyShop(id, offers, dailyShop, user);
+        while(dailyShop && await sendDailyShop(id, offers, dailyShop, user) === null) {
+            dailyShop = findAccount(id, puuid).user && getSetting(id, "dailyShop");
+        }
 
         const json = readUserJson(id);
         if(json) saveUserJson(id, {...json, dailyShopExpires: offers.expires});
@@ -278,7 +293,7 @@ const sendNotice = async (id, channels, user, text) => {
         content: `<@${id}>`,
         allowedMentions: {users: [id]},
         embeds: [basicEmbed(text + accountLine(user))]
-    }));
+    }, () => usesChannel(id, user.puuid, channel_id)));
     if(errors.length === channels.length) throw errors[0]; // once is enough for them to know
 }
 
@@ -302,9 +317,11 @@ const canReachUser = async (id, channel) => {
 const isRefusal = (e) => e instanceof DiscordAPIError && e.status < 500;
 
 // Sends a message in the channel, or in a DM if the user can't be reached there. Throws if it's worth trying again later
-const deliver = async (id, channel, message) => {
+// stillWanted: checked right before sending. if it returns false, nothing is sent and this returns null
+const deliver = async (id, channel, message, stillWanted = () => true) => {
     let channelError;
     if(await canReachUser(id, channel)) {
+        if(!stillWanted()) return null;
         try {
             await channel.send(message);
             return true;
@@ -316,6 +333,7 @@ const deliver = async (id, channel, message) => {
 
     try {
         const user = await client.users.fetch(id);
+        if(!stillWanted()) return null;
         await user.send(message);
         return true;
     } catch(e) {
@@ -351,7 +369,14 @@ export const sendAlert = async (id, account, alerts, expires, tryOnOtherShard=tr
         }
 
         console.log(`Sending alert for user ${discordTag(id)}...`);
-        await deliver(id, channel, await alertMessage(id, valorantUser, alertsArray, expires, alertsLength, channel));
+        const wanted = () => alertsArray.filter(alert => hasAlert(findAccount(id, valorantUser.puuid).user, alert));
+        let result = null;
+        while(result === null) { // if they remove an alert in the meantime, make the message again
+            const current = wanted();
+            if(!current.length) return;
+            const message = await alertMessage(id, valorantUser, current, expires, alertsLength - alertsArray.length + current.length, channel);
+            result = await deliver(id, channel, message, () => wanted().length === current.length);
+        }
         alertsSent.add(key);
     });
     if(errors.length) throw errors[0]; // each channel has different skins, so try again
@@ -431,9 +456,10 @@ export const sendCredentialsExpired = async (id, alert, puuid=getUser(id)?.puuid
         content: `<@${id}>`,
         allowedMentions: {users: [id]},
         ...signedOutMessage(id, user)
-    });
+    }, () => usesChannel(id, puuid, alert.channel_id));
 }
 
+// returns null if they turned it off, or chose another channel, before it was sent
 export const sendDailyShop = async (id, shop, channelId, valorantUser, tryOnOtherShard=true) => {
     const channel = await fetchChannel(channelId);
     if(!channel && client.shard) {
@@ -449,7 +475,8 @@ export const sendDailyShop = async (id, shop, channelId, valorantUser, tryOnOthe
     const allowedMentions = {users: shouldPing ? [id] : []};
 
     const rendered = await renderOffers(shop, id, valorantUser, await VPEmoji(id));
-    await deliver(id, channel, toComponentsV2({content, allowedMentions, ...rendered}));
+    return await deliver(id, channel, toComponentsV2({content, allowedMentions, ...rendered}),
+        () => findAccount(id, valorantUser.puuid).user && getSetting(id, "dailyShop") === channelId);
 }
 
 export const testAlerts = async (interaction) => {

@@ -22,7 +22,7 @@ import {DEFAULT_VALORANT_LANG, valorantLanguage, l, s, hideUsername} from "../mi
 import {ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder, MessageFlags, StringSelectMenuBuilder, StringSelectMenuOptionBuilder} from "discord.js";
 import {getStatsFor} from "../misc/stats.js";
 import {getUser} from "../valorant/auth.js";
-import {readUserJson, removeDupeAccounts, updateAccount} from "../valorant/accountSwitcher.js";
+import {accountKey, getAccountWithPuuid, readUserJson, removeDupeAccounts, updateAccount} from "../valorant/accountSwitcher.js";
 import {getSetting, humanifyValue, settingIsVisible, settingName} from "../misc/settings.js";
 import {VPEmoji} from "./emoji.js";
 import {getNextNightMarketTimestamp, getShopCache, isThereANM} from "../valorant/shop.js";
@@ -70,7 +70,7 @@ export const skinChosenEmbed = async (interaction, skin, puuid) => {
     if(config.fetchSkinPrices && await isNeverSold(skin)) description += s(interaction).info.ALERT_BP_SKIN;
 
     // today's shop may have been checked already, so the alert wouldn't arrive until the next time
-    const offers = getShopCache(puuid)?.offers;
+    const offers = getAccountWithPuuid(interaction.user.id, puuid)?.auth && getShopCache(puuid)?.offers;
     if(offers?.offers.includes(skin.uuid)) description += s(interaction).info.ALERT_IN_SHOP_NOW.f({t: offers.expires});
 
     return {
@@ -148,6 +148,7 @@ export const renderOffers = async (shop, interaction, valorantUser, VPemoji, oth
 }
 
 export const renderAccessoryOffers = async (shop, interaction, valorantUser, KCemoji, id=interaction?.user?.id) => {
+    if(shop.success && !shop.accessory) shop = {success: false, temporary: true}; // Riot sent the skins without the accessories
 
     if(!shop.success) {
         let errorText = s(interaction).error.AUTH_ERROR_SHOP;
@@ -1076,7 +1077,7 @@ export const switchAccountButtons = (interaction, customId, oneAccountButton=fal
         const username = json.accounts[number - 1].username || s(interaction).info.NO_USERNAME;
         const label = hideIgn ? s(interaction).info.SWITCH_ACCOUNT_BUTTON.f({n: number.toString()}) : username;
 
-        const button = new ButtonBuilder().setStyle(ButtonStyle.Secondary).setLabel(label).setCustomId(`account/${customId}/${id}/${number}`);
+        const button = new ButtonBuilder().setStyle(ButtonStyle.Secondary).setLabel(label).setCustomId(`account/${customId}/${id}/${accountKey(id, json.accounts[number - 1].puuid)}`);
         button.setDisabled(number === json.currentAccount);
 
         number > 5 ? buttons2.push(button) : buttons.push(button);

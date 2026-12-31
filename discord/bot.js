@@ -87,6 +87,10 @@ import {
     deleteUser,
     deleteWholeUser, findTargetAccountIndex,
     getNumberOfAccounts,
+    accountKey,
+    deletionMark,
+    getAccountOfButton,
+    getAccountWithPuuid,
     readUserJson,
     switchAccount,
     updateAccount
@@ -105,6 +109,7 @@ import { getLoadout } from "../valorant/inventory.js";
 import { getAccountInfo, fetchMatchHistory } from "../valorant/profile.js";
 import { spawn } from "child_process";
 import * as fs from "fs";
+import { createHash } from "crypto";
 
 export const client = new Client({
     allowedMentions: { parse: [], repliedUser: false },
@@ -775,7 +780,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
 
                     await defer(interaction);
 
-                    const message = await fetchShop(interaction, valorantUser, targetUser.id);
+                    const message = await ifStillAllowed(interaction, "shop", targetUser.id, () => fetchShop(interaction, getUser(targetUser.id), targetUser.id));
                     await replyWithComponents(interaction, message);
 
                     console.log(`Sent ${targetUser.tag}'s shop!`); // also logged if maintenance/login failed
@@ -861,7 +866,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
 
                     await defer(interaction);
 
-                    const message = await fetchNightMarket(interaction);
+                    const message = await ifStillAllowed(interaction, "nm", interaction.user.id, () => fetchNightMarket(interaction));
                     await replyWithComponents(interaction, message);
 
                     console.log(`Sent ${interaction.user.tag}'s night market!`);
@@ -876,29 +881,26 @@ client.on(Events.InteractionCreate, async (interaction) => {
 
                     await defer(interaction);
 
-                    const VPEmojiPromise = VPEmoji(interaction);
-                    const RadEmojiPromise = RadEmoji();
-                    const KCEmojiPromise = KCEmoji();
+                    const emojiPromises = [VPEmoji(interaction), RadEmoji(), KCEmoji()];
+                    const message = await ifStillAllowed(interaction, "balance", interaction.user.id, async () => {
+                        const { username } = getUser(interaction.user.id);
+                        const balance = await getBalance(interaction.user.id);
+                        if (!balance.success) return authFailureMessage(interaction, balance, s(interaction).error.AUTH_ERROR_BALANCE);
 
-                    const balance = await getBalance(interaction.user.id);
-
-                    if (!balance.success) return await answer(interaction, authFailureMessage(interaction, balance, s(interaction).error.AUTH_ERROR_BALANCE));
-
-                    const theVPEmoji = await VPEmojiPromise;
-                    const theRadEmoji = await RadEmojiPromise || "";
-                    const theKCEmoji = await KCEmojiPromise || "";
-
-                    await answer(interaction, {
-                        embeds: [{ // move this to embed.js?
-                            title: s(interaction).info.WALLET_HEADER.f({ u: valorantUser.username }, interaction),
-                            color: VAL_COLOR_1,
-                            fields: [
-                                { name: s(interaction).info.VPOINTS, value: `${theVPEmoji} ${balance.vp}`, inline: true },
-                                { name: s(interaction).info.RADIANITE, value: `${theRadEmoji} ${balance.rad}`, inline: true },
-                                { name: s(interaction).info.KCREDIT, value: `${theKCEmoji} ${balance.kc}`, inline: true }
-                            ]
-                        }]
+                        const [theVPEmoji, theRadEmoji, theKCEmoji] = await Promise.all(emojiPromises);
+                        return {
+                            embeds: [{ // move this to embed.js?
+                                title: s(interaction).info.WALLET_HEADER.f({ u: username }, interaction),
+                                color: VAL_COLOR_1,
+                                fields: [
+                                    { name: s(interaction).info.VPOINTS, value: `${theVPEmoji} ${balance.vp}`, inline: true },
+                                    { name: s(interaction).info.RADIANITE, value: `${theRadEmoji || ""} ${balance.rad}`, inline: true },
+                                    { name: s(interaction).info.KCREDIT, value: `${theKCEmoji || ""} ${balance.kc}`, inline: true }
+                                ]
+                            }]
+                        };
                     });
+                    await answer(interaction, message);
                     console.log(`Sent ${interaction.user.tag}'s balance!`);
 
                     break;
@@ -947,10 +949,11 @@ client.on(Events.InteractionCreate, async (interaction) => {
                         }, valorantUser.puuid);
                         if (!added) return await answer(interaction, accountGone(interaction));
 
-                        return await answer(interaction, {
+                        await answer(interaction, {
                             embeds: [await skinChosenEmbed(interaction, skin, valorantUser.puuid)],
                             components: [removeAlertActionRow(interaction.user.id, skin.uuid, s(interaction).info.REMOVE_ALERT_BUTTON, valorantUser?.puuid)],
                         });
+                        return await warnIfNotSaved(interaction);
                     } else {
                         const row = new ActionRowBuilder();
                         const options = filteredResults.splice(0, 25).map(result => {
@@ -959,7 +962,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
                                 value: `skin-${result.obj.uuid}`
                             }
                         });
-                        row.addComponents(new StringSelectMenuBuilder().setCustomId(`skin-select/${valorantUser.puuid}`).setPlaceholder(s(interaction).info.ALERT_CHOICE_PLACEHOLDER).addOptions(options));
+                        row.addComponents(new StringSelectMenuBuilder().setCustomId(`skin-select/${accountKey(interaction.user.id, valorantUser.puuid)}`).setPlaceholder(s(interaction).info.ALERT_CHOICE_PLACEHOLDER).addOptions(options));
 
                         await answer(interaction, {
                             embeds: [secondaryEmbed(s(interaction).info.ALERT_CHOICE)],
@@ -977,7 +980,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
 
                     await defer(interaction);
 
-                    const message = await fetchAlerts(interaction);
+                    const message = await ifStillAllowed(interaction, "alerts", interaction.user.id, () => fetchAlerts(interaction));
                     await answer(interaction, message);
 
                     break;
@@ -1015,6 +1018,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
                     await answer(interaction, {
                         embeds: [basicEmbed(s(interaction).info.ACCOUNT_UPDATED.f({ u: updated.username }, interaction))],
                     });
+                    await warnIfNotSaved(interaction);
                     break;
                 }
                 case "testalerts": {
@@ -1046,10 +1050,13 @@ client.on(Events.InteractionCreate, async (interaction) => {
                 case "logout":
                 case "forget": {
                     const accountCount = getNumberOfAccounts(interaction.user.id);
-                    if (accountCount === 0) return await interaction.reply({
-                        embeds: [basicEmbed(s(interaction).error.NOT_REGISTERED)],
-                        flags: MessageFlags.Ephemeral
-                    });
+                    if (accountCount === 0) {
+                        if (interaction.commandName === "forget") deleteWholeUser(interaction.user.id); // there may be damaged copies
+                        return await interaction.reply({
+                            embeds: [basicEmbed(s(interaction).error.NOT_REGISTERED)],
+                            flags: MessageFlags.Ephemeral
+                        });
+                    }
 
                     const targetAccount = interaction.options.get("account")?.value;
                     let targetIndex;
@@ -1081,14 +1088,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
                             flags: MessageFlags.Ephemeral
                         });
                     } else {
-                        return await interaction.reply({
-                            embeds: [basicEmbed(s(interaction).info.FORGET_CONFIRM)],
-                            components: [new ActionRowBuilder().addComponents(new ButtonBuilder()
-                                .setCustomId("forget")
-                                .setStyle(ButtonStyle.Danger)
-                                .setLabel(s(interaction).info.FORGET_BUTTON))],
-                            flags: MessageFlags.Ephemeral
-                        });
+                        return await interaction.reply({ ...forgetConfirmation(interaction), flags: MessageFlags.Ephemeral });
                     }
 
                     await warnIfNotSaved(interaction);
@@ -1118,7 +1118,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
                     await defer(interaction);
 
                     const weaponName = interaction.options.getString("weapon");
-                    const message = await renderCollection(interaction, targetUser.id, weaponName);
+                    const message = await ifStillAllowed(interaction, "cl", targetUser.id, () => renderCollection(interaction, targetUser.id, weaponName));
                     await answer(interaction, message);
 
                     console.log(`Sent ${targetUser.tag}'s collection!`);
@@ -1133,7 +1133,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
 
                     await defer(interaction);
 
-                    const message = await renderBattlepassProgress(interaction);
+                    const message = await ifStillAllowed(interaction, "bp", interaction.user.id, () => renderBattlepassProgress(interaction));
                     await answer(interaction, message);
 
                     console.log(`Sent ${interaction.user.tag}'s battlepass!`);
@@ -1206,15 +1206,19 @@ client.on(Events.InteractionCreate, async (interaction) => {
                         flags: MessageFlags.Ephemeral
                     });
 
-                    if (targetIndex === userJson.currentAccount) return await interaction.reply({
-                        embeds: [basicEmbed(s(interaction).info.ACCOUNT_ALREADY_SELECTED.f({ u: userJson.accounts[targetIndex - 1].username }, interaction, false))],
-                        flags: MessageFlags.Ephemeral
-                    });
-
                     const selected = switchAccount(interaction.user.id, targetIndex);
+                    if (targetIndex === userJson.currentAccount) {
+                        await interaction.reply({
+                            embeds: [basicEmbed(s(interaction).info.ACCOUNT_ALREADY_SELECTED.f({ u: selected.username }, interaction, false))],
+                            flags: MessageFlags.Ephemeral
+                        });
+                        return await warnIfNotSaved(interaction); // it may be selected, but not saved yet
+                    }
+
                     await interaction.reply({
                         embeds: [basicEmbed(s(interaction).info.ACCOUNT_SWITCHED.f({ n: targetIndex, u: selected.username }, interaction))],
                     });
+                    await warnIfNotSaved(interaction);
                     break;
                 }
                 case "accounts": {
@@ -1292,8 +1296,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
                     });
 
                     await defer(interaction);
-                    const user = getUser(targetUser.id)
-                    const message = await renderProfile(interaction, await getAccountInfo(user), targetUser.id);
+                    const message = await ifStillAllowed(interaction, "profile", targetUser.id, async () => renderProfile(interaction, await getAccountInfo(getUser(targetUser.id)), targetUser.id));
 
                     await answer(interaction, message);
 
@@ -1313,7 +1316,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
         try {
             console.log(`${interaction.user.tag} selected an option from the dropdown with id ${interaction.customId}`);
             // menus for a new alert also have the account they were opened with
-            let [selectType, menuPuuid] = interaction.customId.startsWith("skin-select/") ? interaction.customId.split('/') : [interaction.customId];
+            let [selectType, menuAccount] = interaction.customId.startsWith("skin-select/") ? interaction.customId.split('/') : [interaction.customId];
             if (interaction.values[0].startsWith("levels") || interaction.values[0].startsWith("chromas")) selectType = "get-level-video"
             switch (selectType) {
                 case "skin-select": {
@@ -1328,7 +1331,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
                     const skin = await getSkin(chosenSkin);
                     if (!skin) return await interaction.reply({ embeds: [basicEmbed(s(interaction).error.SKIN_NOT_FOUND)], flags: MessageFlags.Ephemeral });
 
-                    const puuid = menuPuuid || valorantUser?.puuid;
+                    const puuid = menuAccount ? getAccountOfButton(interaction.user.id, menuAccount)?.puuid || menuAccount : valorantUser?.puuid;
                     const otherAlert = alertExists(interaction.user.id, chosenSkin, puuid);
                     if (otherAlert) return await interaction.reply({
                         embeds: [basicEmbed(s(interaction).error.DUPLICATE_ALERT.f({ s: await skinNameAndEmoji(skin, interaction.channel, interaction), c: otherAlert.channel_id }))],
@@ -1347,6 +1350,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
                         embeds: [await skinChosenEmbed(interaction, skin, puuid)],
                         components: [removeAlertActionRow(interaction.user.id, chosenSkin, s(interaction).info.REMOVE_ALERT_BUTTON, puuid)]
                     });
+                    await warnIfNotSaved(interaction);
 
                     break;
                 }
@@ -1390,6 +1394,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
                 }
                 case "set-setting": {
                     await handleSettingDropdown(interaction);
+                    await warnIfNotSaved(interaction);
                     break;
                 }
                 case "select-skin-with-level": {
@@ -1462,13 +1467,22 @@ client.on(Events.InteractionCreate, async (interaction) => {
                         embeds: [basicEmbed(s(interaction).info.ALERT_REMOVED.f({ s: await skinNameAndEmoji(skin, channel, interaction) }))],
                         flags: MessageFlags.Ephemeral
                     });
+                    await warnIfNotSaved(interaction);
 
                     if (interaction.message.flags.has(MessageFlags.Ephemeral)) return; // message is ephemeral
 
                     // "interaction" is deprecated, but its replacement doesn't have the command name
                     if (interaction.message.interaction?.commandName === "alert") { // if the message is the response to /alert
                         await interaction.message.delete().catch(() => { });
-                    } else if (!interaction.message.interactionMetadata) { // the message is an automatic alert
+                    } else if (interaction.message.interaction?.commandName === "alerts" && getUser(id)?.puuid.startsWith(prefix)) { // the list, if its account is still selected
+                        const firstNumber = interaction.message.embeds[0]?.fields[0]?.name.match(/\d+/)?.[0] || 1;
+                        const page = await ifStillAllowed(interaction, "alerts", id, async () => {
+                            const alerts = await filteredAlertsForUser(interaction);
+                            const lastPage = Math.max(0, Math.ceil(alerts.length / config.alertsPerPage) - 1);
+                            return await alertsPageEmbed(interaction, alerts, Math.min(Math.floor((firstNumber - 1) / config.alertsPerPage), lastPage), await VPEmoji(interaction));
+                        });
+                        await interaction.message.edit(matchLayout(interaction.message, page)).catch(() => { });
+                    } else if (interaction.message.interaction?.commandName === "alerts" || !interaction.message.interactionMetadata) { // or the message is an automatic alert
                         const components = editButton(interaction.message, interaction.customId, { label: s(interaction).info.ALERT_REMOVED_BUTTON, disabled: true });
                         await interaction.message.edit({ components }).catch(() => { });
                     }
@@ -1483,7 +1497,12 @@ client.on(Events.InteractionCreate, async (interaction) => {
                 });
 
                 await interaction.showModal(cookiesModal(interaction));
-            } else if (interaction.customId === "forget") { // the message is ephemeral, so nobody else can press it
+            } else if (interaction.customId.startsWith("forget")) { // the message is ephemeral, so nobody else can press it
+                // they added or deleted accounts after seeing the message, so ask again
+                if (getNumberOfAccounts(interaction.user.id) && interaction.customId !== forgetButtonId(interaction.user.id)) {
+                    return await interaction.update(forgetConfirmation(interaction));
+                }
+
                 deleteWholeUser(interaction.user.id);
                 console.log(`${interaction.user.tag} deleted their account`);
 
@@ -1500,8 +1519,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
                     flags: MessageFlags.Ephemeral
                 });
 
-                const emojiString = await VPEmoji(interaction);
-                await interaction.update(matchLayout(interaction.message, await alertsPageEmbed(interaction, await filteredAlertsForUser(interaction), parseInt(pageIndex), emojiString)));
+                await updateAlertsPage(interaction, parseInt(pageIndex));
             } else if (interaction.customId.startsWith("changestatspage")) {
                 const [, id, pageIndex] = interaction.customId.split('/');
 
@@ -1540,8 +1558,10 @@ client.on(Events.InteractionCreate, async (interaction) => {
                 const [, customId, id, accountIndex] = interaction.customId.split('/');
 
                 const switching = !["accessory", "daily", "c"].includes(accountIndex);
-                const refusal = accountButtonRefusal(interaction, customId.split("-")[0], id, switching)
-                    || switching && !switchAccount(id, Number(accountIndex)) && s(interaction).error.ACCOUNT_NOT_FOUND;
+                const page = customId.split("-")[0];
+                const puuid = switching && getAccountOfButton(id, accountIndex)?.puuid;
+                const refusal = accountButtonRefusal(interaction, page, id, switching)
+                    || switching && !puuid && s(interaction).error.ACCOUNT_NOT_FOUND;
                 if (refusal) return await interaction.reply({
                     embeds: [basicEmbed(refusal)],
                     flags: MessageFlags.Ephemeral
@@ -1553,10 +1573,23 @@ client.on(Events.InteractionCreate, async (interaction) => {
                 }));
 
                 try {
-                    const newMessage = await accountPage(interaction, customId, id);
+                    if (switching && !switchAccount(id, findTargetAccountIndex(id, puuid))) { // deleted right after the click
+                        await interaction.editReply({ components: original });
+                        return await interaction.followUp({ ...accountGone(interaction), flags: MessageFlags.Ephemeral });
+                    }
+
+                    const newMessage = await ifStillAllowed(interaction, page, id, () => accountPage(interaction, customId, id));
+
+                    // the buttons may have been turned off while it was loading, but the message can still be seen
+                    const buttonRefusal = !viewRefusal(interaction, page, id) && accountButtonRefusal(interaction, page, id, switching);
+                    if (buttonRefusal) {
+                        await interaction.editReply({ components: original });
+                        return await interaction.followUp({ embeds: [basicEmbed(buttonRefusal)], flags: MessageFlags.Ephemeral });
+                    }
                     if (!newMessage.components) newMessage.components = switchAccountButtons(interaction, customId, true, false, id);
 
                     await interaction.editReply(matchLayout(interaction.message, newMessage));
+                    if (switching) await warnIfNotSaved(interaction);
                 } catch (e) {
                     // otherwise the button would say that it's loading forever
                     await interaction.editReply({ components: original }).catch(e => console.error("Could not restore a message!", e));
@@ -1629,7 +1662,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
                     case "clwpage":
                         await updateCollection(interaction, userId, Number(pageIndex) - 1, weaponTypeIndex);
                         break;
-                    case "changealertspage": await interaction.update(matchLayout(interaction.message, await alertsPageEmbed(interaction, await filteredAlertsForUser(interaction), parseInt(pageIndex-1), await VPEmoji(interaction)))); break;
+                    case "changealertspage": await updateAlertsPage(interaction, pageIndex - 1); break;
                     case "changestatspage": await interaction.update(await allStatsEmbed(interaction, await getOverallStats(), parseInt(pageIndex-1)));break;
                 }
             }
@@ -1710,17 +1743,50 @@ const viewSettings = {
     bp: ["othersCanViewProfile", "OTHER_PROFILE_DISABLED"]
 };
 
-// returns why someone can't press an account/ button, or null if they can
-const accountButtonRefusal = (interaction, page, id, switching) => {
-    const { error } = s(interaction);
-    if (id === interaction.user.id) return getUser(id) ? null : error.NOT_REGISTERED;
-    if (!getUser(id)) return error.NOT_REGISTERED_OTHER;
+// returns why someone can't see a page of this user, or null if they can
+const viewRefusal = (interaction, page, id) => {
+    const { error } = s(interaction), isOwner = id === interaction.user.id;
+    if (!getUser(id)) return isOwner ? error.NOT_REGISTERED : error.NOT_REGISTERED_OTHER;
+    if (isOwner) return null;
 
-    // the selected account is saved, so only its owner can change it
     const [setting, disabledText] = viewSettings[page] || [];
-    if (!setting || switching || !getSetting(id, "othersCanUseAccountButtons")) return error.NOT_UR_MESSAGE_GENERIC;
+    if (!setting) return error.NOT_UR_MESSAGE_GENERIC;
     return getSetting(id, setting) ? null : error[disabledText].f({ u: `<@${id}>` });
 }
+
+// returns why someone can't press an account/ button, or null if they can
+const accountButtonRefusal = (interaction, page, id, switching) => {
+    // the selected account is saved, so only its owner can change it
+    if (id !== interaction.user.id && getUser(id) && (switching || !getSetting(id, "othersCanUseAccountButtons"))) return s(interaction).error.NOT_UR_MESSAGE_GENERIC;
+    return viewRefusal(interaction, page, id);
+}
+
+// they may have changed their settings, or deleted their account, while we waited for Riot
+const ifStillAllowed = async (interaction, page, id, render) => {
+    const puuid = getUser(id)?.puuid;
+    let message, failure;
+    try {
+        message = await render();
+    } catch (e) {
+        failure = e;
+    }
+
+    const refusal = viewRefusal(interaction, page, id);
+    if (refusal) return { embeds: [basicEmbed(refusal)], components: [] };
+    if (!getAccountWithPuuid(id, puuid)) return await ifStillAllowed(interaction, page, id, render); // show the account that is selected now
+    if (failure) throw failure;
+    return message;
+}
+
+const forgetButtonId = (id) => "forget/" + createHash("sha256").update(readUserJson(id).accounts.map(a => a.puuid).join()).digest("hex").slice(0, 32);
+
+const forgetConfirmation = (interaction) => ({
+    embeds: [basicEmbed(s(interaction).info.FORGET_CONFIRM)],
+    components: [new ActionRowBuilder().addComponents(new ButtonBuilder()
+        .setCustomId(forgetButtonId(interaction.user.id))
+        .setStyle(ButtonStyle.Danger)
+        .setLabel(s(interaction).info.FORGET_BUTTON))]
+});
 
 const accountPage = async (interaction, customId, id) => {
     switch (customId) {
@@ -1731,12 +1797,21 @@ const accountPage = async (interaction, customId, id) => {
         case "alerts": return await fetchAlerts(interaction);
         case "cl": return await renderCollection(interaction, id);
         case "profile": return await renderProfile(interaction, await getAccountInfo(getUser(id)), id);
-        case "comphistory": return await renderCompetitiveMatchHistory(interaction, await getAccountInfo(getUser(id)), await fetchMatchHistory(getUser(id), "competitive"), id);
+        case "comphistory": {
+            const user = getUser(id);
+            return await renderCompetitiveMatchHistory(interaction, await getAccountInfo(user), await fetchMatchHistory(user, "competitive"), id);
+        }
         default: { // clw-<number>
             const weaponName = Object.keys(WeaponTypeUuid)[parseInt(customId.split("-")[1])];
             return await renderCollection(interaction, id, weaponName);
         }
     }
+}
+
+const updateAlertsPage = async (interaction, page) => {
+    const emojiString = await VPEmoji(interaction);
+    const message = await ifStillAllowed(interaction, "alerts", interaction.user.id, async () => alertsPageEmbed(interaction, await filteredAlertsForUser(interaction), page, emojiString));
+    await interaction.update(matchLayout(interaction.message, message));
 }
 
 const updateCollection = async (interaction, id, page, weaponIndex, single=false) => {
@@ -1748,19 +1823,24 @@ const updateCollection = async (interaction, id, page, weaponIndex, single=false
     }
 
     await interaction.deferUpdate();
-    const user = getUser(id);
     const weaponPage = weaponIndex !== undefined;
-    const result = user ? await (weaponPage ? getSkins(user) : getLoadout(user)) : { success: false };
-    if (!result.success) {
-        return await interaction.followUp(authFailureMessage(interaction, result, s(interaction).error.AUTH_ERROR_COLLECTION, true));
-    }
+    let failure;
+    const message = await ifStillAllowed(interaction, "cl", id, async () => {
+        const user = getUser(id);
+        const result = await (weaponPage ? getSkins(user) : getLoadout(user));
+        if (!result.success) {
+            failure = result;
+            return null;
+        }
 
-    let message;
-    if (weaponPage) {
-        const weapon = Object.values(WeaponTypeUuid)[Number(weaponIndex)];
-        message = await collectionOfWeaponEmbed(interaction, id, user, weapon, result.skins, page);
-    } else if (single) message = await skinCollectionSingleEmbed(interaction, id, user, result);
-    else message = await skinCollectionPageEmbed(interaction, id, user, result, page);
+        if (weaponPage) {
+            const weapon = Object.values(WeaponTypeUuid)[Number(weaponIndex)];
+            return await collectionOfWeaponEmbed(interaction, id, user, weapon, result.skins, page);
+        }
+        if (single) return await skinCollectionSingleEmbed(interaction, id, user, result);
+        return await skinCollectionPageEmbed(interaction, id, user, result, page);
+    });
+    if (!message) return await interaction.followUp(authFailureMessage(interaction, failure, s(interaction).error.AUTH_ERROR_COLLECTION, true));
     await interaction.editReply(message);
 }
 
@@ -1775,12 +1855,13 @@ const cookiesModal = (interaction) => new ModalBuilder()
             .setStyle(TextInputStyle.Paragraph)));
 
 const loginWithCookies = async (interaction, cookies) => {
+    const since = deletionMark(interaction.user.id);
     await defer(interaction, true);
 
     cookies = parseCookieInput(cookies);
     if (!looksLikeSsid(cookies)) return await answer(interaction, { embeds: [basicEmbed(s(interaction).error.NOT_A_COOKIE)] });
 
-    let success = await queueCookiesLogin(interaction.user.id, cookies);
+    let success = await queueCookiesLogin(interaction.user.id, cookies, null, since);
     if (success.inQueue) success = await waitForAuthQueueResponse(success);
 
     const user = getUser(interaction.user.id);
@@ -1791,6 +1872,8 @@ const loginWithCookies = async (interaction, cookies) => {
 
         // they may have missed today's shop while signed out
         if (config.refreshSkins) checkAlerts({ onlyId: interaction.user.id });
+    } else if (success.deleted) {
+        embed = basicEmbed(user ? s(interaction).error.ACCOUNT_NOT_FOUND : s(interaction).info.ACCOUNT_DELETED);
     } else if (success.tooManyAccounts) {
         embed = basicEmbed(s(interaction).error.TOO_MANY_ACCOUNTS.f({ n: config.maxAccountsPerUser }));
     } else if (success.rateLimit || success.temporary) {
@@ -1805,6 +1888,7 @@ const loginWithCookies = async (interaction, cookies) => {
         embeds: [embed],
         flags: MessageFlags.Ephemeral
     });
+    if (success.success) await warnIfNotSaved(interaction);
 }
 
 const handleError = async (e, interaction) => {

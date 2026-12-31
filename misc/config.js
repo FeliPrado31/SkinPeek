@@ -43,7 +43,7 @@ export const loadConfig = (filename=configPath) => {
     try {
         loadedConfig = JSON.parse(fs.readFileSync(filename, "utf-8"));
     } catch(e) {
-        if(e.code !== "ENOENT") return console.error(`Could not read ${filename}! Is it corrupt?`, e);
+        if(e.code !== "ENOENT") return console.error(`Could not read ${filename}! Is it corrupt?`, e.code || `It's not valid JSON ${e.message.match(/at position \d+( \(line \d+ column \d+\))?$/)?.[0] || ""}`); // the rest of the message could show the token
     }
 
     if(!isFromEnv("token") && (!loadedConfig.token || loadedConfig.token === "token goes here"))
@@ -126,7 +126,7 @@ export const loadConfig = (filename=configPath) => {
 // only saves what was changed, and never what comes from the environment
 export const saveConfig = (filename=configPath) => {
     const toSave = Object.entries(config).filter(([name, value]) => !isFromEnv(name) && (savedSettings.includes(name) || value !== defaults[name]));
-    writeFileAtomic(filename, JSON.stringify(Object.fromEntries(toSave), null, 2));
+    writeFileAtomic(filename, JSON.stringify(Object.fromEntries(toSave), null, 2), true);
 }
 
 const applyConfig = (loadedConfig, name, defaultValue) => {
