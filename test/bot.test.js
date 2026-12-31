@@ -281,6 +281,24 @@ test("/alert and automatic buttons remove from the original account after switch
     assert.deepEqual(readUser().accounts.map(a => a.alerts.length), [0, 2]);
 });
 
+test("a menu for a new alert keeps the account it was opened with", async () => {
+    const json = readUser();
+    fs.writeFileSync(userFile(), JSON.stringify({...json, currentAccount: 1}));
+    const {message} = await discord.command("alert", [{name: "skin", type: 3, value: "Skin"}]);
+    const menu = flatten(message.components).find(c => c.custom_id?.startsWith("skin-select/"));
+    assert.equal(menu.custom_id, "skin-select/puuid");
+
+    fs.writeFileSync(userFile(), JSON.stringify({...json, currentAccount: 2}));
+    const source = {...message, interaction_metadata: {id: "1", type: 2, user: {id: ids.user, username: "tester", discriminator: "0"}, authorizing_integration_owners: {}}};
+    await discord.select(source, menu.custom_id, menu.options[0].value);
+    assert.deepEqual(readUser().accounts.map(a => a.alerts.length), json.accounts.map((a, i) => a.alerts.length + (i === 0 ? 1 : 0)));
+
+    fs.writeFileSync(userFile(), JSON.stringify(json));
+    const {message: refusal} = await discord.select(source, "skin-select/deleted", menu.options[0].value);
+    assert.match(refusal.embeds[0].description, /\/accounts/);
+    assert.deepEqual(readUser().accounts, json.accounts);
+});
+
 test("/forget deletes the selected account and then all remaining accounts", async () => {
     await discord.command("forget", account("2"));
     assert.deepEqual(readUser().accounts.map(a => a.puuid), ["puuid"]);

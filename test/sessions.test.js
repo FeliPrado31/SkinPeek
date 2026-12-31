@@ -11,7 +11,7 @@ import {client} from "../discord/bot.js";
 import config from "../misc/config.js";
 import {s} from "../misc/languages.js";
 import {fetchRiotVersionData} from "../misc/util.js";
-import {addAlert, checkAlerts, fetchAlerts} from "../discord/alerts.js";
+import {addAlert, alertExists, checkAlerts, fetchAlerts} from "../discord/alerts.js";
 import {addUser, logoutUser, readUserJson, saveUserJson, updateAccount} from "../valorant/accountSwitcher.js";
 import {authUser, getUser, redeemCookies, refreshToken, User} from "../valorant/auth.js";
 import {clearCache} from "../valorant/cache.js";
@@ -370,4 +370,67 @@ test("/alerts explains that they are paused instead of showing a list", async ()
 test("/alerts still answers if the account was just deleted", async () => {
     const message = await fetchAlerts({user: {id: "1"}});
     assert.equal(message.embeds[0].description, s("1").error.NOT_REGISTERED);
+});
+
+test("an alert for a skin that valorant-api.com doesn't know is still sent", async () => {
+    const unknown = "00000000-0000-4000-8000-00000000000f";
+    addUser(account("p1", {alerts: [{uuid: unknown, channel_id: "c1"}]}));
+    riotAccepts();
+    riot["/store/v3/storefront/"] = () => shop(unknown);
+    await checkAlerts();
+    assert.equal(sent.length, 1);
+    assert.ok(texts()[0].includes(s("1").info.UNKNOWN_ITEM));
+    assert.equal(sent[0].message.embeds[0].thumbnail, undefined);
+});
+
+test("alerts in several channels mention /alerts even if the link to it isn't known", async () => {
+    addUser(account("p1", {alerts: [{uuid: SKIN, channel_id: "c1"}, {uuid: SKIN_2, channel_id: "c2"}]}));
+    riotAccepts();
+    riot["/store/v3/storefront/"] = () => shop(SKIN, SKIN_2);
+    await checkAlerts();
+    assert.equal(sent.length, 2);
+    for(const text of texts()) assert.match(text, /`\/alerts`/);
+});
+
+test("an alert goes to the account it was made for, or nowhere if that account was deleted", () => {
+    addUser(account("p1", {alerts: []}));
+    addUser(account("p2", {alerts: []}));
+    const alert = {uuid: SKIN, channel_id: "c1"};
+    assert.equal(addAlert("1", alert, "p1"), true);
+    assert.equal(addAlert("1", alert, "deleted"), false);
+    assert.equal(addAlert("2", alert), false);
+    assert.deepEqual(readUserJson("1").accounts.map(a => a.alerts), [[alert], []]);
+    assert.ok(alertExists("1", SKIN, "p1"));
+    assert.equal(alertExists("1", SKIN), false);
+});
+
+test("a session is only called closed once the bot gives up on it", async () => {
+    addUser(account());
+    const interaction = {user: {id: "1", tag: "tester"}};
+    for(let i = 0; i < 2; i++) {
+        const message = await fetchAlerts(interaction);
+        assert.equal(message.embeds[0].description, s("1").error.RIOT_UNAVAILABLE);
+        assert.ok(saved().auth);
+        now += HOUR;
+    }
+    const message = await fetchAlerts(interaction);
+    assert.equal(message.embeds[0].description, s("1").info.ALERTS_PAUSED_ONE);
+    assert.equal(saved().auth, null);
+});
+
+test("a first alert isn't sent if /alert already said that the skin is in the shop", async () => {
+    config.useShopCache = true;
+    addUser(account("p1", {alerts: []}));
+    const expires = now / 1000 + 3600;
+    fs.mkdirSync("data/shopCache", {recursive: true});
+    fs.writeFileSync("data/shopCache/p1.json", JSON.stringify({offers: {offers: [SKIN], expires, accessory: {}}, bundles: [], timestamp: now}));
+    addAlert("1", {uuid: SKIN, channel_id: "c1"});
+    riotAccepts();
+    await checkAlerts();
+    assert.equal(sent.length, 0);
+
+    now += 2 * HOUR; // the next shop also has it
+    await checkAlerts();
+    assert.equal(sent.length, 1);
+    assert.match(texts()[0], /Test skin/);
 });

@@ -64,13 +64,13 @@ export const authFailureMessage = (interactionOrId, authResponse, message="AUTH_
     }
 }
 
-export const skinChosenEmbed = async (interaction, skin) => {
+export const skinChosenEmbed = async (interaction, skin, puuid) => {
     const channel = interaction.channel || await fetchChannel(interaction.channelId);
     let description = s(interaction).info.ALERT_SET.f({s: await skinNameAndEmoji(skin, channel, interaction)});
     if(config.fetchSkinPrices && await isNeverSold(skin)) description += s(interaction).info.ALERT_BP_SKIN;
 
     // today's shop may have been checked already, so the alert wouldn't arrive until the next time
-    const offers = getShopCache(getUser(interaction.user.id)?.puuid)?.offers;
+    const offers = getShopCache(puuid)?.offers;
     if(offers?.offers.includes(skin.uuid)) description += s(interaction).info.ALERT_IN_SHOP_NOW.f({t: offers.expires});
 
     return {
@@ -1045,7 +1045,7 @@ export const ownerMessageEmbed = (messageContent, author) => {
 }
 
 // discord doesn't accept an image without a url
-const image = (url) => url ? {url} : undefined;
+export const image = (url) => url ? {url} : undefined;
 
 export const priceDescription = (VPemojiString, price) => {
     if(price) return `${VPemojiString} ${price}`;

@@ -41,7 +41,7 @@ if(config) {
         process.exit(saved ? 0 : 1);
     });
 
-    transferUserDataFromOldUsersJson();
+    await transferUserDataFromOldUsersJson();
     removeSavedPasswords();
     startBot();
 }

@@ -5,17 +5,18 @@ import {
     getChannelGuildId,
     removeDupeAlerts,
     skinNameAndEmoji,
+    unknownItem,
     wait,
     removeAlertButton
 } from "../misc/util.js";
 import {authUser, getUser, getUserList} from "../valorant/auth.js";
-import {getOffers} from "../valorant/shop.js";
+import {getOffers, getShopCache} from "../valorant/shop.js";
 import {getSkin} from "../valorant/cache.js";
-import {alertsPageEmbed, authFailureMessage, basicEmbed, priceDescription, renderOffers, switchAccountButtons, VAL_COLOR_1, skinEmbed} from "./embed.js";
+import {alertsPageEmbed, authFailureMessage, basicEmbed, image, priceDescription, renderOffers, switchAccountButtons, VAL_COLOR_1, skinEmbed} from "./embed.js";
 import {client} from "./bot.js";
 import config from "../misc/config.js";
 import {l, s} from "../misc/languages.js";
-import {readUserJson, saveUser, saveUserJson, updateAccount} from "../valorant/accountSwitcher.js";
+import {readUserJson, saveUserJson, updateAccount} from "../valorant/accountSwitcher.js";
 import {sendShardMessage} from "../misc/shardMessage.js";
 import {VPEmoji} from "./emoji.js";
 import {toComponentsV2} from "./components.js";
@@ -29,15 +30,17 @@ import {ActionRowBuilder, ButtonBuilder, ButtonStyle, DiscordAPIError} from "dis
  * Each user should have one alert per skin.
  */
 
-export const addAlert = (id, alert) => {
-    const user = getUser(id);
-    if(!user) return;
+// returns whether it was added, because the account may have been deleted in the meantime
+export const addAlert = (id, alert, puuid=getUser(id)?.puuid) => {
+    return Boolean(updateAccount(id, puuid, account => {
+        account.alerts ||= [];
 
-    // without alerts the shop isn't checked, so an old date doesn't mean that a shop was missed
-    if(!user.alerts.length) delete user.checks.shopExpires;
+        // without alerts the shop isn't checked, so an old date doesn't mean that a shop was missed.
+        // if today's shop is known, the answer to /alert already says whether the skin is there
+        if(!account.alerts.length) account.checks = {...account.checks, shopExpires: getShopCache(puuid, "offers", false)?.offers.expires};
 
-    user.alerts.push(alert);
-    saveUser(user);
+        account.alerts.push(alert);
+    }));
 }
 
 export const alertsForUser = (id, account=null) => {
@@ -53,8 +56,8 @@ export const alertsForUser = (id, account=null) => {
     return [];
 }
 
-export const alertExists = (id, uuid) => {
-    return alertsForUser(id).find(alert => alert.uuid === uuid) || false;
+export const alertExists = (id, uuid, puuid=getUser(id)?.puuid) => {
+    return findAccount(id, puuid).user?.alerts.find(alert => alert.uuid === uuid) || false;
 }
 
 export const filteredAlertsForUser = async (interaction) => {
@@ -92,10 +95,13 @@ export const removeAlert = (id, uuid, prefix) => {
     const legacy = !prefix || /^\d{1,6}$/.test(prefix);
     const user = legacy ? getUser(id) : readUserJson(id)?.accounts.find(a => a.puuid?.startsWith(prefix));
     if(!user) return false;
-    const alertCount = user.alerts.length;
-    user.alerts = user.alerts.filter(alert => alert.uuid !== uuid);
-    saveUser(user);
-    return alertCount > user.alerts.length;
+    let removed = false;
+    updateAccount(id, user.puuid, account => {
+        const alerts = account.alerts.filter(alert => alert.uuid !== uuid);
+        removed = alerts.length < account.alerts.length;
+        account.alerts = alerts;
+    });
+    return removed;
 }
 
 const HOUR = 60 * 60 * 1000;
@@ -182,7 +188,8 @@ const checkAccount = async (id, puuid, {alerts, dailyShop}) => {
         console.error(`Could not fetch the shop of ${user.username}!`, e);
         offers = {success: false};
     }
-    const usedRiot = hadSession && !offers.cached;
+    // until a rate limit ends, nothing is sent to Riot
+    const usedRiot = hadSession && !offers.cached && typeof offers.rateLimit !== "number";
 
     // if an account was deleted in the meantime, this may be the shop of another one
     const current = findAccount(id, puuid);
@@ -239,7 +246,7 @@ const sendExpiredNotices = async (id, puuid, channels) => {
 
 // the shop couldn't be checked, but the session may still work. tell the user if this goes on for hours
 const noteDelay = async (id, puuid, channels, {maintenance, rateLimit, rejected}) => {
-    const reason = maintenance ? "maintenance" : rateLimit ? "rate limit" : rejected ? "session rejected" : "error";
+    const reason = maintenance ? "maintenance" : rateLimit === "cloudflare" ? "Riot is blocking this IP address" : rateLimit ? "rate limit" : rejected ? "session rejected" : "error";
     const user = updateAccount(id, puuid, account => {
         account.checks = {...account.checks, failingSince: account.checks?.failingSince || Date.now()};
     });
@@ -364,23 +371,23 @@ const alertMessage = async (id, valorantUser, alertsArray, expires, alertsLength
             description: s(valorantUser).info.MULTIPLE_ALERT_HAPPENED.f({i: id, u: valorantUser.username, t: expires}, id),
             color: VAL_COLOR_1
         });
-    else if(alertsArray.length < alertsLength)
+    else if(alertsArray.length < alertsLength) {
+        const commandId = client.application?.commands.cache.find(c => c.name === "alerts")?.id;
         message.embeds.push({
-            description: s(valorantUser).info.MULTIPLE_ALERT_HAPPENED_ON_DIFF_CHANNEL.f({i: id, u: valorantUser.username, t: expires, cid: client.application?.commands.cache.find(c => c.name === "alerts")?.id || 0}, id),
+            description: s(valorantUser).info.MULTIPLE_ALERT_HAPPENED_ON_DIFF_CHANNEL.f({i: id, u: valorantUser.username, t: expires, cid: commandId || 0}, id).replace("</alerts:0>", "`/alerts`"), // the link needs the real id
             color: VAL_COLOR_1
         });
+    }
 
     for(const alert of alertsArray) {
-        const skin = await getSkin(alert.uuid);
+        const skin = await getSkin(alert.uuid) || unknownItem(id, alert.uuid);
         console.log(`User ${valorantUser.username} has the skin ${l(skin.names)} in their shop!`); //only we see it, no need to see the skin name in another language
         if(alertsLength === 1){
             const text = s(valorantUser).info.ALERT_HAPPENED.f({u: valorantUser.username, s: await skinNameAndEmoji(skin, channel, valorantUser), t: expires}, id);
             message.embeds.push({
                 description: [text, priceDescription(await VPEmoji(id), skin.price)].filter(Boolean).join("\n"),
                 color: VAL_COLOR_1,
-                thumbnail: {
-                    url: skin.icon
-                }
+                thumbnail: image(skin.icon)
             });
             buttons.push(removeAlertButton(id, alert.uuid, s(valorantUser).info.REMOVE_ALERT_BUTTON, valorantUser.puuid))
         } else {

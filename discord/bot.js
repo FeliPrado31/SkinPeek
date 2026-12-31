@@ -151,6 +151,10 @@ client.once(Events.ClientReady, async () => {
     if (client.shard) client.shard.send("shardReady");
 });
 
+const accountGone = (interaction) => ({
+    embeds: [basicEmbed(getUser(interaction.user.id) ? s(interaction).error.ACCOUNT_NOT_FOUND : s(interaction).error.NOT_REGISTERED)]
+});
+
 const deployCommands = async () => {
     try {
         const currentCommands = await client.application.commands.fetch({ withLocalizations: true });
@@ -919,7 +923,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
                     const searchResults = await searchSkin(searchQuery, interaction, 25);
 
                     // filter out results for which the user already has an alert set up
-                    const filteredResults = searchResults.filter(result => !alertExists(interaction.user.id, result.obj.uuid));
+                    const filteredResults = searchResults.filter(result => !alertExists(interaction.user.id, result.obj.uuid, valorantUser.puuid));
                     const exactMatch = searchResults.find(result => hasName(result.obj, searchQuery, interaction));
 
                     if (filteredResults.length === 0 || exactMatch && !filteredResults.includes(exactMatch)) {
@@ -928,7 +932,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
                         });
 
                         const skin = (exactMatch || searchResults[0]).obj;
-                        const otherAlert = alertExists(interaction.user.id, skin.uuid);
+                        const otherAlert = alertExists(interaction.user.id, skin.uuid, valorantUser.puuid);
                         return await answer(interaction, {
                             embeds: [basicEmbed(s(interaction).error.DUPLICATE_ALERT.f({ s: await skinNameAndEmoji(skin, interaction.channel, interaction), c: otherAlert.channel_id }))],
                             components: [removeAlertActionRow(interaction.user.id, skin.uuid, s(interaction).info.REMOVE_ALERT_BUTTON, valorantUser?.puuid)],
@@ -937,13 +941,14 @@ client.on(Events.InteractionCreate, async (interaction) => {
                     } else if (filteredResults.length === 1 || exactMatch) {
                         const skin = (exactMatch || filteredResults[0]).obj;
 
-                        addAlert(interaction.user.id, {
+                        const added = addAlert(interaction.user.id, {
                             uuid: skin.uuid,
                             channel_id: interaction.channelId
-                        });
+                        }, valorantUser.puuid);
+                        if (!added) return await answer(interaction, accountGone(interaction));
 
                         return await answer(interaction, {
-                            embeds: [await skinChosenEmbed(interaction, skin)],
+                            embeds: [await skinChosenEmbed(interaction, skin, valorantUser.puuid)],
                             components: [removeAlertActionRow(interaction.user.id, skin.uuid, s(interaction).info.REMOVE_ALERT_BUTTON, valorantUser?.puuid)],
                         });
                     } else {
@@ -954,7 +959,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
                                 value: `skin-${result.obj.uuid}`
                             }
                         });
-                        row.addComponents(new StringSelectMenuBuilder().setCustomId("skin-select").setPlaceholder(s(interaction).info.ALERT_CHOICE_PLACEHOLDER).addOptions(options));
+                        row.addComponents(new StringSelectMenuBuilder().setCustomId(`skin-select/${valorantUser.puuid}`).setPlaceholder(s(interaction).info.ALERT_CHOICE_PLACEHOLDER).addOptions(options));
 
                         await answer(interaction, {
                             embeds: [secondaryEmbed(s(interaction).info.ALERT_CHOICE)],
@@ -1307,7 +1312,8 @@ client.on(Events.InteractionCreate, async (interaction) => {
     } else if (interaction.isStringSelectMenu()) {
         try {
             console.log(`${interaction.user.tag} selected an option from the dropdown with id ${interaction.customId}`);
-            let selectType = interaction.customId;
+            // menus for a new alert also have the account they were opened with
+            let [selectType, menuPuuid] = interaction.customId.startsWith("skin-select/") ? interaction.customId.split('/') : [interaction.customId];
             if (interaction.values[0].startsWith("levels") || interaction.values[0].startsWith("chromas")) selectType = "get-level-video"
             switch (selectType) {
                 case "skin-select": {
@@ -1322,22 +1328,24 @@ client.on(Events.InteractionCreate, async (interaction) => {
                     const skin = await getSkin(chosenSkin);
                     if (!skin) return await interaction.reply({ embeds: [basicEmbed(s(interaction).error.SKIN_NOT_FOUND)], flags: MessageFlags.Ephemeral });
 
-                    const otherAlert = alertExists(interaction.user.id, chosenSkin);
+                    const puuid = menuPuuid || valorantUser?.puuid;
+                    const otherAlert = alertExists(interaction.user.id, chosenSkin, puuid);
                     if (otherAlert) return await interaction.reply({
                         embeds: [basicEmbed(s(interaction).error.DUPLICATE_ALERT.f({ s: await skinNameAndEmoji(skin, interaction.channel, interaction), c: otherAlert.channel_id }))],
-                        components: [removeAlertActionRow(interaction.user.id, otherAlert.uuid, s(interaction).info.REMOVE_ALERT_BUTTON, valorantUser?.puuid)],
+                        components: [removeAlertActionRow(interaction.user.id, otherAlert.uuid, s(interaction).info.REMOVE_ALERT_BUTTON, puuid)],
                         flags: MessageFlags.Ephemeral
                     });
 
-                    addAlert(interaction.user.id, {
+                    const added = addAlert(interaction.user.id, {
                         id: interaction.user.id,
                         uuid: chosenSkin,
                         channel_id: interaction.channelId
-                    });
+                    }, puuid);
+                    if (!added) return await interaction.reply({ ...accountGone(interaction), flags: MessageFlags.Ephemeral });
 
                     await interaction.update({
-                        embeds: [await skinChosenEmbed(interaction, skin)],
-                        components: [removeAlertActionRow(interaction.user.id, chosenSkin, s(interaction).info.REMOVE_ALERT_BUTTON, valorantUser?.puuid)]
+                        embeds: [await skinChosenEmbed(interaction, skin, puuid)],
+                        components: [removeAlertActionRow(interaction.user.id, chosenSkin, s(interaction).info.REMOVE_ALERT_BUTTON, puuid)]
                     });
 
                     break;

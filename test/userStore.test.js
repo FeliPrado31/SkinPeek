@@ -175,6 +175,41 @@ test("a user that can't be saved doesn't stop the others", {skip: !url && "TEST_
     assert.equal((await db.query("SELECT * FROM skinpeek_users")).rows.length, 1);
 });
 
+test("users.json is kept until all of its users are saved in the database", {skip: !url && "TEST_DATABASE_URL is not set"}, async (t) => {
+    const {default: pg} = await import("pg");
+    const db = new pg.Client({connectionString: url});
+    await db.connect();
+    const cwd = fs.mkdtempSync(path.join(os.tmpdir(), "skinpeek-transfer-"));
+    t.after(async () => {
+        fs.rmSync(cwd, {recursive: true, force: true});
+        await db.query("DROP TABLE skinpeek_users");
+        await db.end();
+    });
+    await db.query("DROP TABLE IF EXISTS skinpeek_users");
+    fs.symlinkSync(new URL("../languages", import.meta.url), path.join(cwd, "languages"), "junction");
+
+    const key = randomBytes(32).toString("base64");
+    const options = {cwd, env: {...process.env, SKINPEEK_DATABASE_URL: url, SKINPEEK_ENCRYPTION_KEY: key}};
+    assert.equal(run("", key, options).status, 0); // creates the table
+    await db.query("ALTER TABLE skinpeek_users ADD CONSTRAINT small CHECK (length(data) < 5000)");
+
+    fs.mkdirSync(path.join(cwd, "data"), {recursive: true});
+    const file = path.join(cwd, "data", "users.json");
+    fs.writeFileSync(file, JSON.stringify({1: {puuid: "p1", username: "x".repeat(5000)}, [id]: {puuid: "p2", username: "small"}}));
+    const transfer = `
+        const {transferUserDataFromOldUsersJson} = await import("${from("valorant/auth.js")}");
+        await transferUserDataFromOldUsersJson();
+        process.exit(0);`;
+    assert.equal(run(transfer, key, options).status, 0);
+    assert.ok(fs.existsSync(file));
+
+    await db.query("ALTER TABLE skinpeek_users DROP CONSTRAINT small");
+    const result = run(transfer, key, options);
+    assert.equal(result.status, 0, result.output);
+    assert.equal(fs.existsSync(file), false);
+    assert.equal((await db.query("SELECT * FROM skinpeek_users")).rows.length, 2);
+});
+
 test("without a database, users are files, and deleting the last account deletes the file", (t) => {
     const cwd = fs.mkdtempSync(path.join(os.tmpdir(), "skinpeek-users-"));
     t.after(() => fs.rmSync(cwd, {recursive: true, force: true}));

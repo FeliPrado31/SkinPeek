@@ -2,7 +2,7 @@ import {readUserJson, saveUserJson} from "../valorant/accountSwitcher.js";
 import {basicEmbed, secondaryEmbed, settingsEmbed} from "../discord/embed.js";
 import {ActionRowBuilder, MessageFlags, StringSelectMenuBuilder} from "discord.js";
 import {discLanguageNames, s} from "./languages.js";
-import {findKeyOfValue} from "./util.js";
+import {canSendMessages, fetchChannel, findKeyOfValue} from "./util.js";
 
 export const settings = {
     dailyShop: { // stores false or channel id
@@ -176,6 +176,10 @@ export const handleSettingDropdown = async (interaction) => {
         flags: MessageFlags.Ephemeral
     });
     if(!readUserJson(interaction.user.id)) return await interaction.reply(notRegistered(interaction));
+
+    if(setting === "dailyShop" && value === "true" && !canSendMessages(interaction.channel || await fetchChannel(interaction.channelId))) {
+        return await interaction.reply({embeds: [basicEmbed(s(interaction).error.ALERT_NO_PERMS)], flags: MessageFlags.Ephemeral});
+    }
 
     const valueSet = setSetting(interaction, setting, value, true);
 
