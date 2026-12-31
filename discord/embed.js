@@ -1079,7 +1079,7 @@ export const ownerMessageEmbed = (messageContent, author) => {
     }
 }
 
-const priceDescription = (VPemojiString, price) => {
+export const priceDescription = (VPemojiString, price) => {
     if(price) return `${VPemojiString} ${price}`;
 }
 

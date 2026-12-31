@@ -11,7 +11,7 @@ import {
 import {authUser, getUser, getUserList} from "../valorant/auth.js";
 import {getOffers} from "../valorant/shop.js";
 import {getSkin} from "../valorant/cache.js";
-import {alertsPageEmbed, authFailureMessage, basicEmbed, renderOffers, switchAccountButtons, VAL_COLOR_1, skinEmbed} from "./embed.js";
+import {alertsPageEmbed, authFailureMessage, basicEmbed, priceDescription, renderOffers, switchAccountButtons, VAL_COLOR_1, skinEmbed} from "./embed.js";
 import {client} from "./bot.js";
 import config from "../misc/config.js";
 import {l, s} from "../misc/languages.js";
@@ -374,8 +374,9 @@ const alertMessage = async (id, valorantUser, alertsArray, expires, alertsLength
         const skin = await getSkin(alert.uuid);
         console.log(`User ${valorantUser.username} has the skin ${l(skin.names)} in their shop!`); //only we see it, no need to see the skin name in another language
         if(alertsLength === 1){
+            const text = s(valorantUser).info.ALERT_HAPPENED.f({u: valorantUser.username, s: await skinNameAndEmoji(skin, channel, valorantUser), t: expires}, id);
             message.embeds.push({
-                description: s(valorantUser).info.ALERT_HAPPENED.f({i: id, u: valorantUser.username, s: await skinNameAndEmoji(skin, channel, valorantUser), t: expires}, id),
+                description: [text, priceDescription(await VPEmoji(id), skin.price)].filter(Boolean).join("\n"),
                 color: VAL_COLOR_1,
                 thumbnail: {
                     url: skin.icon
