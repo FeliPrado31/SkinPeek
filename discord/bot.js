@@ -2,12 +2,16 @@ import {
     Client,
     GatewayIntentBits,
     ActionRowBuilder,
-    MessageFlagsBitField,
+    Events,
+    MessageFlags,
+    Partials,
+    ApplicationCommandType,
+    ApplicationIntegrationType,
+    InteractionContextType,
+    LabelBuilder,
     StringSelectMenuBuilder,
     StringSelectMenuOptionBuilder,
     ApplicationCommandOptionType,
-    ButtonBuilder,
-    ButtonStyle,
     ActivityType,
     ModalBuilder,
     TextInputBuilder,
@@ -51,6 +55,7 @@ import {
     testAlerts
 } from "./alerts.js";
 import { RadEmoji, VPEmoji, KCEmoji } from "./emoji.js";
+import { editButton, loadingButton, matchLayout, mediaMessage, replyWithComponents } from "./components.js";
 import { queueCookiesLogin, startAuthQueue, } from "../valorant/authQueue.js";
 import { login2FA, loginUsernamePassword, retryFailedOperation, waitForAuthQueueResponse } from "./authManager.js";
 import { renderBattlepassProgress } from "../valorant/battlepass.js";
@@ -94,13 +99,13 @@ import { spawn } from "child_process";
 import * as fs from "fs";
 
 export const client = new Client({
-    intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMessages, GatewayIntentBits.GuildEmojisAndStickers],
-    partials: ["CHANNEL"], // required to receive DMs
+    intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMessages, GatewayIntentBits.GuildExpressions],
+    partials: [Partials.Channel], // required to receive DMs
     //shards: "auto" // uncomment this to use internal sharding instead of sharding.js
 });
 const cronTasks = [];
 
-client.on("ready", async () => {
+client.once(Events.ClientReady, async () => {
     console.log(`Logged in as ${client.user.tag}!`);
 
     console.log("Loading skins...");
@@ -119,7 +124,7 @@ client.on("ready", async () => {
 
     // deploy commands if different
     if (config.autoDeployCommands && (!client.shard || client.shard.ids[0] === 0)) {
-        const currentCommands = await client.application.commands.fetch();
+        const currentCommands = await client.application.commands.fetch({ withLocalizations: true });
 
         let shouldDeploy = currentCommands.size !== commands.length;
         if (!shouldDeploy) for (const command of commands) {
@@ -272,8 +277,8 @@ const commands = [
         options: [{
             type: ApplicationCommandOptionType.String,
             name: "cookies",
-            description: "Your auth.riotgames.com cookie header",
-            required: true
+            description: "Your auth.riotgames.com cookie header. Leave blank to enter it in a private form.",
+            required: false
         }]
     },
     {
@@ -395,10 +400,36 @@ const commands = [
             description: "Optional: see someone else's profile!",
             required: false
         }]
+    },
+
+    // these appear when right-clicking on a user, under "Apps"
+    {
+        name: "View shop",
+        nameLocalizations: { "es-ES": "Ver tienda", "es-419": "Ver tienda" },
+        type: ApplicationCommandType.User
+    },
+    {
+        name: "View collection",
+        nameLocalizations: { "es-ES": "Ver colección", "es-419": "Ver colección" },
+        type: ApplicationCommandType.User
     }
 ];
 
-client.on("messageCreate", async (message) => {
+// which slash command each right-click command runs. The user that was clicked is passed as the "user" option
+const userContextCommands = {
+    "View shop": "shop",
+    "View collection": "collection"
+};
+
+// only global commands can choose where they are available
+const guildCommands = commands.map(command => ({ ...command }));
+for (const command of commands) {
+    // discord fills these in if they're missing, and then the deployed commands would always look different from ours
+    command.integrationTypes = [ApplicationIntegrationType.GuildInstall];
+    command.contexts = [InteractionContextType.Guild, InteractionContextType.BotDM];
+}
+
+client.on(Events.MessageCreate, async (message) => {
     try {
         let isAdmin = false;
         if (!config.ownerId) isAdmin = true;
@@ -424,7 +455,7 @@ client.on("messageCreate", async (message) => {
 
             console.log("Deploying commands in guild...");
 
-            await message.guild.commands.set(commands).then(() => console.log(`Commands deployed in guild ${message.guild.name}!`));
+            await message.guild.commands.set(guildCommands).then(() => console.log(`Commands deployed in guild ${message.guild.name}!`));
 
             await message.reply("Deployed in guild!");
         } else if (content === "!deploy global") {
@@ -628,14 +659,14 @@ client.on("messageCreate", async (message) => {
     }
 });
 
-client.on("interactionCreate", async (interaction) => {
+client.on(Events.InteractionCreate, async (interaction) => {
 
     let maintenanceMessage;
     if (config.maintenanceMode) maintenanceMessage = config.status || "The bot is currently under maintenance! Please be patient.";
     else if (!areAllShardsReady()) maintenanceMessage = s(interaction).info.SHARDS_LOADING;
     if (maintenanceMessage) {
         if (interaction.isAutocomplete()) return await interaction.respond([{ name: maintenanceMessage, value: maintenanceMessage }]);
-        return await interaction.reply({ content: maintenanceMessage, ephemeral: true });
+        return await interaction.reply({ content: maintenanceMessage, flags: MessageFlags.Ephemeral });
     }
 
     registerInteractionLocale(interaction);
@@ -645,7 +676,7 @@ client.on("interactionCreate", async (interaction) => {
     if (interaction.isCommand()) {
         try {
             console.log(`${interaction.user.tag} used /${interaction.commandName}`);
-            switch (interaction.commandName) {
+            switch (userContextCommands[interaction.commandName] || interaction.commandName) {
                 case "shop": {
                     let targetUser = interaction.user;
 
@@ -664,13 +695,13 @@ client.on("interactionCreate", async (interaction) => {
                     }
                     else if (!valorantUser) return await interaction.reply({
                         embeds: [basicEmbed(s(interaction).error.NOT_REGISTERED)],
-                        ephemeral: true
+                        flags: MessageFlags.Ephemeral
                     });
 
                     await defer(interaction);
 
                     const message = await fetchShop(interaction, valorantUser, targetUser.id);
-                    await interaction.followUp(message);
+                    await replyWithComponents(interaction, message);
 
                     console.log(`Sent ${targetUser.tag}'s shop!`); // also logged if maintenance/login failed
 
@@ -679,13 +710,13 @@ client.on("interactionCreate", async (interaction) => {
                 case "bundles": {
                     if (!valorantUser) return await interaction.reply({
                         embeds: [basicEmbed(s(interaction).error.NOT_REGISTERED)],
-                        ephemeral: true
+                        flags: MessageFlags.Ephemeral
                     });
 
                     await defer(interaction);
 
                     const message = await fetchBundles(interaction);
-                    await interaction.followUp(message);
+                    await replyWithComponents(interaction, message);
 
                     console.log(`Sent ${interaction.user.tag}'s bundle(s)!`);
 
@@ -697,8 +728,7 @@ client.on("interactionCreate", async (interaction) => {
                     const searchQuery = interaction.options.get("bundle").value.replace(/collection/i, "").replace(/bundle/i, "");
                     const searchResults = await searchBundle(searchQuery, interaction.locale, 25);
 
-                    const channel = interaction.channel || await fetchChannel(interaction.channelId);
-                    const emoji = await VPEmoji(interaction, channel);
+                    const emoji = await VPEmoji(interaction);
 
                     // if the name matches exactly, and there is only one with that name
                     const nameMatchesExactly = (interaction) => searchResults.filter(r => l(r.obj.names, interaction).toLowerCase() === searchQuery.toLowerCase()).length === 1;
@@ -706,13 +736,13 @@ client.on("interactionCreate", async (interaction) => {
                     if (searchResults.length === 0) {
                         return await interaction.followUp({
                             embeds: [basicEmbed(s(interaction).error.BUNDLE_NOT_FOUND)],
-                            ephemeral: true
+                            flags: MessageFlags.Ephemeral
                         });
                     } else if (searchResults.length === 1 || nameMatchesExactly(interaction) || nameMatchesExactly()) { // check both localized and english
                         const bundle = searchResults[0].obj;
                         const message = await renderBundle(bundle, interaction, emoji)
 
-                        return await interaction.followUp(message);
+                        return await replyWithComponents(interaction, message);
                     } else {
                         const row = new ActionRowBuilder();
 
@@ -737,7 +767,7 @@ client.on("interactionCreate", async (interaction) => {
 
                         row.addComponents(new StringSelectMenuBuilder().setCustomId("bundle-select").setPlaceholder(s(interaction).info.BUNDLE_CHOICE_PLACEHOLDER).addOptions(options));
 
-                        await interaction.followUp({
+                        await replyWithComponents(interaction, {
                             embeds: [secondaryEmbed(s(interaction).info.BUNDLE_CHOICE)],
                             components: [row]
                         });
@@ -748,13 +778,13 @@ client.on("interactionCreate", async (interaction) => {
                 case "nightmarket": {
                     if (!valorantUser) return await interaction.reply({
                         embeds: [basicEmbed(s(interaction).error.NOT_REGISTERED)],
-                        ephemeral: true
+                        flags: MessageFlags.Ephemeral
                     });
 
                     await defer(interaction);
 
                     const message = await fetchNightMarket(interaction, valorantUser);
-                    await interaction.followUp(message);
+                    await replyWithComponents(interaction, message);
 
                     console.log(`Sent ${interaction.user.tag}'s night market!`);
 
@@ -763,15 +793,14 @@ client.on("interactionCreate", async (interaction) => {
                 case "balance": {
                     if (!valorantUser) return await interaction.reply({
                         embeds: [basicEmbed(s(interaction).error.NOT_REGISTERED)],
-                        ephemeral: true
+                        flags: MessageFlags.Ephemeral
                     });
 
                     await defer(interaction);
 
-                    const channel = interaction.channel || await fetchChannel(interaction.channelId);
-                    const VPEmojiPromise = VPEmoji(interaction, channel);
-                    const RadEmojiPromise = RadEmoji(interaction, channel);
-                    const KCEmojiPromise = KCEmoji(interaction, channel);
+                    const VPEmojiPromise = VPEmoji(interaction);
+                    const RadEmojiPromise = RadEmoji();
+                    const KCEmojiPromise = KCEmoji();
 
                     const balance = await getBalance(interaction.user.id);
 
@@ -799,7 +828,7 @@ client.on("interactionCreate", async (interaction) => {
                 case "alert": {
                     if (!valorantUser) return await interaction.reply({
                         embeds: [basicEmbed(s(interaction).error.NOT_REGISTERED)],
-                        ephemeral: true
+                        flags: MessageFlags.Ephemeral
                     });
 
                     const channel = interaction.channel || await fetchChannel(interaction.channelId);
@@ -832,7 +861,7 @@ client.on("interactionCreate", async (interaction) => {
                         return await interaction.followUp({
                             embeds: [basicEmbed(s(interaction).error.DUPLICATE_ALERT.f({ s: await skinNameAndEmoji(skin, interaction.channel, interaction), c: otherAlert.channel_id }))],
                             components: [removeAlertActionRow(interaction.user.id, skin.uuid, s(interaction).info.REMOVE_ALERT_BUTTON)],
-                            ephemeral: true
+                            flags: MessageFlags.Ephemeral
                         });
                     } else if (filteredResults.length === 1 ||
                         l(filteredResults[0].obj.names, interaction.locale).toLowerCase() === searchQuery.toLowerCase() ||
@@ -869,7 +898,7 @@ client.on("interactionCreate", async (interaction) => {
                 case "alerts": {
                     if (!valorantUser) return await interaction.reply({
                         embeds: [basicEmbed(s(interaction).error.NOT_REGISTERED)],
-                        ephemeral: true
+                        flags: MessageFlags.Ephemeral
                     });
 
                     await defer(interaction);
@@ -882,7 +911,7 @@ client.on("interactionCreate", async (interaction) => {
                 case "update": {
                     if (!valorantUser) return await interaction.reply({
                         embeds: [basicEmbed(s(interaction).error.NOT_REGISTERED)],
-                        ephemeral: true,
+                        flags: MessageFlags.Ephemeral,
                     });
 
                     const id = interaction.user.id;
@@ -910,7 +939,7 @@ client.on("interactionCreate", async (interaction) => {
                 case "testalerts": {
                     if (!valorantUser) return await interaction.reply({
                         embeds: [basicEmbed(s(interaction).error.NOT_REGISTERED)],
-                        ephemeral: true
+                        flags: MessageFlags.Ephemeral
                     });
 
                     await defer(interaction);
@@ -944,7 +973,7 @@ client.on("interactionCreate", async (interaction) => {
                 case "2fa": {
                     if (!valorantUser || !valorantUser.auth || !valorantUser.auth.waiting2FA) return await interaction.reply({
                         embeds: [basicEmbed(s(interaction).error.UNEXPECTED_2FA)],
-                        ephemeral: true
+                        flags: MessageFlags.Ephemeral
                     });
 
                     await defer(interaction, true);
@@ -956,27 +985,10 @@ client.on("interactionCreate", async (interaction) => {
                     break;
                 }
                 case "cookies": {
-                    await defer(interaction, true);
+                    const cookies = interaction.options.getString("cookies");
+                    if (!cookies) return await interaction.showModal(cookiesModal(interaction));
 
-                    const cookies = interaction.options.get("cookies").value;
-
-                    let success = await queueCookiesLogin(interaction.user.id, cookies);
-                    if (success.inQueue) success = await waitForAuthQueueResponse(success);
-
-                    const user = getUser(interaction.user.id);
-                    let embed;
-                    if (success && user) {
-                        console.log(`${interaction.user.tag} logged in as ${user.username} using cookies`)
-                        embed = basicEmbed(s(interaction).info.LOGGED_IN.f({ u: user.username }));
-                    } else {
-                        console.log(`${interaction.user.tag} cookies login failed`);
-                        embed = basicEmbed(s(interaction).error.INVALID_COOKIES);
-                    }
-
-                    await interaction.followUp({
-                        embeds: [embed],
-                        ephemeral: true
-                    });
+                    await loginWithCookies(interaction, cookies);
 
                     break;
                 }
@@ -985,7 +997,7 @@ client.on("interactionCreate", async (interaction) => {
                     const accountCount = getNumberOfAccounts(interaction.user.id);
                     if (accountCount === 0) return await interaction.reply({
                         embeds: [basicEmbed(s(interaction).error.NOT_REGISTERED)],
-                        ephemeral: true
+                        flags: MessageFlags.Ephemeral
                     });
 
                     const targetAccount = interaction.options.get("account") && interaction.options.get("account").value;
@@ -994,12 +1006,12 @@ client.on("interactionCreate", async (interaction) => {
 
                         if (targetIndex === null) return await interaction.reply({
                             embeds: [basicEmbed(s(interaction).error.ACCOUNT_NOT_FOUND)],
-                            ephemeral: true
+                            flags: MessageFlags.Ephemeral
                         });
 
                         if (targetIndex > accountCount) return await interaction.reply({
                             embeds: [basicEmbed(s(interaction).error.ACCOUNT_NUMBER_TOO_HIGH.f({ n: accountCount }))],
-                            ephemeral: true
+                            flags: MessageFlags.Ephemeral
                         });
 
                         const usernameOfDeleted = deleteUser(interaction.user.id, targetIndex);
@@ -1013,7 +1025,7 @@ client.on("interactionCreate", async (interaction) => {
 
                         await interaction.reply({
                             embeds: [basicEmbed(s(interaction).info.ACCOUNT_DELETED)],
-                            ephemeral: true
+                            flags: MessageFlags.Ephemeral
                         });
                     }
                     break;
@@ -1036,7 +1048,7 @@ client.on("interactionCreate", async (interaction) => {
                     }
                     else if (!valorantUser) return await interaction.reply({
                         embeds: [basicEmbed(s(interaction).error.NOT_REGISTERED)],
-                        ephemeral: true
+                        flags: MessageFlags.Ephemeral
                     });
 
                     await defer(interaction);
@@ -1052,7 +1064,7 @@ client.on("interactionCreate", async (interaction) => {
                 case "battlepass": {
                     if (!valorantUser) return await interaction.reply({
                         embeds: [basicEmbed(s(interaction).error.NOT_REGISTERED)],
-                        ephemeral: true
+                        flags: MessageFlags.Ephemeral
                     });
 
                     await defer(interaction);
@@ -1114,7 +1126,7 @@ client.on("interactionCreate", async (interaction) => {
                     const accountCount = getNumberOfAccounts(interaction.user.id);
                     if (accountCount === 0) return await interaction.reply({
                         embeds: [basicEmbed(s(interaction).error.NOT_REGISTERED)],
-                        ephemeral: true
+                        flags: MessageFlags.Ephemeral
                     });
 
                     const targetAccount = interaction.options.get("account").value;
@@ -1123,17 +1135,17 @@ client.on("interactionCreate", async (interaction) => {
                     const valorantUser = switchAccount(interaction.user.id, targetIndex);
                     if (targetIndex === null) return await interaction.reply({
                         embeds: [basicEmbed(s(interaction).error.ACCOUNT_NOT_FOUND)],
-                        ephemeral: true
+                        flags: MessageFlags.Ephemeral
                     });
 
                     if (targetIndex === userJson.currentAccount) return await interaction.reply({
                         embeds: [basicEmbed(s(interaction).info.ACCOUNT_ALREADY_SELECTED.f({ u: valorantUser.username }, interaction, false))],
-                        ephemeral: true
+                        flags: MessageFlags.Ephemeral
                     });
 
                     if (targetIndex > accountCount) return await interaction.reply({
                         embeds: [basicEmbed(s(interaction).error.ACCOUNT_NUMBER_TOO_HIGH.f({ n: accountCount }))],
-                        ephemeral: true
+                        flags: MessageFlags.Ephemeral
                     });
 
 
@@ -1147,7 +1159,7 @@ client.on("interactionCreate", async (interaction) => {
                     const userJson = readUserJson(interaction.user.id);
                     if (!userJson) return await interaction.reply({
                         embeds: [basicEmbed(s(interaction).error.NOT_REGISTERED)],
-                        ephemeral: true
+                        flags: MessageFlags.Ephemeral
                     });
 
                     await interaction.reply(accountsListEmbed(interaction, userJson));
@@ -1165,7 +1177,7 @@ client.on("interactionCreate", async (interaction) => {
                 case "valstatus": {
                     if (!valorantUser) return await interaction.reply({
                         embeds: [basicEmbed(s(interaction).error.NOT_REGISTERED)],
-                        ephemeral: true
+                        flags: MessageFlags.Ephemeral
                     });
                     await defer(interaction);
 
@@ -1214,7 +1226,7 @@ client.on("interactionCreate", async (interaction) => {
                     }
                     else if (!valorantUser) return await interaction.reply({
                         embeds: [basicEmbed(s(interaction).error.NOT_REGISTERED)],
-                        ephemeral: true
+                        flags: MessageFlags.Ephemeral
                     });
 
                     await defer(interaction);
@@ -1242,10 +1254,10 @@ client.on("interactionCreate", async (interaction) => {
             if (interaction.values[0].startsWith("levels") || interaction.values[0].startsWith("chromas")) selectType = "get-level-video"
             switch (selectType) {
                 case "skin-select": {
-                    if (interaction.message.interaction.user.id !== interaction.user.id) {
+                    if (interaction.message.interactionMetadata.user.id !== interaction.user.id) {
                         return await interaction.reply({
                             embeds: [basicEmbed(s(interaction).error.NOT_UR_MESSAGE_ALERT)],
-                            ephemeral: true
+                            flags: MessageFlags.Ephemeral
                         });
                     }
 
@@ -1256,7 +1268,7 @@ client.on("interactionCreate", async (interaction) => {
                     if (otherAlert) return await interaction.reply({
                         embeds: [basicEmbed(s(interaction).error.DUPLICATE_ALERT.f({ s: await skinNameAndEmoji(skin, interaction.channel, interaction), c: otherAlert.channel_id }))],
                         components: [removeAlertActionRow(interaction.user.id, otherAlert.uuid, s(interaction).info.REMOVE_ALERT_BUTTON)],
-                        ephemeral: true
+                        flags: MessageFlags.Ephemeral
                     });
 
                     addAlert(interaction.user.id, {
@@ -1273,10 +1285,10 @@ client.on("interactionCreate", async (interaction) => {
                     break;
                 }
                 case "skin-select-stats": {
-                    if (interaction.message.interaction.user.id !== interaction.user.id) {
+                    if (interaction.message.interactionMetadata.user.id !== interaction.user.id) {
                         return await interaction.reply({
                             embeds: [basicEmbed(s(interaction).error.NOT_UR_MESSAGE_STATS)],
-                            ephemeral: true
+                            flags: MessageFlags.Ephemeral
                         });
                     }
 
@@ -1292,21 +1304,20 @@ client.on("interactionCreate", async (interaction) => {
                     break;
                 }
                 case "bundle-select": {
-                    if (interaction.message.interaction.user.id !== interaction.user.id) {
+                    if (interaction.message.interactionMetadata.user.id !== interaction.user.id) {
                         return await interaction.reply({
                             embeds: [basicEmbed(s(interaction).error.NOT_UR_MESSAGE_BUNDLE)],
-                            ephemeral: true
+                            flags: MessageFlags.Ephemeral
                         });
                     }
 
                     const chosenBundle = interaction.values[0].substring(7);
                     const bundle = await getBundle(chosenBundle);
 
-                    const channel = interaction.channel || await fetchChannel(interaction.channelId);
-                    const emoji = await VPEmoji(interaction, channel);
+                    const emoji = await VPEmoji(interaction);
                     const message = await renderBundle(bundle, interaction, emoji);
 
-                    await interaction.update(message);
+                    await interaction.update(matchLayout(interaction.message, message));
 
                     break;
                 }
@@ -1349,7 +1360,7 @@ client.on("interactionCreate", async (interaction) => {
                                 .setValue(`chromas/${chromas.uuid}/${skinUuid}`))
                     }
 
-                    await interaction.reply({ components: [new ActionRowBuilder().addComponents(levelSelector)], ephemeral: true })
+                    await interaction.reply({ components: [new ActionRowBuilder().addComponents(levelSelector)], flags: MessageFlags.Ephemeral })
                     break;
                 }
                 case "get-level-video": {
@@ -1357,14 +1368,9 @@ client.on("interactionCreate", async (interaction) => {
                     const rawSkin = await getSkin(skinUuid);
                     const skin = rawSkin[type].filter(x => x.uuid === uuid);
                     const name = l(skin[0].displayName, interaction)
-                    const baseLink = "https://embed.sypnex.net/";
-                    let link;
-                    if(skin[0].streamedVideo)
-                        config.videoViewerWithSite ? link = baseLink + `s?link=${skin[0].streamedVideo}&title=${encodeURI(client.user.username)}` : link = skin[0].streamedVideo
-                    else
-                        config.imageViewerWithSite ? link = baseLink + `d?link=${skin[0].displayIcon}&title=${encodeURI(client.user.username)}` : link = skin[0].displayIcon
+                    const link = skin[0].streamedVideo || skin[0].displayIcon || skin[0].fullRender || rawSkin.icon;
 
-                    await interaction.reply({ content: `\u200b[${name}](${link})`, ephemeral: true })
+                    await interaction.reply(mediaMessage(name, link));
                 }
             }
         } catch (e) {
@@ -1378,7 +1384,7 @@ client.on("interactionCreate", async (interaction) => {
 
                 if (id !== interaction.user.id) return await interaction.reply({
                     embeds: [basicEmbed(s(interaction).error.NOT_UR_ALERT)],
-                    ephemeral: true
+                    flags: MessageFlags.Ephemeral
                 });
 
                 const success = removeAlert(id, uuid);
@@ -1388,24 +1394,23 @@ client.on("interactionCreate", async (interaction) => {
                     const channel = interaction.channel || await fetchChannel(interaction.channelId);
                     await interaction.reply({
                         embeds: [basicEmbed(s(interaction).info.ALERT_REMOVED.f({ s: await skinNameAndEmoji(skin, channel, interaction) }))],
-                        ephemeral: true
+                        flags: MessageFlags.Ephemeral
                     });
 
-                    if (interaction.message.flags.has(MessageFlagsBitField.Flags.Ephemeral)) return; // message is ephemeral
+                    if (interaction.message.flags.has(MessageFlags.Ephemeral)) return; // message is ephemeral
 
-                    if (interaction.message.interaction && interaction.message.interaction.commandName === "alert") { // if the message is the response to /alert
+                    // "interaction" is deprecated, but its replacement doesn't have the command name
+                    if (interaction.message.interaction?.commandName === "alert") { // if the message is the response to /alert
                         await interaction.message.delete().catch(() => { });
-                    } else if (!interaction.message.interaction) { // the message is an automatic alert
-                        const actionRow = removeAlertActionRow(interaction.user.id, uuid, s(interaction).info.REMOVE_ALERT_BUTTON);
-                        actionRow.components[0].setDisabled(true).setLabel("Removed");
-
-                        await interaction.update({ components: [actionRow] }).catch(() => { });
+                    } else if (!interaction.message.interactionMetadata) { // the message is an automatic alert
+                        const components = editButton(interaction.message, interaction.customId, { label: "Removed", disabled: true });
+                        await interaction.message.edit({ components }).catch(() => { });
                     }
                 } else {
-                    await interaction.reply({ embeds: [basicEmbed(s(interaction).error.GHOST_ALERT)], ephemeral: true });
+                    await interaction.reply({ embeds: [basicEmbed(s(interaction).error.GHOST_ALERT)], flags: MessageFlags.Ephemeral });
                 }
             } else if (interaction.customId.startsWith("retry_auth")) {
-                await interaction.deferReply({ ephemeral: true });
+                await interaction.deferReply({ flags: MessageFlags.Ephemeral });
                 const [, operationIndex] = interaction.customId.split('/');
                 await retryFailedOperation(interaction, parseInt(operationIndex));
             } else if (interaction.customId.startsWith("changealertspage")) {
@@ -1413,7 +1418,7 @@ client.on("interactionCreate", async (interaction) => {
 
                 if (id !== interaction.user.id) return await interaction.reply({
                     embeds: [basicEmbed(s(interaction).error.NOT_UR_ALERT)],
-                    ephemeral: true
+                    flags: MessageFlags.Ephemeral
                 });
 
                 const emojiString = await VPEmoji(interaction);
@@ -1423,7 +1428,7 @@ client.on("interactionCreate", async (interaction) => {
 
                 if (id !== interaction.user.id) return await interaction.reply({
                     embeds: [basicEmbed(s(interaction).error.NOT_UR_MESSAGE_STATS)],
-                    ephemeral: true
+                    flags: MessageFlags.Ephemeral
                 });
 
                 await interaction.update(await allStatsEmbed(interaction, await getOverallStats(), parseInt(pageIndex)));
@@ -1482,52 +1487,32 @@ client.on("interactionCreate", async (interaction) => {
 
                 if (id !== interaction.user.id) return await interaction.reply({
                     embeds: [basicEmbed(s(interaction).error.NOT_UR_MESSAGE_BUNDLE)],
-                    ephemeral: true
+                    flags: MessageFlags.Ephemeral
                 });
 
                 const bundle = await getBundle(uuid);
                 const emoji = await VPEmoji(interaction);
-                await interaction.update({
+                await interaction.update(matchLayout(interaction.message, {
                     components: [],
                     ...await renderBundle(bundle, interaction, emoji),
-                });
+                }));
             } else if (interaction.customId.startsWith("account")) {
 
                 const [, customId, id, accountIndex] = interaction.customId.split('/');
 
                 if (id !== interaction.user.id && !getSetting(id, "othersCanUseAccountButtons")) return await interaction.reply({
                     embeds: [basicEmbed(s(interaction).error.NOT_UR_MESSAGE_GENERIC)],
-                    ephemeral: true
+                    flags: MessageFlags.Ephemeral
                 });
 
-                if (!canSendMessages(interaction.channel)) return await interaction.reply({
-                    embeds: [basicEmbed(s(interaction).error.GENERIC_NO_PERMS)]
-                });
-
-                const channel = await client.channels.fetch(interaction.channelId);
-                const message = await channel.messages.fetch(interaction.message.id);
-                if (!message.components) message.components = switchAccountButtons(interaction, customId, true);
-
-                for (const actionRow of message.components) {
-                    for (const component of actionRow.components) {
-                        if (component.data.custom_id === interaction.customId) {
-                            component.data.label = `${s(interaction).info.LOADING}`;
-                            component.data.style = ButtonStyle.Primary;
-                            component.data.disabled = true;
-                            component.data.emoji = { name: '⏳' };
-                        }
-                    }
-                }
-
-                await interaction.update({
-                    embeds: message.embeds,
-                    components: message.components
-                });
+                await interaction.update(matchLayout(interaction.message, {
+                    components: editButton(interaction.message, interaction.customId, loadingButton(s(interaction).info.LOADING))
+                }));
                 if (accountIndex !== "accessory" && accountIndex !== "daily" && accountIndex !== "c") {
                     const success = switchAccount(id, parseInt(accountIndex));
                     if (!success) return await interaction.followUp({
                         embeds: [basicEmbed(s(interaction).error.ACCOUNT_NOT_FOUND)],
-                        ephemeral: true
+                        flags: MessageFlags.Ephemeral
                     });
                 }
 
@@ -1551,8 +1536,7 @@ client.on("interactionCreate", async (interaction) => {
 
                 if (!newMessage.components) newMessage.components = switchAccountButtons(interaction, customId, true, false, id);
 
-
-                await message.edit(newMessage);
+                await interaction.editReply(matchLayout(interaction.message, newMessage));
             } else if (interaction.customId.startsWith("gotopage")) {
                 let [, pageId, userId, max] = interaction.customId.split('/');
                 let weaponTypeIndex
@@ -1562,12 +1546,12 @@ client.on("interactionCreate", async (interaction) => {
                     if (pageId === 'changestatspage'){
                         return await interaction.reply({
                             embeds: [basicEmbed(s(interaction).error.NOT_UR_MESSAGE_STATS)],
-                            ephemeral: true
+                            flags: MessageFlags.Ephemeral
                         });
                     }else if (pageId === 'changealertspage'){
                         return await interaction.reply({
                             embeds: [basicEmbed(s(interaction).error.NOT_UR_ALERT)],
-                            ephemeral: true
+                            flags: MessageFlags.Ephemeral
                         });
                     }
                 }
@@ -1582,11 +1566,11 @@ client.on("interactionCreate", async (interaction) => {
                     .setPlaceholder(s(interaction).modal.PAGE_INPUT_PLACEHOLDER)
                     .setRequired(true)
                     .setCustomId('pageIndex')
-                    .setLabel(s(interaction).modal.PAGE_INPUT_LABEL.f({max: max}))
                     .setStyle(TextInputStyle.Short);
 
-                const q1 = new ActionRowBuilder().addComponents(pageInput);
-                modal.addComponents(q1);
+                modal.addLabelComponents(new LabelBuilder()
+                    .setLabel(s(interaction).modal.PAGE_INPUT_LABEL.f({max: max}))
+                    .setTextInputComponent(pageInput));
                 await interaction.showModal(modal);
             }
         } catch (e) {
@@ -1594,7 +1578,10 @@ client.on("interactionCreate", async (interaction) => {
         }
     } else if (interaction.isModalSubmit()){
         try {
-            if (interaction.customId.startsWith("gotopage")) {
+            if (interaction.customId === "cookies") {
+                // the text box accepts several lines, but a cookie header can't have any
+                await loginWithCookies(interaction, interaction.fields.getTextInputValue("cookies").trim().replace(/\s*[\r\n]+\s*/g, " "));
+            } else if (interaction.customId.startsWith("gotopage")) {
                 let [, pageId, userId, max] = interaction.customId.split('/');
                 let weaponTypeIndex
                 if(pageId === 'clwpage') [, pageId, weaponTypeIndex, userId, max] = interaction.customId.split('/');
@@ -1603,12 +1590,12 @@ client.on("interactionCreate", async (interaction) => {
                 if(isNaN(Number(pageIndex))){
                     return await interaction.reply({
                         embeds: [basicEmbed(s(interaction).error.NOT_A_NUMBER)],
-                        ephemeral: true
+                        flags: MessageFlags.Ephemeral
                     });
                 }else if(Number(pageIndex) > max || Number(pageIndex) <= 0){
                     return await interaction.reply({
                         embeds: [basicEmbed(s(interaction).error.INVALID_PAGE_NUMBER.f({max: max}))],
-                        ephemeral: true
+                        flags: MessageFlags.Ephemeral
                     });
                 }
 
@@ -1699,12 +1686,45 @@ client.on("interactionCreate", async (interaction) => {
     }
 });
 
+const cookiesModal = (interaction) => new ModalBuilder()
+    .setCustomId("cookies")
+    .setTitle(s(interaction).modal.COOKIES_TITLE)
+    .addLabelComponents(new LabelBuilder()
+        .setLabel(s(interaction).modal.COOKIES_INPUT_LABEL)
+        .setDescription(s(interaction).modal.COOKIES_INPUT_DESCRIPTION)
+        .setTextInputComponent(new TextInputBuilder()
+            .setCustomId("cookies")
+            .setPlaceholder("ssid=...")
+            .setStyle(TextInputStyle.Paragraph)));
+
+const loginWithCookies = async (interaction, cookies) => {
+    await defer(interaction, true);
+
+    let success = await queueCookiesLogin(interaction.user.id, cookies);
+    if (success.inQueue) success = await waitForAuthQueueResponse(success);
+
+    const user = getUser(interaction.user.id);
+    let embed;
+    if (success.success && user) {
+        console.log(`${interaction.user.tag} logged in as ${user.username} using cookies`)
+        embed = basicEmbed(s(interaction).info.LOGGED_IN.f({ u: user.username }));
+    } else {
+        console.log(`${interaction.user.tag} cookies login failed`);
+        embed = basicEmbed(s(interaction).error.INVALID_COOKIES);
+    }
+
+    await interaction.followUp({
+        embeds: [embed],
+        flags: MessageFlags.Ephemeral
+    });
+}
+
 const handleError = async (e, interaction) => {
     const message = s(interaction).error.GENERIC_ERROR.f({ e: e.message });
     try {
         const embed = basicEmbed(message);
-        if (interaction.deferred) await interaction.followUp({ embeds: [embed], ephemeral: true });
-        else await interaction.reply({ embeds: [embed], ephemeral: true });
+        if (interaction.deferred || interaction.replied) await interaction.followUp({ embeds: [embed], flags: MessageFlags.Ephemeral });
+        else await interaction.reply({ embeds: [embed], flags: MessageFlags.Ephemeral });
         console.error(e);
     } catch (e2) {
         console.error("There was a problem while trying to handle an error!\nHere's the original error:");

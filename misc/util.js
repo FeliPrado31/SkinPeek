@@ -1,5 +1,5 @@
 import {rarityEmoji} from "../discord/emoji.js";
-import {ActionRowBuilder, ButtonBuilder, ButtonStyle, PermissionsBitField} from "discord.js";
+import {ActionRowBuilder, ButtonBuilder, ButtonStyle, MessageFlags, PermissionsBitField} from "discord.js";
 import {getItem, getRarity} from "../valorant/cache.js";
 
 import https from "https";
@@ -605,7 +605,7 @@ export const isDefaultSkin = (skin) => skin.skinUuid === skin.defaultSkinUuid;
 
 export const defer = async (interaction, ephemeral=false) => {
     // discord only sets deferred to true once the event is sent over ws, which doesn't happen immediately
-    await interaction.deferReply({ephemeral});
+    await interaction.deferReply({flags: ephemeral ? MessageFlags.Ephemeral : undefined});
     interaction.deferred = true;
 }
 
@@ -613,10 +613,10 @@ export const skinNameAndEmoji = async (skin, channel, localeOrInteraction=DEFAUL
     const name = l(skin.names, localeOrInteraction);
     if(!skin.rarity) return name;
 
-    const rarity = await getRarity(skin.rarity, channel);
+    const rarity = await getRarity(skin.rarity);
     if(!rarity) return name;
 
-    const rarityIcon = await rarityEmoji(channel, rarity.name, rarity.icon);
+    const rarityIcon = await rarityEmoji(rarity.name, rarity.icon);
     return rarityIcon ? `${rarityIcon} ${name}` : name;
 }
 
@@ -627,8 +627,6 @@ export const removeAlertActionRow = (id, uuid, buttonText) => new ActionRowBuild
 
 export const retryAuthButton = (id, operationId, buttonText) => new ButtonBuilder().setCustomId(`retry_auth/${operationId}`).setStyle(ButtonStyle.Danger).setLabel(buttonText).setEmoji("🔄");
 
-export const externalEmojisAllowed = (channel) => !channel || !channel.guild || channel.permissionsFor(channel.guild.roles.everyone).has(PermissionsBitField.Flags.UseExternalEmojis);
-export const canCreateEmojis = (guild) => guild && guild.members.me && guild.members.me.permissions.has(PermissionsBitField.Flags.ManageEmojisAndStickers);
 export const emojiToString = (emoji) => emoji && `<:${emoji.name}:${emoji.id}>`;
 
 export const canSendMessages = (channel) => {
@@ -647,11 +645,8 @@ export const fetchChannel = async (channelId) => {
 
 export const getChannelGuildId = async (channelId) => {
     if(client.shard) {
-        const f = client => {
-            const channel = client.channels.get(channelId);
-            if(channel) return channel.guildId;
-        };
-        const results = await client.shard.broadcastEval(f);
+        const f = (client, {channelId}) => client.channels.cache.get(channelId)?.guildId;
+        const results = await client.shard.broadcastEval(f, {context: {channelId}});
         return results.find(result => result);
     } else {
         const channel = client.channels.cache.get(channelId);
@@ -671,7 +666,7 @@ export const canEditInteraction = (interaction) => Date.now() - interaction.crea
 
 export const discordTag = id => {
     const user = client.users.cache.get(id);
-    return user ? `${user.username}#${user.discriminator}` : id;
+    return user ? user.tag : id;
 }
 
 // misc utils
