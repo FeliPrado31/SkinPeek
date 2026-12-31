@@ -1,0 +1,182 @@
+/// Shows today's Valorant store for one account, from its Riot cookies.
+/// Port of SkinPeek's cookie login (valorant/auth.js) and store request (valorant/shop.js).
+namespace skinpeek
+
+const VP: str = "85ad13f7-3d1b-5128-9eb2-7cd8ee0b5741"
+const USER_AGENT: str = "ShooterGame/13 Windows/10.0.19043.1.256.64bit"
+const AUTHORIZE: str = "/authorize?redirect_uri=https%3A%2F%2Fplayvalorant.com%2Fopt_in&client_id=play-valorant-web-prod&response_type=token%20id_token&scope=account%20openid&nonce=1"
+const PLATFORM: str = "{\r\n\t\"platformType\": \"PC\",\r\n\t\"platformOS\": \"Windows\",\r\n\t\"platformOSVersion\": \"10.0.19042.1.256.64bit\",\r\n\t\"platformChipset\": \"Unknown\"\r\n}"
+
+/// A step that did not give what we need, in words for the user.
+pub struct Problem { text: str }
+
+@derive(std.Json)
+struct Claims { sub: str }
+@derive(std.Json)
+struct Entitlements { entitlements_token: str }
+@derive(std.Json)
+struct IdToken { id_token: str }
+@derive(std.Json)
+struct Affinities { live: str }
+@derive(std.Json)
+struct Geo { affinities: Affinities }
+@derive(std.Json)
+struct VersionData { riotClientVersion: str }
+@derive(std.Json)
+struct Version { data: VersionData }
+@derive(std.Json)
+struct Named { displayName: str }
+@derive(std.Json)
+struct Skin { data: Named }
+@derive(std.Json)
+struct Nothing {}
+
+@derive(std.Json)
+struct Offer { OfferID: str, Cost: Map<str, u64> }
+@derive(std.Json)
+struct Skins { SingleItemStoreOffers: Vec<Offer>, SingleItemOffersRemainingDurationInSeconds: u64 }
+@derive(std.Json)
+struct Bonus { Offer: Offer, DiscountPercent: u64, DiscountCosts: Map<str, u64> }
+@derive(std.Json)
+struct BonusStore { BonusStoreOffers: Vec<Bonus>, BonusStoreRemainingDurationInSeconds: u64 }
+@derive(std.Json)
+struct Storefront { SkinsPanelLayout: Skins, BonusStore: Option<BonusStore> }
+
+struct Session { access: str, id: str }
+
+/// `https://host/path`, or `mock/host/path` when a test server is given.
+fn address(mock: str, host: str, path: str) -> str {
+    if mock.is_empty() { "https://$host$path" } else { "$mock/$host$path" }
+}
+
+/// The text after `key` up to the next `&`.
+fn part(text: str, key: str) -> str fails { Problem } {
+    let at = text.find(key) catch { _ => fail Problem { text: "Riot no devolvió un token de sesión." } }
+    let rest = text[at + key.len()..text.len()]
+    let end = rest.find("&") catch { _ => rest.len() }
+    rest[0..end].clone()
+}
+
+/// The tokens in the address Riot redirects to. Expired cookies redirect to its login page.
+fn read_redirect(location: str) -> Session fails { Problem } {
+    if location.starts_with("/login") || location.contains("/login?") {
+        fail Problem { text: "Riot rechazó las cookies: caducaron o están incompletas. Copia unas nuevas." }
+    }
+    Session { access: part(location, "access_token=")?, id: part(location, "id_token=")? }
+}
+
+/// The account id inside an access token.
+fn account_id(token: str) -> str fails { Problem } {
+    let pieces = token.split(".")
+    if pieces.len() < 2 { fail Problem { text: "El token de Riot no tiene el formato esperado." } }
+    try {
+        let raw = std.enc.base64_decode_vec(pieces[1], .UrlNoPad)?
+        std.json.decode<Claims>(std.text.from_utf8(raw)?)?.sub
+    } catch { _ => fail Problem { text: "No pude leer el token de Riot." } }
+}
+
+fn shard(live: str) -> str {
+    match live { "latam" => "na", "br" => "na", other => other.clone() }
+}
+
+fn log_in(mock: str, cookies: str) -> Session needs { http.Client } fails { Problem, http.ClientError, http.InvalidHeader } {
+    let req = http.ClientRequest.get(address(mock, "auth.riotgames.com", AUTHORIZE))
+        .with_header("user-agent", USER_AGENT)?
+        .with_header("accept-language", "en-US,en;q=0.5")?
+        .with_header("cookie", cookies.trim())?
+    let resp = http.Client.execute(req)?
+    if resp.status == 403 { fail Problem { text: "Riot (Cloudflare) bloqueó la petición desde esta conexión." } }
+    let .Some(location) = resp.header("location") else {
+        fail Problem { text: "Riot respondió ${resp.status} sin redirigir; no hay sesión." }
+    }
+    read_redirect(location)?
+}
+
+fn fetch_store(mock: str, s: Session) -> Storefront needs { http.Client } fails { Problem, http.ClientError, http.InvalidHeader } {
+    let puuid = account_id(s.access)?
+    let ent = http.Client.execute(
+        http.ClientRequest.post(address(mock, "entitlements.auth.riotgames.com", "/api/token/v1")).with_bearer(s.access)?.with_json(Nothing {})
+    )?.filter_status_ok()?.json<Entitlements>()?
+    let geo = http.Client.execute(
+        http.ClientRequest.put(address(mock, "riot-geo.pas.si.riotgames.com", "/pas/v1/product/valorant")).with_bearer(s.access)?.with_json(IdToken { id_token: s.id.clone() })
+    )?.filter_status_ok()?.json<Geo>()?
+    let version = http.Client.execute(http.ClientRequest.get(address(mock, "valorant-api.com", "/v1/version")))?.filter_status_ok()?.json<Version>()?
+    let area = shard(geo.affinities.live)
+    let req = http.ClientRequest.post(address(mock, "pd.$area.a.pvp.net", "/store/v3/storefront/$puuid"))
+        .with_bearer(s.access)?
+        .with_header("X-Riot-Entitlements-JWT", ent.entitlements_token)?
+        .with_header("X-Riot-ClientPlatform", std.enc.base64_str(std.bytes.of_str(PLATFORM), .Standard))?
+        .with_header("X-Riot-ClientVersion", version.data.riotClientVersion)?
+        .with_json(Nothing {})
+    http.Client.execute(req)?.filter_status_ok()?.json<Storefront>()?
+}
+
+/// The skin's name in Spanish, or its id if valorant-api does not know it.
+fn skin_name(mock: str, id: str) -> str needs { http.Client } {
+    try {
+        http.Client.get(address(mock, "valorant-api.com", "/v1/weapons/skinlevels/$id?language=es-MX"))?.filter_status_ok()?.json<Skin>()?.data.displayName
+    } catch { _ => id.clone() }
+}
+
+fn hours(secs: u64) -> str { "${secs / 3600} h ${secs % 3600 / 60} min" }
+
+/// The whole flow, as the text to print.
+pub fn show_store(mock: str, cookies: str) -> str needs { http.Client } fails { Problem, http.ClientError, http.InvalidHeader } {
+    let store = fetch_store(mock, log_in(mock, cookies)?)?
+    let out = "Tu tienda (cambia en ${hours(store.SkinsPanelLayout.SingleItemOffersRemainingDurationInSeconds)}):\n"
+    for o in store.SkinsPanelLayout.SingleItemStoreOffers {
+        out.push("  ${skin_name(mock, o.OfferID)}: ${o.Cost.lookup(VP) ?? 0} VP\n")
+    }
+    if store.BonusStore is .Some(night) {
+        out.push("Mercado nocturno (termina en ${hours(night.BonusStoreRemainingDurationInSeconds)}):\n")
+        for b in night.BonusStoreOffers {
+            out.push("  ${skin_name(mock, b.Offer.OfferID)}: ${b.DiscountCosts.lookup(VP) ?? 0} VP (-${b.DiscountPercent}%, antes ${b.Offer.Cost.lookup(VP) ?? 0})\n")
+        }
+    }
+    out
+}
+
+/// skinpeek COOKIES_FILE. SKINPEEK_MOCK=http://127.0.0.1:PORT sends every request to a test server instead.
+pub fn main() -> u8 {
+    provide { std.sys.Host } {
+        let args = std.os.args()
+        if args.len() != 1 {
+            std.sys.Stdio.eprintln("uso: skinpeek ARCHIVO_CON_COOKIES")
+            return 2
+        }
+        let cookies = std.sys.Fs.read_text(args[0]) catch { _ => {
+            std.sys.Stdio.eprintln("No pude leer ${args[0]}.")
+            return 2
+        } }
+        let mock = std.sys.Env.var("SKINPEEK_MOCK") ?? ""
+        let cfg = http.ClientReactorConfig { allow_http: !mock.is_empty(), allow_private_ips: !mock.is_empty() }
+        provide { std.tasks.PoolTasks, tls.openssl.Sys, tls.openssl.Live, http.DnsLookup, http.Client.Reactor(cfg) } {
+            try {
+                std.sys.Stdio.write_out(show_store(mock, cookies)?)?
+                0
+            } catch {
+                Problem { text } => { std.sys.Stdio.eprintln(text); 1 },
+                std.sys.IoError { .. } => 1,
+                http.InvalidHeader.EmptyName | http.InvalidHeader.BadNameByte { .. } | http.InvalidHeader.BadValueByte { .. } | http.InvalidHeader.EmptyBearerToken => { std.sys.Stdio.eprintln("Las cookies tienen caracteres no válidos."); 1 },
+                e => { std.sys.Stdio.eprintln("Falló la petición: ${e.describe()}"); 1 },
+            }
+        }
+    }
+}
+
+test "the tokens are read from the redirect" {
+    let s = read_redirect("https://playvalorant.com/opt_in#access_token=aa.bb-c_d&scope=openid&id_token=xx.yy&expires_in=3600")?
+    assert s.access == "aa.bb-c_d"
+    assert s.id == "xx.yy"
+}
+
+test "expired cookies are refused" {
+    let refused = try { read_redirect("/login?client_id=x")?; false } catch { Problem { .. } => true }
+    assert refused
+}
+
+test "latin america plays on the north american shard" {
+    assert shard("latam") == "na"
+    assert shard("br") == "na"
+    assert shard("eu") == "eu"
+}

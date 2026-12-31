@@ -1,0 +1,96 @@
+/// Port of SkinPeek's shop cache step (valorant/shop.js addShopCache + formatNightMarket).
+namespace shopcache
+
+const VP: str = "85ad13f7-3d1b-5128-9eb2-7cd8ee0b5741"
+const KC: str = "85ca954a-41f2-ce94-9b45-8ca3dd39a00d"
+
+// What we read from Riot's reply. Unlisted fields are ignored.
+@derive(std.Json)
+struct Reward { ItemTypeID: str, ItemID: str, Quantity: u64 }
+@derive(std.Json)
+struct Offer { OfferID: str, Cost: Map<str, u64>, Rewards: Vec<Reward> }
+@derive(std.Json)
+struct Skins { SingleItemOffers: Vec<str>, SingleItemOffersRemainingDurationInSeconds: u64 }
+@derive(std.Json)
+struct RawAccessory { Offer: Offer, ContractID: str }
+@derive(std.Json)
+struct RawAccessories { AccessoryStoreOffers: Option<Vec<RawAccessory>>, AccessoryStoreRemainingDurationInSeconds: u64 }
+@derive(std.Json)
+struct RawBundle { DataAssetID: str, DurationRemainingInSeconds: u64 }
+@derive(std.Json)
+struct Featured { Bundles: Vec<RawBundle> }
+@derive(std.Json)
+struct Bonus { Offer: Offer, DiscountPercent: u64, DiscountCosts: Map<str, u64> }
+@derive(std.Json)
+struct BonusStore { BonusStoreOffers: Vec<Bonus>, BonusStoreRemainingDurationInSeconds: u64 }
+@derive(std.Json)
+struct Storefront { FeaturedBundle: Featured, SkinsPanelLayout: Skins, AccessoryStore: RawAccessories, BonusStore: Option<BonusStore> }
+
+// What SkinPeek writes to data/shopCache.
+@derive(std.Json)
+struct Accessory { cost: u64, rewards: Vec<Reward>, contractID: str }
+@derive(std.Json)
+struct Accessories { offers: Vec<Accessory>, expires: u64 }
+@derive(std.Json)
+struct Offers { offers: Vec<str>, expires: u64, accessory: Accessories }
+@derive(std.Json)
+struct Bundle { uuid: str, expires: u64 }
+@derive(std.Json)
+struct NightOffer { uuid: str, realPrice: u64, nmPrice: u64, percent: u64 }
+@derive(std.Json)
+struct NightMarket { offers: Vec<NightOffer>, expires: u64 }
+@derive(std.Json)
+struct ShopCache { offers: Offers, bundles: Vec<Bundle>, night_market: Option<NightMarket>, timestamp: u64 }
+
+fn night_market(move raw: Option<BonusStore>, secs: u64) -> Option<NightMarket> fails { NotFound } {
+    let .Some(store) = raw else { return .None }
+    let offers: Vec<NightOffer> = []
+    for o in store.BonusStoreOffers {
+        offers.push(NightOffer {
+            uuid: o.Offer.OfferID.clone(),
+            realPrice: o.Offer.Cost.get(VP)?,
+            nmPrice: o.DiscountCosts.get(VP)?,
+            percent: o.DiscountPercent,
+        })
+    }
+    .Some(NightMarket { offers, expires: secs + store.BonusStoreRemainingDurationInSeconds })
+}
+
+pub fn to_cache(text: str, now: u64) -> str fails { std.json.Bad, NotFound } {
+    let s = std.json.decode<Storefront>(text)?
+    let secs = now / 1000
+    let accessories: Vec<Accessory> = []
+    for a in s.AccessoryStore.AccessoryStoreOffers ?? [] {
+        accessories.push(Accessory { cost: a.Offer.Cost.get(KC)?, rewards: a.Offer.Rewards.clone(), contractID: a.ContractID.clone() })
+    }
+    let bundles: Vec<Bundle> = []
+    for b in s.FeaturedBundle.Bundles {
+        bundles.push(Bundle { uuid: b.DataAssetID.clone(), expires: secs + b.DurationRemainingInSeconds })
+    }
+    let cache = ShopCache {
+        offers: Offers {
+            offers: s.SkinsPanelLayout.SingleItemOffers.clone(),
+            expires: secs + s.SkinsPanelLayout.SingleItemOffersRemainingDurationInSeconds,
+            accessory: Accessories { offers: accessories, expires: secs + s.AccessoryStore.AccessoryStoreRemainingDurationInSeconds },
+        },
+        bundles,
+        night_market: night_market(s.BonusStore, secs)?,
+        timestamp: now,
+    }
+    let out = std.bytes.Bytes.with_capacity(4096)
+    std.json.encode_pretty_into(cache, std.json.PrettyOptions {}, mut out)
+    out.to_str() ?? ""
+}
+
+/// shop FILE N NOW: convert the storefront N times and print the last result.
+pub fn main() fails { std.sys.IoError, std.Malformed, std.Overflow, std.json.Bad, NotFound } {
+    provide { std.sys.Host } {
+        let args = std.os.args()
+        let text = std.sys.Fs.read_text(args[0])?
+        let n = std.num.parse_u64(args[1])?
+        let now = std.num.parse_u64(args[2])?
+        let out = ""
+        for i in 0..n { out = to_cache(text, now + i)? }
+        std.sys.Stdio.write_out("$out\n")?
+    }
+}
