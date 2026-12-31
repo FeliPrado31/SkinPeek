@@ -125,6 +125,8 @@ export class FakeDiscord {
             return this.commands;
         }
 
+        if(path === `/guilds/${ids.guild}/members/${ids.user}`) return member;
+
         if(path === `/applications/${ids.app}/emojis`) {
             if(method === "GET") return {items: this.emojis};
             const emoji = {id: this.#id(), name: body.name, roles: [], require_colons: true, managed: false, animated: false, available: true};

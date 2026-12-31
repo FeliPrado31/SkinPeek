@@ -90,6 +90,7 @@
     "ALERT_CHOICE": "Which skin would you like to set a reminder for?",
     "ALERT_CHOICE_PLACEHOLDER": "Select skin:",
     "ALERT_SET": "Successfully set an alert for the **{s}**!",
+    "ALERT_IN_SHOP_NOW": "\n\n:tada: **It's in your shop right now!** You can buy it until it goes away <t:{t}:R>.",
     "ALERT_BP_SKIN": "\n***Note:** This is a battlepass skin, so it's not gonna appear in your shop!*",
     "ALERT_IN_CHANNEL": "in <#{c}>",
     "ALERT_IN_CHANNEL_NAME": "in #{c}",

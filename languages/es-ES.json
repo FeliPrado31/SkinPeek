@@ -65,6 +65,7 @@
       "ALERT_CHOICE": "¿Para qué aspecto te gustaría establecer un recordatorio?",
       "ALERT_CHOICE_PLACEHOLDER": "Aspecto seleccionada:",
       "ALERT_SET": "establecí con éxito una alerta para el **{s}**!",
+      "ALERT_IN_SHOP_NOW": "\n\n:tada: **¡Está en tu tienda ahora mismo!** Puedes comprarla antes de que se vaya <t:{t}:R>.",
       "ALERT_BP_SKIN": "\n***Nota:** Este es un aspecto de pase de batalla, ¡así que no aparecerá en tu tienda!*",
       "ALERT_IN_CHANNEL": "en <#{c}>",
       "ONE_ALERT": "Tienes una alerta configurada:",
