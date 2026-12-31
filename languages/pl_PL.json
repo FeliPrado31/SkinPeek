@@ -15,8 +15,6 @@
     "AUTH_ERROR_BPASS": "**Nie udało się pobrać postępów w przepustce bojowej**, najprawdopodobniej zostałeś wylogowany. Spróbuj zalogować się ponownie.",
     "AUTH_ERROR_COLLECTION": "**Nie udało się pobrać Twojej kolekcji skórek**, najprawdopodobniej zostałeś wylogowany. Spróbuj zalogować się ponownie.",
     "AUTH_ERROR_COLLECTION_OTHER": "**Nie udało się pobrać kolekcji skórek gracza {u}**, najprawdopodobniej zostałeś wylogowany. Spróbuj zalogować się ponownie.",
-    "AUTH_ERROR_ALERTS": "**Twoje alerty nie będą działać, ponieważ zostałeś wylogowany!** Proszę użyj komendy `/cookies`",
-    "AUTH_ERROR_ALERTS_HAPPENED": "**<@{u}> Nie mogłem sprawdzić Twoich alertów!** Zmieniłeś swoje hasło?\nProszę użyj komendy `/cookies` jeszcze raz.",
     "SKIN_NOT_FOUND": "**Nie mogę znaleźć skórki o takiej nazwie!** Sprawdź pisownię i spróbuj ponownie.",
     "BUNDLE_NOT_FOUND": "**Nie mogę znaleźć kolekcji o takiej nazwie!** Sprawdź pisownię i spróbuj ponownie.",
     "UNKNOWN_ITEM_TYPE": "**Nieprawidłowa nazwa przedmiotu.** `{t}`",

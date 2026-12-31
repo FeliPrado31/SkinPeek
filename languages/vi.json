@@ -15,8 +15,6 @@
       "AUTH_ERROR_BPASS": "**Không thể lấy thông tin Battlepass của bạn**, hãy thử đăng nhập lại.",
       "AUTH_ERROR_COLLECTION": "**Không thể lấy thông tin bộ sưu tập của bạn**, thử lại?",
       "AUTH_ERROR_COLLECTION_OTHER": "**Không thể lấy thông tin cho bộ sưu tập của {u}**, có thể tài khoản của họ đã bị đăng xuất",
-      "AUTH_ERROR_ALERTS": "**Báo skin không hoạt động vì bạn đã bị đăng xuất!** Vui lòng đăng nhập lại.",
-      "AUTH_ERROR_ALERTS_HAPPENED": "**<@{u}> Không thể kiểm tra các thông báo của bạn!** Liệu có phải bạn đã đổi mật khẩu?\nVui lòng đăng nhập lại.",
       "AUTH_ERROR_GENERIC": "**Có một lỗi nào đó đã xảy ra khi đăng nhập**, có thể bạn đã bị đăng xuất. Hãy thử đăng nhập lại.",
       "SKIN_NOT_FOUND": "**Không tìm thấy tên skin,** vui lòng kiểm tra lại.",
       "BUNDLE_NOT_FOUND": "**Không thể tìm được bộ sưu tập với tên đó!** Kiểm tra lại tên bộ sưu tập .",

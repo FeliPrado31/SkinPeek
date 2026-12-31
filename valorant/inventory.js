@@ -1,5 +1,5 @@
 import {fetch, isMaintenance, userRegion, WeaponTypeUuid} from "../misc/util.js";
-import {authUser, deleteUserAuth, getUser} from "./auth.js";
+import {authUser, discardTokens, getUser} from "./auth.js";
 import {authFailureMessage, basicEmbed, skinCollectionSingleEmbed, collectionOfWeaponEmbed} from "../discord/embed.js";
 import config from "../misc/config.js";
 import {s} from "../misc/languages.js";
@@ -20,8 +20,8 @@ export const getEntitlements = async (user, itemTypeId, itemType="item") => {
 
     const json = JSON.parse(req.body);
     if (json.httpStatus === 400 && json.errorCode === "BAD_CLAIMS") {
-        deleteUserAuth(user);
-        return { success: false };
+        discardTokens(user);
+        return { success: false, temporary: true };
     } else if (isMaintenance(json))
         return { success: false, maintenance: true };
 
@@ -50,6 +50,7 @@ export const getSkins = async (user) => {
     const authResult = await authUser(user.id);
     if(!authResult.success) return authResult;
 
+    user = getUser(user) || user; // the tokens may have just been replaced
     const data = await getEntitlements(user, "e7c63390-eda7-46e0-bb7a-a6abdacd2433", "skins");
     if(!data.success) return data;
 
@@ -86,8 +87,8 @@ const fetchPlayerData = async (user, service, name) => {
     } catch {} // error pages are not always JSON
 
     if(json.httpStatus === 400 && json.errorCode === "BAD_CLAIMS") {
-        deleteUserAuth(user);
-        return { success: false, badClaims: true };
+        discardTokens(user);
+        return { success: false, badClaims: true, temporary: true };
     }
     if(isMaintenance(json)) return { success: false, maintenance: true };
 

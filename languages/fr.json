@@ -15,8 +15,6 @@
     "AUTH_ERROR_BPASS": "**Je n'ai pas pu chercher ta progression sur le passe de combat**, souvent ça arrive quand tu t'es fait déconnecter. Essaye de te `/cookies` encore.",
     "AUTH_ERROR_COLLECTION": "**Je n'ai pas pu chercher ta collection**, souvent ça arrive quand tu t'es fait déconnecter. Essaye de te `/cookies` encore.",
     "AUTH_ERROR_COLLECTION_OTHER": "**Je n'ai pas pu chercher la collection de {u}**, souvent ça arrive quand ils se sont fait déconnecter. Dis-leur de se `/cookies` encore.",
-    "AUTH_ERROR_ALERTS": "**Tes alertes ne marchent pas parce que tu t'es fait déconnecter!** Essaye de te `/cookies` encore.",
-    "AUTH_ERROR_ALERTS_HAPPENED": "**<@{u}> Je n'ai pas pu chercher tes alertes!** As-tu changé ton mot de passe?\nEssaye de te `/cookies` encore.",
     "SKIN_NOT_FOUND": "**Je n'ai pas pu trouver ce skin!** Vérifie le nom et réessaye.",
     "BUNDLE_NOT_FOUND": "**Je n'ai pas pu trouver cette collection!** Vérifie le nom et réessaye.",
     "UNKNOWN_ITEM_TYPE": "**Type d'item inconnu!** `{t}`",

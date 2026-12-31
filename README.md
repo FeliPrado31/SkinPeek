@@ -129,6 +129,19 @@ These are from the original project. The shop, bundles and night market look dif
 
 - If you're bored, check out [this writeup](https://gist.github.com/giorgi-o/e0fc2f6160a5fd43f05be8567ad6fdd7) on how Riot treats third-party projects like this one.
 
+### When an alert can't be checked
+
+The bot checks the shops when they change, at 00:00 GMT. It looks again every 15 minutes, when it starts and when someone signs in, but only for shops that it hasn't checked yet. So a restart or a Riot outage delays an alert instead of losing it.
+
+- **Your session closed:** after Riot rejects it three times in a row, at least 10 minutes apart, the bot tells you and shows a button to sign in. Your alerts stay saved. It reminds you once more the next day (`authFailureStrikes`).
+- **Riot doesn't answer for 6 hours:** the bot tells you, and keeps trying.
+- **The bot was off for a whole day:** it can't see old shops, so it tells you which days it missed.
+- **It can't write in the channel:** it sends you a direct message instead. If your direct messages are closed too, it can only write it in the logs.
+
+Riot doesn't say how long a session lasts. In [community tests](https://github.com/techchrism/riot-auth-test) it was between one and three weeks. Tick **Stay signed in** when you sign in to Riot, because without it the session [closes after a day](https://github.com/giorgi-o/SkinPeek/wiki/How-to-get-your-Riot-cookies). When a session closes, the logs say how long it lasted.
+
+To change how often it looks again, set `SKINPEEK_RETRY_ALERTS`. It uses the same format as `refreshSkins`, and leaving it empty turns it off.
+
 ### Settings
 
 The bot reads its settings from environment variables, or from the `.env` file. Every option in the original project's [option list](https://github.com/giorgi-o/SkinPeek/wiki/SkinPeek-Admin-Guide#the-option-list) has one: start with `SKINPEEK_` and write the name in capitals, with an underscore before each capital letter except the first. For example, `logToChannel` is `SKINPEEK_LOG_TO_CHANNEL`. The only exception is `HDevToken`, which is `SKINPEEK_HENRIKDEV_KEY`. The defaults are in [misc/config.js](misc/config.js).

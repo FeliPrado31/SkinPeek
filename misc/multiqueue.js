@@ -70,7 +70,7 @@ const mqSendMessage  = async (type, params={}) => {
 }
 
 export const mqGetShop = async (id, account=null) => await mqSendMessage("getShop", {id, account});
-export const mqLoginCookies = async (id, cookies) => await mqSendMessage("loginCookies", {id, cookies});
+export const mqLoginCookies = async (id, cookies, puuid) => await mqSendMessage("loginCookies", {id, cookies, puuid});
 export const mqNullOperation = async (timeout) => await mqSendMessage("nullOperation", {timeout});
 export const mqGetAuthQueueItemStatus = async (c) => await mqSendMessage("getAuthQueueItemStatus", {c});
 
@@ -87,8 +87,8 @@ const mqProcessRequest = async ({mqid, mqtype, params}) => {
         }
 
         case "loginCookies": {
-            const {id, cookies} = params;
-            response = await queueCookiesLogin(id, cookies);
+            const {id, cookies, puuid} = params;
+            response = await queueCookiesLogin(id, cookies, puuid);
             break;
         }
 

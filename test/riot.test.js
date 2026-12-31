@@ -70,15 +70,15 @@ afterEach(() => {
     fs.rmSync(directory, { recursive: true });
 });
 
-for (const [reason, location, body] of [
-    ["absolute login redirect", login, { type: "auth" }],
-    ["relative login redirect", "/login", { type: "response", response: { parameters: { uri: "/login" } } }],
-    ["missing location", undefined, "<html>Unavailable</html>"]
+for (const [reason, location, body, result] of [
+    ["absolute login redirect", login, { type: "auth" }, { rejected: true }],
+    ["relative login redirect", "/login", { type: "response", response: { parameters: { uri: "/login" } } }, { rejected: true }],
+    ["missing location", undefined, "<html>Unavailable</html>", { temporary: true }]
 ]) {
     test(`rejects cookies after one fallback for ${reason}`, async () => {
         responses["/authorize"].headers.location = location;
         responses[authorization].body = body;
-        assert.deepEqual(await redeemCookies("1", "ssid=invalid"), { success: false });
+        assert.deepEqual(await redeemCookies("1", "ssid=invalid"), { success: false, ...result });
         assert.deepEqual(requests.map(r => r.method), ["GET", "POST"]);
         assert.equal(getUser("1"), null);
     });
@@ -274,7 +274,7 @@ test("the collection still loads when favorites fail", async () => {
 });
 
 for (const [name, body, expected] of [
-    ["expired session", { httpStatus: 400, errorCode: "BAD_CLAIMS" }, { success: false, badClaims: true }],
+    ["expired session", { httpStatus: 400, errorCode: "BAD_CLAIMS" }, { success: false, badClaims: true, temporary: true }],
     ["maintenance", { httpStatus: 403, errorCode: "SCHEDULED_DOWNTIME" }, { success: false, maintenance: true }]
 ]) {
     test(`the loadout reports ${name}`, async () => {

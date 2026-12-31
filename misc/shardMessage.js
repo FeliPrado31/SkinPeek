@@ -51,10 +51,10 @@ const receiveShardMessage = async (message) => {
             await sendDailyShop(message.id, message.shop, message.channelId, message.valorantUser, false);
             break;
         case "credentialsExpired":
-            await sendCredentialsExpired(message.id, message.alert, false);
+            await sendCredentialsExpired(message.id, message.alert, message.puuid, false);
             break;
         case "checkAlerts":
-            await checkAlerts();
+            await checkAlerts({force: true});
             break;
         case "configReload":
             loadConfig();

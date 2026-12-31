@@ -12,6 +12,7 @@ SkinPeek isn't affiliated with Discord or Riot Games.
 | Your Riot account ID, name and region | To ask Riot for your shop and show whose it is |
 | Your Riot session (cookies and access tokens) | To see your shop without asking you to sign in each time. Anyone who has them could use your Riot session, so treat them like a password |
 | Your alerts, with the ID of the channel where you set them | To tell you when a skin is in your shop |
+| When you signed in, when your shop was last checked and when you were last told about a problem | To check the shops it missed, and to not repeat the same message |
 | Your settings, including your language | To answer the way you chose |
 | Your latest shop | To avoid asking Riot again on the same day |
 | Which skins appeared in shops each day, with the Riot account IDs that were counted | For `/stats`, unless the person who runs the bot turned statistics off. Deleted after 14 days by default |

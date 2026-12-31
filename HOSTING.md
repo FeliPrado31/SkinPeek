@@ -186,8 +186,8 @@ The bot only works while the PC is on and awake. Without `SKINPEEK_DATABASE_URL`
 ## How long a Riot session lasts
 
 - The access token lasts one hour. The bot renews it by itself using the cookies.
-- Riot doesn't publish how long the cookies last. In [community tests](https://valapidocs.techchrism.me/endpoint/cookie-reauth) they lasted about three weeks when all of them were kept, and one week with only `ssid`. So paste all of them into `/cookies`.
-- When they expire, the bot deletes the session but keeps your alerts. If you have alerts or the daily shop turned on, it tells you in that channel to use `/cookies` again.
+- Riot doesn't publish how long the cookies last. In [community tests](https://github.com/techchrism/riot-auth-test) they lasted between one and three weeks. Tick **Stay signed in** when you sign in to Riot, because without it they [last a day](https://github.com/giorgi-o/SkinPeek/wiki/How-to-get-your-Riot-cookies).
+- When they expire, the bot deletes the session but keeps your alerts. If you have alerts or the daily shop turned on, it tells you in that channel, with a button to sign in. See [When an alert can't be checked](README.md#when-an-alert-cant-be-checked).
 
 ## Security
 

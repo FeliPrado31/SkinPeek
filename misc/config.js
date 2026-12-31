@@ -67,6 +67,7 @@ export const loadConfig = (filename=configPath) => {
     applyConfig(loadedConfig, "localiseSkinNames", true);
     applyConfig(loadedConfig, "linkItemImage", true);
     applyConfig(loadedConfig, "refreshSkins", "10 0 0 * * *");
+    applyConfig(loadedConfig, "retryAlerts", "10 */15 * * * *");
     applyConfig(loadedConfig, "checkGameVersion", "*/15 * * * *");
     applyConfig(loadedConfig, "updateUserAgent", "*/15 * * * *");
     applyConfig(loadedConfig, "delayBetweenAlerts", 5 * 1000);
