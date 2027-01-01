@@ -1,5 +1,6 @@
 import {fetch, isMaintenance, parseJson, userRegion, WeaponTypeUuid} from "../misc/util.js";
 import {authUser, discardTokens, getUser} from "./auth.js";
+import {findTargetAccountIndex} from "./accountSwitcher.js";
 import {authFailureMessage, basicEmbed, skinCollectionSingleEmbed, collectionOfWeaponEmbed} from "../discord/embed.js";
 import config from "../misc/config.js";
 import {s} from "../misc/languages.js";
@@ -37,6 +38,12 @@ export const getEntitlements = async (user, itemTypeId, itemType="item") => {
 
 const skinCache = {};
 
+const removeExpired = (cache) => {
+    for(const puuid in cache) {
+        if(cache[puuid].timestamp + config.loadoutCacheExpiration <= Date.now()) delete cache[puuid];
+    }
+}
+
 export const getSkins = async (user) => {
     // get all the owned skins of a user
     if(user.auth && user.puuid in skinCache) {
@@ -50,7 +57,8 @@ export const getSkins = async (user) => {
         }
     }
 
-    const authResult = await authUser(user.id);
+    // not the selected account, because they could have changed it in the meantime
+    const authResult = await authUser(user.id, findTargetAccountIndex(user.id, user.puuid));
     if(!authResult.success) return authResult;
 
     user = getUser(user) || user; // the tokens may have just been replaced
@@ -59,6 +67,7 @@ export const getSkins = async (user) => {
 
     const skins = data.entitlements.Entitlements.map(ent => ent.ItemID);
 
+    removeExpired(skinCache);
     skinCache[user.puuid] = {
         skins: skins,
         timestamp: Date.now()
@@ -100,7 +109,7 @@ const fetchPlayerData = async (user, service, name) => {
     return { success: true, data: json };
 }
 
-export const getLoadout = async (user, account) => {
+export const getLoadout = async (user) => {
     // get the currently equipped skins of a user
     if(user.auth && user.puuid in loadoutCache) {
         const cached = loadoutCache[user.puuid];
@@ -113,10 +122,10 @@ export const getLoadout = async (user, account) => {
         }
     }
 
-    const authResult = await authUser(user.id, account);
+    const authResult = await authUser(user.id, findTargetAccountIndex(user.id, user.puuid));
     if(!authResult.success) return authResult;
 
-    user = getUser(user.id, account);
+    user = getUser(user) || user;
     console.log(`Fetching loadout for ${user.username}...`);
 
     const loadoutResult = await fetchPlayerData(user, "personalization/v3", "playerloadout");
@@ -133,6 +142,7 @@ export const getLoadout = async (user, account) => {
     if(favoritesResult.badClaims || favoritesResult.maintenance) return favoritesResult;
     const favorites = favoritesResult.data?.FavoritedContent ? favoritesResult.data : { FavoritedContent: {} };
 
+    removeExpired(loadoutCache);
     loadoutCache[user.puuid] = {
         loadout,
         favorites,

@@ -260,6 +260,84 @@ test("an account keeps its alert if another one is deleted during the check", as
     assert.match(texts()[0], /Test skin/);
 });
 
+for(const [what, change, expected] of [
+    ["an alert that is removed", json => json.accounts[0].alerts = [], []],
+    ["a daily shop that is turned off", json => json.settings.dailyShop = false, ["c1"]],
+    ["a daily shop that is moved", json => json.settings.dailyShop = "c3", ["c1", "c3"]],
+    ["everything, if it's removed", json => { json.accounts[0].alerts = []; json.settings.dailyShop = false; }, []]
+]) test(`${what} during the check isn't sent to the old place`, async () => {
+    addUser(account());
+    const json = readUserJson("1");
+    saveUserJson("1", {...json, settings: {...json.settings, dailyShop: what.startsWith("an alert") ? false : "c2"}});
+    riotAccepts();
+    riot["/store/v3/storefront/"] = () => {
+        const json = readUserJson("1");
+        change(json);
+        saveUserJson("1", json);
+        return shop();
+    };
+    await checkAlerts();
+    assert.deepEqual(sent.map(({id}) => id), expected);
+});
+
+// the member is looked up right before sending
+const duringDelivery = (t, change) => {
+    let done = false;
+    t.mock.method(client.channels, "fetch", async id => ({id, permissionsFor: () => ({has: () => true}), guild: {members: {fetch: async () => {
+        if(done) return;
+        done = true;
+        const json = readUserJson("1");
+        change(json);
+        saveUserJson("1", json);
+    }}}, send: async message => sent.push({id, message})}));
+}
+
+test("an alert that is removed right before sending isn't sent, and the others are", async t => {
+    addUser(account("p1", {alerts: [{uuid: SKIN, channel_id: "c1"}, {uuid: SKIN_2, channel_id: "c1"}]}));
+    riotAccepts();
+    riot["/store/v3/storefront/"] = () => shop(SKIN, SKIN_2);
+    duringDelivery(t, json => json.accounts[0].alerts.shift());
+    await checkAlerts();
+    assert.equal(sent.length, 1);
+    assert.match(JSON.stringify(sent[0].message), new RegExp(SKIN_2));
+    assert.doesNotMatch(JSON.stringify(sent[0].message), new RegExp(SKIN));
+});
+
+test("a daily shop that is moved right before sending goes to the new channel", async t => {
+    addUser(account("p1", {alerts: []}));
+    const json = readUserJson("1");
+    saveUserJson("1", {...json, settings: {...json.settings, dailyShop: "c2"}});
+    riotAccepts();
+    duringDelivery(t, json => json.settings.dailyShop = "c3");
+    await checkAlerts();
+    assert.deepEqual(sent.map(({id}) => id), ["c3"]);
+});
+
+test("a daily shop isn't sent if another account is selected right before, and the next check sends that one", async t => {
+    addUser(account("p2", {alerts: []}));
+    addUser(account("p1", {alerts: []}));
+    const json = readUserJson("1");
+    saveUserJson("1", {...json, settings: {...json.settings, dailyShop: "c2"}});
+    riotAccepts();
+    duringDelivery(t, json => json.currentAccount = 1);
+    await checkAlerts();
+    assert.equal(sent.length, 0);
+    await checkAlerts();
+    assert.equal(sent.length, 1);
+    assert.ok(requests.includes("/store/v3/storefront/p2"));
+});
+
+test("an alert that is added during the check isn't missed", async () => {
+    addUser(account("p1", {alerts: [{uuid: "other", channel_id: "c1"}]}));
+    riotAccepts();
+    riot["/store/v3/storefront/"] = () => {
+        addAlert("1", {uuid: SKIN, channel_id: "c1"});
+        return shop();
+    };
+    await checkAlerts();
+    assert.match(texts()[0], /Test skin/);
+});
+
 test("a problem with the daily shop doesn't stop or repeat the alerts", async () => {
     addUser(account());
     const json = readUserJson("1");

@@ -103,6 +103,8 @@ export const getBattlepassProgress = async (interaction, maxlevel, id=interactio
     }
 
     const battlepassInfo = await getBattlepassInfo();
+    if (!battlepassInfo) return { success: false, temporary: true }; // valorant-api.com is down
+
     const contract = json.Contracts.find(contract => contract.ContractDefinitionID === battlepassInfo?.uuid);
     const season_left = new Date(battlepassInfo?.end) - Date.now();
 
@@ -123,7 +125,7 @@ export const getBattlepassProgress = async (interaction, maxlevel, id=interactio
         console.error("Could not fetch the weekly missions!", e);
         return 0;
     });
-    const battlepassPurchased = await getBattlepassPurchase(id);
+    const battlepassPurchased = await getBattlepassPurchase(getUser(user));
 
     // Calculate
     const season_days_left = Math.ceil(season_left / (1000 * 60 * 60 * 24)); // 1000 * 60 * 60 * 24 is one day in milliseconds
@@ -198,8 +200,8 @@ const getWeeklyXP = async (userMissionsObj) => {
 }
 
 // returns null if Riot didn't say
-const getBattlepassPurchase = async (id) => {
-    const user = getUser(id);
+const getBattlepassPurchase = async (user) => {
+    if(!user?.auth) return null;
     console.log(`Fetching battlepass purchases for ${user.username}...`);
 
     const data = await getEntitlements(user, "f85cb6f7-33e5-4dc8-b609-ec7212301948", "battlepass");

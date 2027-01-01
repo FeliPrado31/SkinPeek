@@ -32,6 +32,11 @@ after(() => Object.assign(console, {log, error}));
 test("interaction tokens are not logged", () => {
     const e = logger.hideTokens(Object.assign(new Error(), {url: "https://discord.com/api/v10/webhooks/123/secret-token/messages/@original"}));
     assert.equal(e.url, "https://discord.com/api/v10/webhooks/123/[hidden]/messages/@original");
+    config.HDevToken = "henrik-secret";
+    let invalid;
+    try { new Headers({Authorization: "henrik-secret\nabc"}); } catch(e) { invalid = e; }
+    assert.match(invalid.message, /henrik-secret/);
+    assert.doesNotMatch(logger.hideTokens(invalid).stack + invalid.message, /henrik-secret/);
     assert.equal(logger.hideTokens("text"), "text");
     assert.equal(logger.hideTokens(null), null);
 });

@@ -6,12 +6,13 @@ import {
     tokenExpiry,
     decodeToken,
 } from "../misc/util.js";
-import {flushUserStore, listUsersInStore} from "../misc/userStore.js";
+import {writeFileAtomic} from "../misc/files.js";
+import {flushUserStore, isUserSaved, listUsersInStore} from "../misc/userStore.js";
 import config from "../misc/config.js";
 import {randomUUID} from "crypto";
 import fs from "fs";
 import {client} from "../discord/bot.js";
-import {addUser, getAccountWithPuuid, getNumberOfAccounts, getUserJson, readUserJson, saveUser, saveUserJson, updateAccount} from "./accountSwitcher.js";
+import {addUser, deletionMark, getAccountWithPuuid, getNumberOfAccounts, getUserJson, readUserJson, saveUser, saveUserJson, updateAccount, wasDeletedSince} from "./accountSwitcher.js";
 import {checkRateLimit, isRateLimited} from "../misc/rateLimit.js";
 import {queueCookiesLogin} from "./authQueue.js";
 import {waitForAuthQueueResponse} from "../discord/authManager.js";
@@ -77,8 +78,15 @@ export const transferUserDataFromOldUsersJson = async () => {
     }
 
     // with a database, the users are still being saved
-    if(!await flushUserStore()) return console.error("Some users from users.json could not be saved, so it will be transferred again in the next start!");
-    fs.renameSync("data/users.json", "data/users.json.old");
+    if(!await flushUserStore()) {
+        // only keep the ones that are missing. otherwise, the others would come back after using /forget
+        const missing = {};
+        for(const id in usersJson) if(!await isUserSaved(id, 0)) missing[id] = usersJson[id];
+        if(!fs.existsSync("data/users.json.old")) fs.copyFileSync("data/users.json", "data/users.json.old");
+        writeFileAtomic("data/users.json", JSON.stringify(missing));
+        return console.error("Some users from users.json could not be saved, so they will be transferred again in the next start!");
+    }
+    fs.renameSync("data/users.json", fs.existsSync("data/users.json.old") ? `data/users.json.old-${Date.now()}` : "data/users.json.old");
 }
 
 // the bot used to be able to log in with a password, and to save it
@@ -219,7 +227,8 @@ export const getRegion = async (user) => {
 const hasSession = (account, cookieHeader) => Boolean(account.auth?.cookies) && stringifyCookies(account.auth.cookies) === cookieHeader;
 
 // puuid: the account to refresh, or null if the user is signing in
-export const redeemCookies = async (id, cookieHeader, puuid=null) => {
+// since: the deletionMark() of when they asked for it
+export const redeemCookies = async (id, cookieHeader, puuid=null, since=deletionMark(id)) => {
     let rateLimit = isRateLimited("auth.riotgames.com");
     if(rateLimit) return {success: false, rateLimit: rateLimit};
 
@@ -291,6 +300,7 @@ export const redeemCookies = async (id, cookieHeader, puuid=null) => {
         return {success: Boolean(getAccountWithPuuid(id, puuid)?.auth)};
     }
 
+    if(wasDeletedSince(since, id, user.puuid)) return {success: false, deleted: true}; // with /forget, while Riot was answering
     if(!getAccountWithPuuid(id, user.puuid) && getNumberOfAccounts(id) >= config.maxAccountsPerUser) return {success: false, tooManyAccounts: true};
     addUser(user);
 

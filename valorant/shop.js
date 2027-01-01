@@ -14,14 +14,19 @@ import { writeFileAtomic } from "../misc/files.js";
 import { addBundleData, addPrices, getSkin, getSkinFromSkinUuid } from "./cache.js";
 import { addStore } from "../misc/stats.js";
 import config from "../misc/config.js";
-import { updateAccount } from "./accountSwitcher.js";
+import { findTargetAccountIndex, updateAccount } from "./accountSwitcher.js";
 import { mqGetShop, useMultiqueue } from "../misc/multiqueue.js";
 
 export const getShop = async (id, account = null, retry = true) => {
     if (useMultiqueue()) return await mqGetShop(id, account);
 
+    const puuid = getUser(id, account)?.puuid;
     const authSuccess = await authUser(id, account);
     if (!authSuccess.success) return authSuccess;
+
+    // they may have switched or deleted accounts in the meantime
+    account = findTargetAccountIndex(id, puuid);
+    if (!account) return { success: false, temporary: true };
 
     const user = getUser(id, account);
     console.log(`Fetching shop for ${user.username}...`);
@@ -39,7 +44,8 @@ export const getShop = async (id, account = null, retry = true) => {
     const json = parseJson(req.body);
     if (json.httpStatus === 400 && json.errorCode === "BAD_CLAIMS") {
         discardTokens(user);
-        return retry ? await getShop(id, account, false) : { success: false, temporary: true };
+        account = findTargetAccountIndex(id, puuid);
+        return retry && account ? await getShop(id, account, false) : { success: false, temporary: true };
     } else if (isMaintenance(json)) return { success: false, maintenance: true };
 
     if (!json.SkinsPanelLayout) {
@@ -56,8 +62,8 @@ export const getShop = async (id, account = null, retry = true) => {
         console.error(json);
     }
 
-    // add to shop cache
-    addShopCache(user.puuid, json);
+    // add to shop cache, unless the account was deleted in the meantime
+    if (getUser(user)) addShopCache(user.puuid, json);
 
     // save bundle data & prices
     addPrices(json.SkinsPanelLayout.SingleItemStoreOffers);
@@ -114,8 +120,13 @@ export const getNightMarket = async (id, account = null) => {
 }
 
 export const getBalance = async (id, account = null, retry = true) => {
+    const puuid = getUser(id, account)?.puuid;
     const authSuccess = await authUser(id, account);
     if (!authSuccess.success) return authSuccess;
+
+    // they may have switched or deleted accounts in the meantime
+    account = findTargetAccountIndex(id, puuid);
+    if (!account) return { success: false, temporary: true };
 
     const user = getUser(id, account);
     console.log(`Fetching balance for ${user.username}...`);
@@ -131,7 +142,8 @@ export const getBalance = async (id, account = null, retry = true) => {
     const json = parseJson(req.body);
     if (json.httpStatus === 400 && json.errorCode === "BAD_CLAIMS") {
         discardTokens(user);
-        return retry ? await getBalance(id, account, false) : { success: false, temporary: true };
+        account = findTargetAccountIndex(id, puuid);
+        return retry && account ? await getBalance(id, account, false) : { success: false, temporary: true };
     } else if (isMaintenance(json)) return { success: false, maintenance: true };
 
     if (!json.Balances) {
@@ -246,14 +258,15 @@ export const getShopCache = (puuid, target = "offers", print = true) => {
     return null;
 }
 
-const formatAccessories = (store) => ({
-    offers: (store?.AccessoryStoreOffers || []).map(rawAccessory => ({
+// returns null if Riot didn't say, which isn't the same as having no accessories left
+const formatAccessories = (store) => store?.AccessoryStoreOffers ? {
+    offers: store.AccessoryStoreOffers.map(rawAccessory => ({
         cost: rawAccessory.Offer.Cost["85ca954a-41f2-ce94-9b45-8ca3dd39a00d"],
         rewards: rawAccessory.Offer.Rewards,
         contractID: rawAccessory.ContractID
     })),
-    expires: Math.floor(Date.now() / 1000) + (store?.AccessoryStoreRemainingDurationInSeconds || 0)
-});
+    expires: Math.floor(Date.now() / 1000) + (store.AccessoryStoreRemainingDurationInSeconds || 0)
+} : null;
 
 const addShopCache = (puuid, shopJson) => {
     const now = Date.now();
@@ -301,6 +314,7 @@ const easterEggOffers = async (id, account, offers) => {
     try {
         const _offers = { ...offers, offers: [...offers.offers] };
         const user = getUser(id, account);
+        if (!user) return offers; // they just deleted their account
 
         const sawEasterEgg = isSameDay(user.lastSawEasterEgg, Date.now());
         const isApril1st = new Date().getMonth() === 3 && new Date().getDate() === 1;

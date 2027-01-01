@@ -137,7 +137,12 @@ test("the users in data/users are moved to an empty database, once", {skip: !url
     assert.equal(run(addFile, undefined, {cwd, env}).status, 0);
     result = run(`if(listUsersInStore().join() !== "5") throw new Error("wrong users");`, undefined, options);
     assert.equal(result.status, 0, result.output);
-    assert.match(result.output, /ignored/);
+    assert.match(result.output, /not imported/);
+
+    // not even later, when the database is empty again
+    assert.equal(run(`deleteWholeUser("5");`, undefined, options).status, 0);
+    result = run(`if(listUsersInStore().length) throw new Error("it was imported");`, undefined, options);
+    assert.equal(result.status, 0, result.output);
 });
 
 test("TLS is only skipped when the address says so", {skip: !url && "TEST_DATABASE_URL is not set"}, () => {
@@ -175,6 +180,37 @@ test("a user that can't be saved doesn't stop the others", {skip: !url && "TEST_
     assert.equal((await db.query("SELECT * FROM skinpeek_users")).rows.length, 1);
 });
 
+test("a deletion that the database rejects is tried again, and late changes are saved", {skip: !url && "TEST_DATABASE_URL is not set"}, async (t) => {
+    const {default: pg} = await import("pg");
+    const db = new pg.Client({connectionString: url});
+    await db.connect();
+    t.after(async () => {
+        await db.query("DROP TABLE skinpeek_users");
+        await db.query("DROP FUNCTION IF EXISTS refuse");
+        await db.end();
+    });
+    await db.query("DROP TABLE IF EXISTS skinpeek_users");
+
+    const key = randomBytes(32).toString("base64");
+    assert.equal(run(`addUser(new User({id, puuid: "p1", username: "one"}));`, key).status, 0);
+    await db.query("CREATE OR REPLACE FUNCTION refuse() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'no' USING ERRCODE = '23000'; END $$");
+    await db.query("CREATE TRIGGER refuse BEFORE DELETE ON skinpeek_users FOR EACH ROW EXECUTE FUNCTION refuse()");
+
+    const result = run(`
+        const {isUserSaved} = await import("${from("misc/userStore.js")}");
+        const {default: pg} = await import("pg");
+        deleteWholeUser(id);
+        if(await isUserSaved(id, 1000)) throw new Error("it can't have been deleted yet");
+        const db = new pg.Client({connectionString: process.env.SKINPEEK_DATABASE_URL});
+        await db.connect();
+        await db.query("DROP TRIGGER refuse ON skinpeek_users");
+        await db.end();
+        if(!await isUserSaved(id, 10_000)) throw new Error("it wasn't tried again");
+        addUser(new User({id: "2", puuid: "p2", username: "two"}));`, key);
+    assert.equal(result.status, 0, result.output);
+    assert.equal((await db.query("SELECT * FROM skinpeek_users")).rows.length, 1);
+});
+
 test("users.json is kept until all of its users are saved in the database", {skip: !url && "TEST_DATABASE_URL is not set"}, async (t) => {
     const {default: pg} = await import("pg");
     const db = new pg.Client({connectionString: url});
@@ -201,13 +237,14 @@ test("users.json is kept until all of its users are saved in the database", {ski
         await transferUserDataFromOldUsersJson();
         process.exit(0);`;
     assert.equal(run(transfer, key, options).status, 0);
-    assert.ok(fs.existsSync(file));
+    assert.deepEqual(Object.keys(JSON.parse(fs.readFileSync(file, "utf-8"))), ["1"]); // the other one is saved
+    assert.equal(run("deleteWholeUser(id);", key, options).status, 0);
 
     await db.query("ALTER TABLE skinpeek_users DROP CONSTRAINT small");
     const result = run(transfer, key, options);
     assert.equal(result.status, 0, result.output);
     assert.equal(fs.existsSync(file), false);
-    assert.equal((await db.query("SELECT * FROM skinpeek_users")).rows.length, 2);
+    assert.equal((await db.query("SELECT * FROM skinpeek_users")).rows.length, 1); // who used /forget didn't come back
 });
 
 test("without a database, users are files, and deleting the last account deletes the file", (t) => {

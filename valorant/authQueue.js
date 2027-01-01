@@ -1,4 +1,5 @@
 import {redeemCookies} from "./auth.js";
+import {deletionMark} from "./accountSwitcher.js";
 import config from "../misc/config.js";
 import {wait} from "../misc/util.js";
 import {
@@ -27,14 +28,15 @@ export const startAuthQueue = () => {
 }
 
 // puuid: the account to refresh, or null if the user is signing in
-export const queueCookiesLogin = async (id, cookies, puuid=null) => {
-    if(!config.useLoginQueue) return await redeemCookies(id, cookies, puuid);
-    if(useMultiqueue()) return {inQueue: false, ...await mqLoginCookies(id, cookies, puuid)};
+// since: the deletionMark() of when they asked for it
+export const queueCookiesLogin = async (id, cookies, puuid=null, since=deletionMark(id)) => {
+    if(!config.useLoginQueue) return await redeemCookies(id, cookies, puuid, since);
+    if(useMultiqueue()) return {inQueue: false, ...await mqLoginCookies(id, cookies, puuid, {puuids: since.puuids})};
 
     const c = queueCounter++;
     queue.push({
         operation: Operations.COOKIES,
-        c, id, cookies, puuid
+        c, id, cookies, puuid, since
     });
     console.log(`Added cookie login to auth queue for user ${id} (c=${c})`);
 
@@ -70,7 +72,7 @@ export const processAuthQueue = async () => {
     try {
         switch (item.operation) {
             case Operations.COOKIES:
-                result = await redeemCookies(item.id, item.cookies, item.puuid);
+                result = await redeemCookies(item.id, item.cookies, item.puuid, item.since);
                 break;
             case Operations.NULL:
                 await wait(item.timeout);

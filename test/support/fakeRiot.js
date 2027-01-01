@@ -1,6 +1,7 @@
 // Loaded before the bot in tests: replaces Riot's servers and points discord.js at the fake Discord
 import {createRequire} from "node:module";
 import {EventEmitter} from "node:events";
+import fs from "node:fs";
 import https from "node:https";
 
 const require = createRequire(import.meta.url);
@@ -75,7 +76,21 @@ globalThis.fetch = async (url) => { throw new Error(`Tests can't fetch ${url}`);
 https.request = (url, options, callback) => {
     const req = new EventEmitter();
     req.write = () => {};
-    req.end = () => setImmediate(() => {
+    // a test can make some requests wait, by writing a part of their address in this file
+    const isHeld = () => {
+        try {
+            const part = fs.readFileSync("held-request", "utf-8");
+            return part !== "" && url.includes(part);
+        } catch(e) { // the test isn't holding anything, or has just stopped
+            return false;
+        }
+    }
+    req.end = () => setTimeout(() => {
+        if(isHeld()) {
+            fs.writeFileSync("held-request-arrived", "");
+            return req.end();
+        }
+
         const resp = new EventEmitter();
         resp.statusCode = 200;
         resp.headers = {"set-cookie": ["ssid=new; Path=/"]};
@@ -97,6 +112,6 @@ https.request = (url, options, callback) => {
         callback(resp);
         resp.emit("data", Buffer.from(body));
         resp.emit("end");
-    });
+    }, 10);
     return req;
 };

@@ -1,3 +1,4 @@
+import {createHash} from "crypto";
 import fs from "fs";
 import config from "../misc/config.js";
 import {removeDupeAlerts} from "../misc/util.js";
@@ -12,7 +13,11 @@ import {deleteUserFromStore, readUserFromStore, writeUserToStore} from "../misc/
  * }
  */
 
-export const readUserJson = (id) => readUserFromStore(id);
+export const readUserJson = (id) => {
+    const json = readUserFromStore(id);
+    for(const account of json?.accounts || []) account.alerts ||= []; // accounts from old versions may not have it
+    return json;
+}
 
 export const getUserJson = (id, account=null) => {
     const user = readUserJson(id);
@@ -106,6 +111,20 @@ export const addUser = (user) => {
     }
 }
 
+// when each user or account was last deleted by this shard, to notice it in something that was waiting for Riot
+const deletions = new Map();
+let deletionCount = 0;
+
+const savedPuuids = (id) => readUserJson(id)?.accounts?.map(a => a.puuid) || [];
+
+export const deletionMark = (id) => ({count: deletionCount, puuids: savedPuuids(id)});
+
+export const wasDeletedSince = ({count, puuids}, id, puuid) => {
+    if(deletions.get(id) > count || deletions.get(`${id}/${puuid}`) > count) return true;
+    const current = savedPuuids(id); // another shard may have deleted it
+    return puuids.length > 0 && !current.length || puuids.includes(puuid) && !current.includes(puuid);
+}
+
 const validAccount = (user, number) => Number.isInteger(number) && number >= 1 && number <= user.accounts.length;
 
 export const logoutUser = (id, accountNumber) => {
@@ -131,6 +150,7 @@ export const deleteUser = (id, accountNumber) => {
     const userToDelete = userJson.accounts[indexToDelete];
 
     userJson.accounts.splice(indexToDelete, 1);
+    deletions.set(userJson.accounts.length ? `${id}/${userToDelete.puuid}` : id, ++deletionCount);
     if(userJson.accounts.length === 0) deleteUserFromStore(id);
     else {
         // keep the same account selected, even if its number changed
@@ -155,7 +175,8 @@ export const deleteWholeUser = (id) => {
         }
     }
 
-    if(data) deleteUserFromStore(id);
+    deletions.set(id, ++deletionCount);
+    deleteUserFromStore(id); // even if they have no account, there may be damaged copies
 }
 
 export const getNumberOfAccounts = (id) => {
@@ -176,6 +197,15 @@ export const getAccountWithPuuid = (id, puuid) => {
     const userJson = readUserJson(id);
     if(!userJson) return null;
     return userJson.accounts.find(a => a.puuid === puuid);
+}
+
+// identifies an account in a button. everyone in the channel could read its puuid there, and look up a hidden name with it
+export const accountKey = (id, puuid) => createHash("sha256").update(`${id}/${puuid}`).digest("hex").slice(0, 16);
+
+// old messages have the puuid or the number of the account instead
+export const getAccountOfButton = (id, key) => {
+    const accounts = readUserJson(id)?.accounts || [];
+    return accounts.find(a => key === a.puuid || key === accountKey(id, a.puuid)) || (/^\d{1,3}$/.test(key) ? accounts[key - 1] : undefined);
 }
 
 export const findTargetAccountIndex = (id, query) => {
