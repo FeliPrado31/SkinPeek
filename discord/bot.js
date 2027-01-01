@@ -62,7 +62,7 @@ import { editButton, loadingButton, matchLayout, mediaMessage, replyWithComponen
 import { queueCookiesLogin, startAuthQueue, } from "../valorant/authQueue.js";
 import { waitForAuthQueueResponse } from "./authManager.js";
 import { renderBattlepassProgress } from "../valorant/battlepass.js";
-import { getOverallStats, getStatsFor } from "../misc/stats.js";
+import { getOverallStats, getStatsFor, loadStats } from "../misc/stats.js";
 import {
     answer,
     canSendMessages,
@@ -204,6 +204,10 @@ const schedule = (setting, task, options) => {
 
 export const scheduleTasks = () => {
     console.log("Scheduling tasks...");
+
+    // stats only keep the ids of the accounts for a day
+    loadStats();
+    schedule("refreshSkins", () => loadStats(), { timezone: "GMT" });
 
     // check alerts every day at 00:00:10 GMT
     schedule("refreshSkins", () => checkAlerts(), { timezone: "GMT" });

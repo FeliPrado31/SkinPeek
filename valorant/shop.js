@@ -55,7 +55,7 @@ export const getShop = async (id, account = null, retry = true) => {
 
     // shop stats tracking
     try {
-        addStore(user.puuid, json.SkinsPanelLayout.SingleItemOffers);
+        if (findTargetAccountIndex(id, puuid)) addStore(user.puuid, json.SkinsPanelLayout.SingleItemOffers);
     } catch (e) {
         console.error("Error adding shop stats!");
         console.error(e);
