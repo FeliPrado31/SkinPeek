@@ -16,7 +16,7 @@ import {
     itemTypes,
     removeAlertActionRow,
     removeAlertButton,
-    fetchChannel, isDefaultSkin, WeaponTypeUuid, unknownItem
+    fetchChannel, isDefaultSkin, nextShopChange, WeaponTypeUuid, unknownItem
 } from "../misc/util.js";
 import config, {defaultConfig} from "../misc/config.js";
 import {DEFAULT_VALORANT_LANG, valorantLanguage, l, s, hideUsername} from "../misc/languages.js";
@@ -1248,7 +1248,7 @@ export const allStatsEmbed = async (interaction, stats, pageIndex=0) => {
     if(!config.trackStoreStats) return {embeds: [basicEmbed(s(interaction).error.STATS_DISABLED)]};
 
     const skinCount = Object.keys(stats.items).length;
-    if(skinCount === 0) return {embeds: [basicEmbed(s(interaction).error.EMPTY_STATS)]};
+    if(skinCount === 0) return {embeds: [basicEmbed(`${s(interaction).error.EMPTY_STATS.f({t: nextShopChange()})}\n-# ${s(interaction).info.STATS_HIDDEN}`)]};
 
     const maxPages = Math.ceil(skinCount / config.statsPerPage);
 
@@ -1275,8 +1275,7 @@ export const statsForSkinEmbed = async (skin, stats, interaction) => {
     else if(stats.count === 0) description = s(interaction).error.NO_STATS_FOR_SKIN.f({d: config.statsExpirationDays || '∞'});
     else {
         const percentage = Math.round(stats.count / stats.shopsIncluded * 100 * 100) / 100;
-        const crownEmoji = stats.rank[0] === 1 || stats.rank[0] === stats.rank[1] ? ':crown: ' : '';
-        description = s(interaction).info.STATS_DESCRIPTION.f({c: crownEmoji, r: stats.rank[0], t: stats.rank[1], p: percentage});
+        description = s(interaction).info.STATS_DESCRIPTION.f({r: stats.rank, p: percentage});
     }
 
     return {

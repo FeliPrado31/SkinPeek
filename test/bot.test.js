@@ -439,6 +439,19 @@ test("/history shows the saved shops, finds a skin, and can be deleted", async (
     fs.writeFileSync(file, original);
 });
 
+test("/ranking shows the most seen and the most wanted skins", async () => {
+    const original = readUser();
+    const json = readUser();
+    json.accounts[0].alerts = [{uuid: "weapon:9c82e19d-4575-0200-1a81-3eacf00cf872", channel_id: ids.channel}];
+    writeFileAtomic(userFile(), JSON.stringify(json));
+    const {message} = await discord.command("ranking");
+    writeFileAtomic(userFile(), JSON.stringify(original));
+    const [, seen, wanted] = message.embeds;
+    assert.match(seen.description, /Últimos 7 días[^]*Por ahora están todas empatadas[^]*▫️ \S+ Skin \d MX · tiendas: 1/);
+    assert.match(wanted.description, /Todavía no hay nada que mostrar[^]*al menos 5 personas/); // it would say what the only user wants
+    assert.doesNotMatch(wanted.description, /Vandal/);
+});
+
 test("/settings view is private", async () => {
     const {message} = await discord.command("settings", [{name: "view", type: 1}]);
     assert.ok(message.flags & MessageFlags.Ephemeral);

@@ -620,6 +620,12 @@ export const formatNightMarket = (rawNightMarket) => {
     }
 }
 
+// when everyone's shop changes, in seconds
+export const nextShopChange = () => {
+    const day = 24 * 60 * 60;
+    return (Math.floor(Date.now() / 1000 / day) + 1) * day;
+}
+
 export const removeDupeAlerts = (alerts) => {
     const uuids = [];
     return alerts.filter(alert => {

@@ -63,6 +63,7 @@ import {
     testAlerts
 } from "./alerts.js";
 import { deleteHistoryConfirmation, historyAccountName, isTooSoon, renderHistory, skinsInHistory } from "./history.js";
+import { renderRanking } from "./ranking.js";
 import { clearShopHistory, deleteOldShops } from "../misc/shopHistory.js";
 import { RadEmoji, VPEmoji, KCEmoji } from "./emoji.js";
 import { editButton, loadingButton, matchLayout, mediaMessage, replyWithComponents } from "./components.js";
@@ -406,6 +407,9 @@ const commands = [
             required: false,
             autocomplete: true
         }]
+    },
+    {
+        name: "ranking"
     },
     {
         name: "account",
@@ -1124,6 +1128,12 @@ client.on(Events.InteractionCreate, async (interaction) => {
                     const uuids = (exact.length ? exact : matches).map(({ obj }) => obj.uuid);
                     const shown = exact.length ? l(exact[0].obj.names, interaction) : query || null; // a suggestion has the name in English
                     await answer(interaction, await ifStillAllowed(interaction, "history", interaction.user.id, () => renderHistory(interaction, 0, shown, uuids)));
+
+                    break;
+                }
+                case "ranking": {
+                    await defer(interaction);
+                    await answer(interaction, await renderRanking(interaction));
 
                     break;
                 }

@@ -10,6 +10,7 @@ import {DiscordAPIError} from "discord.js";
 import {client} from "../discord/bot.js";
 import config from "../misc/config.js";
 import {s} from "../misc/languages.js";
+import {getOverallStats} from "../misc/stats.js";
 import {fetchRiotVersionData, WeaponTypeUuid} from "../misc/util.js";
 import {alertsPageEmbed, renderBattlepass, renderNightMarket, renderOffers} from "../discord/embed.js";
 import {worthLines} from "../discord/worth.js";
@@ -939,4 +940,15 @@ test("what the Night Market is, is said once, and only if the shop mentions it",
     assert.doesNotMatch(await text(), /🌙/); // the prices aren't known
     addPrices([SKIN, SKIN_2].map(uuid => ({OfferID: uuid, Cost: {[VP]: 1775}})));
     assert.equal((await text()).split("sale with discounts").length, 2);
+});
+
+test("a shop that someone hides from others isn't counted in the stats", async () => {
+    config.trackStoreStats = true;
+    addUser(signedIn());
+    setSettings({othersCanViewShop: false});
+    assert.ok((await getOffers("1")).success);
+    assert.equal(getOverallStats().shopsIncluded, 0);
+    setSettings({othersCanViewShop: true});
+    await getOffers("1");
+    assert.equal(getOverallStats().shopsIncluded, 1);
 });

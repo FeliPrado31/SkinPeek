@@ -73,6 +73,18 @@ export const calculateOverallStats = () => {
     }
 }
 
+// only the last days, counting today
+export const getRecentStats = (days) => {
+    loadStats();
+    const recent = {shopsIncluded: 0, items: {}};
+    for(const [dateString, day] of Object.entries(stats.stats)) {
+        if(daysAgo(dateString) >= days) continue;
+        recent.shopsIncluded += day.shopsIncluded;
+        for(const [uuid, count] of Object.entries(day.items)) recent.items[uuid] = (recent.items[uuid] || 0) + count;
+    }
+    return recent;
+}
+
 export const getOverallStats = () => {
     loadStats();
     return overallStats || {};
@@ -80,10 +92,11 @@ export const getOverallStats = () => {
 
 export const getStatsFor = (uuid) => {
     loadStats();
+    const count = overallStats.items[uuid] || 0;
     return {
         shopsIncluded: overallStats.shopsIncluded,
-        count: overallStats.items[uuid] || 0,
-        rank: [Object.keys(overallStats.items).indexOf(uuid) + 1, Object.keys(overallStats.items).length]
+        count,
+        rank: Object.values(overallStats.items).filter(other => other > count).length + 1 // the ones with the same count share it
     }
 }
 
