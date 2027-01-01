@@ -80,7 +80,7 @@
     "INFO_SERVERS": "Server",
     "INFO_MEMBERS": "Member",
     "INFO_REGISTERED": "Orang terdaftar",
-    "INFO_WOOF": "woof",
+    "INFO_WOOF": "guk",
     "INFO_OWNER": "Pemilik",
     "INFO_STATUS": "Status",
     "INFO_RUNNING": "Aktif sejak <t:{t1}:f> (<t:{t2}:R>)",
@@ -162,7 +162,13 @@
     "PROFILE_PEAK_RANK": "Rank tertinggi",
     "PROFILE_LEVEL": "Level {n}",
     "BOT_MAINTENANCE": "Bot sedang maintenance! Coba lagi nanti.",
-    "INFO_BASED_ON": "berbasis"
+    "INFO_BASED_ON": "berbasis",
+    "FORGET_ACCOUNT_CONFIRM": "**Ini akan menghapus akun {u} dari bot**, termasuk notifikasinya. Ini tidak bisa dibatalkan.\nKalau kamu berubah pikiran, abaikan saja pesan ini.",
+    "FORGET_ACCOUNT_BUTTON": "Hapus akun ini",
+    "PRICE_UNKNOWN_WHY": "Riot tidak lagi memberikan harga semua skin. Harganya akan muncul di sini setelah skin itu ada di shop yang aku cek.",
+    "UNDELIVERED": "**⚠ Ada pesan yang tidak bisa kukirim kepadamu** (<t:{t}:R>)\nAku tidak bisa menulis di channel yang kamu pilih atau mengirimmu DM. Supaya kamu tidak melewatkan pesan berikutnya, izinkan pesan langsung di pengaturan Discord, atau minta admin mengizinkanku menulis di channel itu.",
+    "UNDELIVERED_SKINS": "Isinya tentang skin ini di shop kamu: {s}",
+    "INFO_STATUS_OK": "Semuanya berfungsi!"
   },
   "battlepass": {
     "UNAVAILABLE": "**Aku belum bisa melihat battlepass kamu.** Main satu game di act ini, lalu coba lagi. Kalau act baru saja berakhir, tunggu act yang baru.",
@@ -174,7 +180,7 @@
     "TIER_HEADER": "Tier battlepass **{u}**:",
     "GENERAL_COL": "Umum",
     "XP_COL": "XP",
-    "TOTAL_ROW": "Total XP",
+    "TOTAL_ROW": "XP yang didapat",
     "LVLUP_ROW": "Tier berikutnya",
     "TIER50_ROW": "Tier {t}",
     "WEEKLY_LEFT_ROW": "Sisa XP mingguan",

@@ -73,6 +73,10 @@ export const discordLanguages = ['de', 'es-419', 'es-ES', 'fr', 'id', 'it', 'ja'
 
 const languages = {};
 
+// in Arabic, the / of a command would be shown after it
+const keepCodeLeftToRight = (strings) => Object.fromEntries(Object.entries(strings).map(([name, text]) =>
+    [name, text.replace(/`([^`\n]+)`/g, "`\u200e$1\u200e`").replace(/<\/[^>]+>/g, "\u200e$&\u200e")]));
+
 const importLanguage = (language) => {
     let languageStrings;
     try {
@@ -90,6 +94,7 @@ const importLanguage = (language) => {
     const languageHandler = {};
     for(const category in languageStrings) {
         if(typeof languageStrings[category] !== 'object') continue;
+        if(language === 'ar-AE') languageStrings[category] = keepCodeLeftToRight(languageStrings[category]);
         languageHandler[category] = new Proxy(languageStrings[category], {
             get: (target, prop) => {
                 if(prop in target) return target[prop];

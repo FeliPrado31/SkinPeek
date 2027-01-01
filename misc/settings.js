@@ -138,7 +138,7 @@ export const handleSettingsViewCommand = async (interaction) => {
 
     const settings = getSettings(interaction.user.id);
 
-    await interaction.reply(settingsEmbed(settings, interaction));
+    await interaction.reply({...settingsEmbed(settings, interaction), flags: MessageFlags.Ephemeral});
 }
 
 export const handleSettingsSetCommand = async (interaction) => {

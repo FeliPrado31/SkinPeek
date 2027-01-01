@@ -11,8 +11,9 @@ import {client} from "../discord/bot.js";
 import config from "../misc/config.js";
 import {s} from "../misc/languages.js";
 import {fetchRiotVersionData} from "../misc/util.js";
-import {addAlert, alertExists, checkAlerts, fetchAlerts} from "../discord/alerts.js";
-import {addUser, logoutUser, readUserJson, saveUserJson, updateAccount} from "../valorant/accountSwitcher.js";
+import {alertsPageEmbed, renderBattlepass} from "../discord/embed.js";
+import {addAlert, alertExists, checkAlerts, fetchAlerts, tellUndelivered} from "../discord/alerts.js";
+import {addUser, deleteUser, logoutUser, readUserJson, saveUserJson, updateAccount} from "../valorant/accountSwitcher.js";
 import {authUser, getUser, redeemCookies, refreshToken, User} from "../valorant/auth.js";
 import {clearCache} from "../valorant/cache.js";
 import {getBalance} from "../valorant/shop.js";
@@ -217,6 +218,34 @@ test("an alert is sent again if Discord was down, but not if it refuses it", asy
     client.users.fetch = async () => ({send: async () => { throw refusal(); }});
     await checkAlerts();
     assert.ok(saved().checks.shopExpires > now / 1000);
+});
+
+test("an alert that nobody could get is remembered for their next command", async () => {
+    addUser(account());
+    riotAccepts();
+    client.channels.fetch = async () => ({send: async () => { throw refusal(); }});
+    client.users.fetch = async () => ({send: async () => { throw refusal(); }});
+    await checkAlerts();
+    assert.deepEqual(saved().checks.undelivered, [{at: now, skins: [SKIN]}]);
+
+    // two commands at once show it once, and it's kept if that fails
+    const told = [], interaction = {replied: true, user: {id: "1"}, followUp: async message => told.push(message)};
+    await tellUndelivered({...interaction, followUp: async () => { throw refusal(); }});
+    assert.equal(saved().checks.undelivered.length, 1);
+    await Promise.all([tellUndelivered(interaction), tellUndelivered(interaction)]);
+    assert.equal(told.length, 1);
+    assert.match(told[0].embeds[0].description, /Test skin/);
+    assert.equal(saved().checks.undelivered, undefined);
+});
+
+test("an alert of an account that is deleted while sending it isn't remembered", async () => {
+    addUser(account());
+    addUser(account("p2", {alerts: []}));
+    riotAccepts();
+    client.channels.fetch = async () => null;
+    client.users.fetch = async () => ({send: async () => { deleteUser("1", 1); throw refusal(); }});
+    await checkAlerts();
+    assert.deepEqual(readUserJson("1").accounts.map(({puuid, checks}) => [puuid, checks.undelivered]), [["p2", undefined]]);
 });
 
 test("an alert is sent again if the channel failed for a moment and DMs are closed", async () => {
@@ -443,6 +472,30 @@ test("/alerts explains that they are paused instead of showing a list", async ()
     const message = await fetchAlerts({user: {id: "1"}});
     assert.equal(message.embeds[0].description, s("1").info.ALERTS_PAUSED_ONE);
     assert.equal(message.components[0].components[0].data.custom_id, "signin/1");
+});
+
+test("/alerts explains why a price is unknown", async () => {
+    config.fetchSkinPrices = true, config.alertsPerPage = 10;
+    addUser(account());
+    const interaction = {user: {id: "1"}, channelId: "c1"}, {SKIN_PRICE_UNKNOWN, PRICE_UNKNOWN_WHY} = s("1").info;
+    const unknown = [1, 2].map(n => ({uuid: `00000000-0000-4000-8000-0000000000f${n}`, channel_id: "c1"}));
+    for(const alerts of [unknown, unknown.slice(1)]) {
+        const {embeds: [{description}]} = await alertsPageEmbed(interaction, alerts, 0, "VP");
+        assert.ok(description.endsWith(`*${SKIN_PRICE_UNKNOWN}: ${PRICE_UNKNOWN_WHY}*`), description);
+    }
+    const {embeds: [{description}]} = await alertsPageEmbed(interaction, unknown.map(alert => ({...alert, channel_id: "c2"})), 0, "VP");
+    assert.equal(description, undefined); // it shows the channel instead of the price
+});
+
+test("/battlepass separates what you earned from what is left", async () => {
+    addUser(account());
+    const {embeds} = await renderBattlepass({
+        success: true, bpdata: {progressionLevelReached: 29, progressionTowardsNextLevel: 17250}, nextReward: {XP: 22250, rewardName: "Card", rewardType: "PlayerCard"},
+        totalxp: "300,000", xpneeded: "5,000", totalxpneeded: "680,000", weeklyxp: "0", season_days_left: 9
+    }, 50, {user: {id: "1"}});
+    assert.match(embeds[0].description, /XP earned: \*\*300,000\*\*/);
+    assert.equal(embeds[0].fields[0].value.split("\n").length, embeds[0].fields[1].value.split("\n").length);
+    assert.match(embeds.at(-1).fields[0].value, /17,250 \/ 22,250/);
 });
 
 test("/alerts still answers if the account was just deleted", async () => {

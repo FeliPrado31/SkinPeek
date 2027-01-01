@@ -162,7 +162,13 @@
     "PROFILE_PEAK_RANK": "En yüksek kademe",
     "PROFILE_LEVEL": "Seviye {n}",
     "BOT_MAINTENANCE": "Bot bakımda! Daha sonra tekrar dene.",
-    "INFO_BASED_ON": "temel alınan:"
+    "INFO_BASED_ON": "temel alınan:",
+    "FORGET_ACCOUNT_CONFIRM": "**Bu işlem {u} hesabını bottan silecek**; bildirimleri de silinecek. Geri alınamaz.\nFikrini değiştirdiysen bu mesajı görmezden gel.",
+    "FORGET_ACCOUNT_BUTTON": "Bu hesabı sil",
+    "PRICE_UNKNOWN_WHY": "Riot artık her kaplamanın fiyatını vermiyor. Kaplama, kontrol ettiğim bir mağazaya gelince fiyatını burada göstereceğim.",
+    "UNDELIVERED": "**⚠ Sana gönderemediğim bir mesaj var** (<t:{t}:R>)\nSeçtiğin kanala yazamıyorum ve sana özel mesaj da gönderemiyorum. Bir sonrakini kaçırmamak için Discord ayarlarından direkt mesajlara izin ver ya da bir yöneticiden o kanala yazmama izin vermesini iste.",
+    "UNDELIVERED_SKINS": "Mağazandaki şu kaplamalarla ilgiliydi: {s}",
+    "INFO_STATUS_OK": "Her şey çalışıyor!"
   },
   "battlepass": {
     "UNAVAILABLE": "**Şu anda sana ait bir savaş bileti göremiyorum.** Bu kısımda bir maç oyna ve tekrar dene. Bir kısım yeni bittiyse sonrakini bekle.",
@@ -174,7 +180,7 @@
     "TIER_HEADER": "**{u}** hesabının savaş bileti seviyesi:",
     "GENERAL_COL": "Genel",
     "XP_COL": "XP",
-    "TOTAL_ROW": "Toplam XP",
+    "TOTAL_ROW": "Kazanılan XP",
     "LVLUP_ROW": "Sonraki seviye",
     "TIER50_ROW": "Seviye {t}",
     "WEEKLY_LEFT_ROW": "Kalan haftalık XP",

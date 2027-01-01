@@ -214,7 +214,10 @@ const getPrices = async (gameVersion, id = null) => {
             ...riotClientHeaders(),
         }
     });
-    if (req.statusCode !== 200) return false;
+    if (req.statusCode !== 200) {
+        console.log(`Riot didn't return the list of skin prices (status code ${req.statusCode}), so only the ones seen in shops are known`);
+        return false;
+    }
 
     let json;
     try {
@@ -471,7 +474,7 @@ export const getPrice = async (uuid) => {
 // a missing price only means that the bot hasn't seen the skin in a shop yet
 export const isNeverSold = async (skin) => {
     if (skin.price) return false;
-    if (!skin.rarity) return true; // default skins
+    if (!skin.rarity && skin.levels?.length !== 0) return true; // default skins. the ones that valorant-api.com doesn't have yet have no levels
 
     await fetchData(["battlepass"]);
     return battlepass?.rewardSkins?.includes(skin.uuid) || false;

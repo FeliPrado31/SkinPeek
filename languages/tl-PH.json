@@ -80,7 +80,7 @@
     "INFO_SERVERS": "Mga server",
     "INFO_MEMBERS": "Mga member",
     "INFO_REGISTERED": "Mga naka-register",
-    "INFO_WOOF": "woof",
+    "INFO_WOOF": "aw aw",
     "INFO_OWNER": "May-ari",
     "INFO_STATUS": "Status",
     "INFO_RUNNING": "Tumatakbo mula <t:{t1}:f> (<t:{t2}:R>)",
@@ -162,7 +162,13 @@
     "PROFILE_PEAK_RANK": "Pinakamataas na rank",
     "PROFILE_LEVEL": "Level {n}",
     "BOT_MAINTENANCE": "Naka-maintenance ang bot! Subukan ulit mamaya.",
-    "INFO_BASED_ON": "batay sa"
+    "INFO_BASED_ON": "batay sa",
+    "FORGET_ACCOUNT_CONFIRM": "**Buburahin nito ang account na {u} sa bot**, kasama ang mga alert nito. Hindi na ito mababawi.\nKung nagbago ang isip mo, huwag pansinin ang message na ito.",
+    "FORGET_ACCOUNT_BUTTON": "Burahin ang account na ito",
+    "PRICE_UNKNOWN_WHY": "Hindi na ibinibigay ng Riot ang presyo ng lahat ng skin. Ipapakita ko ito rito kapag nasa shop na chine-check ko ang skin.",
+    "UNDELIVERED": "**⚠ May message na hindi ko naipadala sa iyo** (<t:{t}:R>)\nHindi ako makapagsulat sa channel na pinili mo, at hindi rin kita ma-DM. Para hindi mo ma-miss ang susunod, payagan ang direct messages sa Discord settings mo, o hilingin sa admin na payagan akong magsulat sa channel na iyon.",
+    "UNDELIVERED_SKINS": "Tungkol ito sa mga skin na ito sa shop mo: {s}",
+    "INFO_STATUS_OK": "Gumagana ang lahat!"
   },
   "battlepass": {
     "UNAVAILABLE": "**Wala akong makitang battlepass mo ngayon.** Maglaro ng isang game sa act na ito at subukan ulit. Kung katatapos lang ng act, hintayin ang bago.",
@@ -174,7 +180,7 @@
     "TIER_HEADER": "Battlepass tier ni **{u}**:",
     "GENERAL_COL": "General",
     "XP_COL": "XP",
-    "TOTAL_ROW": "Total XP",
+    "TOTAL_ROW": "Nakuhang XP",
     "LVLUP_ROW": "Next level",
     "TIER50_ROW": "Tier {t}",
     "WEEKLY_LEFT_ROW": "Weekly XP left",

@@ -80,7 +80,7 @@
     "INFO_SERVERS": "Máy chủ",
     "INFO_MEMBERS": "Thành viên",
     "INFO_REGISTERED": "Người đã đăng ký",
-    "INFO_WOOF": "woof",
+    "INFO_WOOF": "gâu",
     "INFO_OWNER": "Chủ bot",
     "INFO_STATUS": "Trạng thái",
     "INFO_RUNNING": "Hoạt động từ <t:{t1}:f> (<t:{t2}:R>)",
@@ -162,7 +162,13 @@
     "PROFILE_PEAK_RANK": "Hạng cao nhất",
     "PROFILE_LEVEL": "Cấp {n}",
     "BOT_MAINTENANCE": "Bot đang bảo trì! Hãy thử lại sau.",
-    "INFO_BASED_ON": "dựa trên"
+    "INFO_BASED_ON": "dựa trên",
+    "FORGET_ACCOUNT_CONFIRM": "**Thao tác này sẽ xóa tài khoản {u} khỏi bot**, cùng với các thông báo của nó. Không thể hoàn tác.\nNếu bạn đổi ý, cứ bỏ qua tin nhắn này.",
+    "FORGET_ACCOUNT_BUTTON": "Xóa tài khoản này",
+    "PRICE_UNKNOWN_WHY": "Riot không còn cho biết giá của mọi skin. Mình sẽ hiện giá ở đây khi skin có trong một cửa hàng mà mình kiểm tra.",
+    "UNDELIVERED": "**⚠ Có một tin nhắn mình không gửi được cho bạn** (<t:{t}:R>)\nMình không thể viết trong kênh bạn đã chọn và cũng không thể nhắn riêng cho bạn. Để không bỏ lỡ tin tiếp theo, hãy cho phép tin nhắn trực tiếp trong cài đặt Discord, hoặc nhờ quản trị viên cho mình viết trong kênh đó.",
+    "UNDELIVERED_SKINS": "Tin nhắn nói về các skin này trong cửa hàng của bạn: {s}",
+    "INFO_STATUS_OK": "Mọi thứ đang hoạt động!"
   },
   "battlepass": {
     "UNAVAILABLE": "**Hiện mình không thấy Battle Pass của bạn.** Hãy chơi một trận trong Phần này rồi thử lại. Nếu một Phần vừa kết thúc, hãy đợi Phần mới.",
@@ -174,7 +180,7 @@
     "TIER_HEADER": "Cấp Battle Pass của **{u}**:",
     "GENERAL_COL": "Chung",
     "XP_COL": "XP",
-    "TOTAL_ROW": "Tổng XP",
+    "TOTAL_ROW": "XP đã nhận",
     "LVLUP_ROW": "Cấp tiếp theo",
     "TIER50_ROW": "Cấp {t}",
     "WEEKLY_LEFT_ROW": "XP tuần còn lại",

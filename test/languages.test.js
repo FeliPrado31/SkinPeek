@@ -67,3 +67,16 @@ test("English is the default", t => {
 });
 
 test("names with dollar signs are shown as they are", () => assert.equal("{u}!".f({u: "a$&b"}), "a$&b!"));
+
+test("commands in Arabic have the / on the left", t => {
+    config.localiseText = true;
+    t.after(() => delete config.localiseText);
+    const arabic = s("ar-AE");
+    for(const [name, text] of Object.entries(texts("ar-AE"))) {
+        const [category, key] = name.split(/\.(.*)/s);
+        const shown = arabic[category][key];
+        assert.equal(shown.replaceAll("\u200e", ""), text, name);
+        for(const index of [...text.matchAll(/`\/|<\//g)].keys()) assert.match([...shown.matchAll(/(`\u200e\/|\u200e<\/)/g)][index]?.[0] || "", /\//, name);
+    }
+    assert.match(arabic.error.NOT_REGISTERED, /`\u200e\/[a-z ]+\u200e`/);
+});

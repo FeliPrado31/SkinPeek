@@ -162,7 +162,13 @@
     "PROFILE_PEAK_RANK": "Meilleur rang",
     "PROFILE_LEVEL": "Niveau {n}",
     "BOT_MAINTENANCE": "Le bot est en maintenance ! Réessaie plus tard.",
-    "INFO_BASED_ON": "basé sur"
+    "INFO_BASED_ON": "basé sur",
+    "FORGET_ACCOUNT_CONFIRM": "**Ceci supprimera le compte {u} du bot**, avec ses alertes. C'est irréversible.\nSi tu as changé d'avis, ignore ce message.",
+    "FORGET_ACCOUNT_BUTTON": "Supprimer ce compte",
+    "PRICE_UNKNOWN_WHY": "Riot ne donne plus le prix de tous les skins. Je l'afficherai ici dès que le skin sera dans une boutique que je vérifie.",
+    "UNDELIVERED": "**⚠ Il y a un message que je n'ai pas pu t'envoyer** (<t:{t}:R>)\nJe ne peux ni écrire dans le salon que tu as choisi, ni t'envoyer un message privé. Pour ne pas manquer le prochain, autorise les messages privés dans tes paramètres Discord, ou demande à un admin de me laisser écrire dans ce salon.",
+    "UNDELIVERED_SKINS": "Il concernait ces skins de ta boutique : {s}",
+    "INFO_STATUS_OK": "Tout fonctionne !"
   },
   "battlepass": {
     "UNAVAILABLE": "**Je ne vois pas de passe de combat pour toi en ce moment.** Joue une partie pendant cet acte et réessaie. Si un acte vient de se terminer, attends le nouveau.",
@@ -174,7 +180,7 @@
     "TIER_HEADER": "Niveau de **{u}** dans le passe de combat :",
     "GENERAL_COL": "Général",
     "XP_COL": "XP",
-    "TOTAL_ROW": "XP totale",
+    "TOTAL_ROW": "XP gagnée",
     "LVLUP_ROW": "Niveau suivant",
     "TIER50_ROW": "Niveau {t}",
     "WEEKLY_LEFT_ROW": "XP hebdo restante",

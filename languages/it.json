@@ -162,7 +162,13 @@
     "PROFILE_PEAK_RANK": "Grado più alto",
     "PROFILE_LEVEL": "Livello {n}",
     "BOT_MAINTENANCE": "Il bot è in manutenzione! Riprova più tardi.",
-    "INFO_BASED_ON": "basato su"
+    "INFO_BASED_ON": "basato su",
+    "FORGET_ACCOUNT_CONFIRM": "**Questo eliminerà l'account {u} dal bot**, con i suoi avvisi. Non si può annullare.\nSe hai cambiato idea, ignora questo messaggio.",
+    "FORGET_ACCOUNT_BUTTON": "Elimina questo account",
+    "PRICE_UNKNOWN_WHY": "Riot non fornisce più il prezzo di tutte le skin. Lo mostrerò qui quando la skin sarà in un negozio che controllo.",
+    "UNDELIVERED": "**⚠ C'è un messaggio che non sono riuscito a mandarti** (<t:{t}:R>)\nNon posso scrivere nel canale che hai scelto né mandarti un messaggio privato. Per non perderti il prossimo, consenti i messaggi diretti nelle impostazioni di Discord, o chiedi a un admin di lasciarmi scrivere in quel canale.",
+    "UNDELIVERED_SKINS": "Riguardava queste skin del tuo negozio: {s}",
+    "INFO_STATUS_OK": "Funziona tutto!"
   },
   "battlepass": {
     "UNAVAILABLE": "**Al momento non vedo un tuo pass battaglia.** Gioca una partita in questo atto e riprova. Se un atto è appena finito, aspetta quello nuovo.",
@@ -174,7 +180,7 @@
     "TIER_HEADER": "Livello di **{u}** nel pass battaglia:",
     "GENERAL_COL": "Generale",
     "XP_COL": "PE",
-    "TOTAL_ROW": "PE totali",
+    "TOTAL_ROW": "PE ottenuti",
     "LVLUP_ROW": "Prossimo livello",
     "TIER50_ROW": "Livello {t}",
     "WEEKLY_LEFT_ROW": "PE sett. rimasti",

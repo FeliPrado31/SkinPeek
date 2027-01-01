@@ -162,7 +162,13 @@
     "PROFILE_PEAK_RANK": "Highest rank",
     "PROFILE_LEVEL": "Level {n}",
     "BOT_MAINTENANCE": "The bot is under maintenance! Please try again later.",
-    "INFO_BASED_ON": "based on"
+    "INFO_BASED_ON": "based on",
+    "FORGET_ACCOUNT_CONFIRM": "**This will delete the account {u} from the bot**, with its alerts. It can't be undone.\nIf you changed your mind, ignore this message.",
+    "FORGET_ACCOUNT_BUTTON": "Delete this account",
+    "PRICE_UNKNOWN_WHY": "Riot no longer gives the price of every skin. I'll show it here once the skin is in a shop I check.",
+    "UNDELIVERED": "**⚠ There is a message I couldn't send you** (<t:{t}:R>)\nI can't write in the channel you chose, or send you a DM. So you don't miss the next one, allow direct messages in your Discord settings, or ask an admin to let me write in that channel.",
+    "UNDELIVERED_SKINS": "It was about these skins in your shop: {s}",
+    "INFO_STATUS_OK": "Everything is working!"
   },
   "battlepass": {
     "UNAVAILABLE": "**I can't see a battlepass for you right now.** Play a game in this act and try again. If an act just ended, wait for the new one.",
@@ -174,7 +180,7 @@
     "TIER_HEADER": "**{u}**'s battlepass tier:",
     "GENERAL_COL": "General",
     "XP_COL": "XP",
-    "TOTAL_ROW": "Total XP",
+    "TOTAL_ROW": "XP earned",
     "LVLUP_ROW": "Next level",
     "TIER50_ROW": "Tier {t}",
     "WEEKLY_LEFT_ROW": "Weekly XP left",

@@ -162,7 +162,13 @@
     "PROFILE_PEAK_RANK": "最高ランク",
     "PROFILE_LEVEL": "レベル {n}",
     "BOT_MAINTENANCE": "Botはメンテナンス中です！しばらくしてからもう一度お試しください。",
-    "INFO_BASED_ON": "ベース："
+    "INFO_BASED_ON": "ベース：",
+    "FORGET_ACCOUNT_CONFIRM": "**Botからアカウント{u}が削除されます。**アラートも消え、元に戻せません。\nやめる場合は、このメッセージを無視してください。",
+    "FORGET_ACCOUNT_BUTTON": "このアカウントを削除",
+    "PRICE_UNKNOWN_WHY": "Riotは全スキンの価格を公開しなくなりました。Botが確認するショップにスキンが出たら、ここに価格を表示します。",
+    "UNDELIVERED": "**⚠ お送りできなかったメッセージがあります** (<t:{t}:R>)\n選択されたチャンネルに書き込めず、DMも送れませんでした。次のお知らせを逃さないように、Discordの設定でダイレクトメッセージを許可するか、そのチャンネルでBotが書き込めるよう管理者に頼んでください。",
+    "UNDELIVERED_SKINS": "ショップに出ていた次のスキンについてのお知らせでした：{s}",
+    "INFO_STATUS_OK": "正常に動作しています！"
   },
   "battlepass": {
     "UNAVAILABLE": "**現在、あなたのバトルパスを表示できません。**今のACTで1試合プレイしてから、もう一度お試しください。ACTが終わったばかりなら、次のACTが始まるまでお待ちください。",
@@ -174,7 +180,7 @@
     "TIER_HEADER": "**{u}**のバトルパスのティア：",
     "GENERAL_COL": "全般",
     "XP_COL": "XP",
-    "TOTAL_ROW": "合計XP",
+    "TOTAL_ROW": "獲得したXP",
     "LVLUP_ROW": "次のティア",
     "TIER50_ROW": "ティア{t}",
     "WEEKLY_LEFT_ROW": "残りウィークリーXP",

@@ -162,7 +162,13 @@
     "PROFILE_PEAK_RANK": "Najwyższa ranga",
     "PROFILE_LEVEL": "Poziom {n}",
     "BOT_MAINTENANCE": "Trwają prace techniczne nad botem! Spróbuj ponownie później.",
-    "INFO_BASED_ON": "oparte na"
+    "INFO_BASED_ON": "oparte na",
+    "FORGET_ACCOUNT_CONFIRM": "**To usunie z bota konto {u}** razem z jego alertami. Nie da się tego cofnąć.\nJeśli nie chcesz nic usuwać, zignoruj tę wiadomość.",
+    "FORGET_ACCOUNT_BUTTON": "Usuń to konto",
+    "PRICE_UNKNOWN_WHY": "Riot nie podaje już cen wszystkich skórek. Pokażę ją tutaj, gdy skórka pojawi się w sklepie, który sprawdzam.",
+    "UNDELIVERED": "**⚠ Jest wiadomość, której nie udało mi się wysłać** (<t:{t}:R>)\nNie mogę pisać na wybranym przez ciebie kanale ani wysłać ci wiadomości prywatnej. Żeby nie przegapić następnej, zezwól na wiadomości prywatne w ustawieniach Discorda albo poproś administratora, żeby pozwolił mi pisać na tym kanale.",
+    "UNDELIVERED_SKINS": "Dotyczyła tych skórek w twoim sklepie: {s}",
+    "INFO_STATUS_OK": "Wszystko działa!"
   },
   "battlepass": {
     "UNAVAILABLE": "**Nie widzę teraz twojej przepustki bojowej.** Zagraj mecz w tym akcie i spróbuj ponownie. Jeśli akt właśnie się skończył, poczekaj na nowy.",
@@ -174,7 +180,7 @@
     "TIER_HEADER": "Poziom przepustki bojowej gracza **{u}**:",
     "GENERAL_COL": "Ogólne",
     "XP_COL": "PD",
-    "TOTAL_ROW": "Łącznie PD",
+    "TOTAL_ROW": "Zdobyte PD",
     "LVLUP_ROW": "Następny poziom",
     "TIER50_ROW": "Poziom {t}",
     "WEEKLY_LEFT_ROW": "Pozostałe tyg. PD",

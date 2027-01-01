@@ -18,6 +18,7 @@ export const hideTokens = (error) => {
     if(typeof error === "string") return hideKeys(error);
     if(typeof error?.url === "string") error.url = error.url.replace(/(\/(?:webhooks|interactions)\/\d+\/)[^/?]+/, "$1[hidden]");
     if(error instanceof Error) {
+        delete error.requestBody; // the whole message that Discord didn't accept, which may be private
         // an invalid header has its whole value in the error
         const {message, stack} = error;
         if(hideKeys(message) !== message) error.message = hideKeys(message);
@@ -78,13 +79,13 @@ export const sendConsoleOutput = async () => {
                 try {
                     await channel.send({content, allowedMentions: {parse: []}});
                 } catch(e) {
-                    localError(e);
+                    localError(hideTokens(e));
                 }
             }
         }
     } catch(e) {
         localError("Error when trying to send the console output to the channel!");
-        localError(e)
+        localError(hideTokens(e));
     } finally {
         flushing = false;
     }

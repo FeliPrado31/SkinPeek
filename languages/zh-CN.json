@@ -162,7 +162,13 @@
     "PROFILE_PEAK_RANK": "最高段位",
     "PROFILE_LEVEL": "等级 {n}",
     "BOT_MAINTENANCE": "机器人正在维护中！请稍后再试。",
-    "INFO_BASED_ON": "基于"
+    "INFO_BASED_ON": "基于",
+    "FORGET_ACCOUNT_CONFIRM": "**这会从机器人中删除账号 {u}**，以及它的提醒。此操作无法撤销。\n如果你改变了主意，忽略这条消息即可。",
+    "FORGET_ACCOUNT_BUTTON": "删除这个账号",
+    "PRICE_UNKNOWN_WHY": "Riot 不再提供所有皮肤的价格。等这款皮肤出现在我查看的商店里，我就会在这里显示价格。",
+    "UNDELIVERED": "**⚠ 有一条消息我没能发给你** (<t:{t}:R>)\n我无法在你选择的频道发言，也无法给你发私信。为了不错过下一条，请在 Discord 设置中允许私信，或请管理员允许我在那个频道发言。",
+    "UNDELIVERED_SKINS": "消息与你商店里的这些皮肤有关：{s}",
+    "INFO_STATUS_OK": "一切正常！"
   },
   "battlepass": {
     "UNAVAILABLE": "**我现在看不到你的战斗通行证。**请在当前这一幕打一局再试。如果上一幕刚刚结束，请等新的一幕开始。",
@@ -174,7 +180,7 @@
     "TIER_HEADER": "**{u}** 的战斗通行证等级：",
     "GENERAL_COL": "总览",
     "XP_COL": "经验",
-    "TOTAL_ROW": "总经验",
+    "TOTAL_ROW": "已获得经验",
     "LVLUP_ROW": "下一级",
     "TIER50_ROW": "等级 {t}",
     "WEEKLY_LEFT_ROW": "周任务剩余经验",

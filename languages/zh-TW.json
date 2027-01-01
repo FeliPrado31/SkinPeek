@@ -162,7 +162,13 @@
     "PROFILE_PEAK_RANK": "最高牌階",
     "PROFILE_LEVEL": "等級 {n}",
     "BOT_MAINTENANCE": "機器人正在維護中！請稍後再試。",
-    "INFO_BASED_ON": "基於"
+    "INFO_BASED_ON": "基於",
+    "FORGET_ACCOUNT_CONFIRM": "**這會從機器人刪除帳號 {u}**，連同它的通知。刪除後無法復原。\n如果你改變主意，忽略這則訊息就好。",
+    "FORGET_ACCOUNT_BUTTON": "刪除這個帳號",
+    "PRICE_UNKNOWN_WHY": "Riot 不再提供所有造型的價格。等這款造型出現在我查看的商店裡，我就會在這裡顯示價格。",
+    "UNDELIVERED": "**⚠ 有一則訊息我沒能傳給你** (<t:{t}:R>)\n我無法在你選擇的頻道發言，也無法傳私訊給你。為了不錯過下一則，請在 Discord 設定中允許私人訊息，或請管理員允許我在那個頻道發言。",
+    "UNDELIVERED_SKINS": "訊息與你商店裡的這些造型有關：{s}",
+    "INFO_STATUS_OK": "一切正常！"
   },
   "battlepass": {
     "UNAVAILABLE": "**我現在看不到你的戰鬥通行證。**請在目前這一章打一場再試一次。如果上一章才剛結束，請等新的一章開始。",
@@ -174,7 +180,7 @@
     "TIER_HEADER": "**{u}** 的戰鬥通行證等級：",
     "GENERAL_COL": "總覽",
     "XP_COL": "經驗值",
-    "TOTAL_ROW": "總經驗值",
+    "TOTAL_ROW": "已獲得經驗值",
     "LVLUP_ROW": "下一級",
     "TIER50_ROW": "等級 {t}",
     "WEEKLY_LEFT_ROW": "週任務剩餘經驗值",

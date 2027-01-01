@@ -162,7 +162,13 @@
     "PROFILE_PEAK_RANK": "Höchster Rang",
     "PROFILE_LEVEL": "Level {n}",
     "BOT_MAINTENANCE": "Der Bot wird gerade gewartet! Versuch es später noch mal.",
-    "INFO_BASED_ON": "basiert auf"
+    "INFO_BASED_ON": "basiert auf",
+    "FORGET_ACCOUNT_CONFIRM": "**Das löscht den Account {u} aus dem Bot**, mitsamt seinen Benachrichtigungen. Das lässt sich nicht rückgängig machen.\nWenn du es dir anders überlegt hast, ignoriere diese Nachricht.",
+    "FORGET_ACCOUNT_BUTTON": "Diesen Account löschen",
+    "PRICE_UNKNOWN_WHY": "Riot nennt nicht mehr den Preis jedes Skins. Ich zeige ihn hier an, sobald der Skin in einem Shop ist, den ich prüfe.",
+    "UNDELIVERED": "**⚠ Eine Nachricht konnte ich dir nicht schicken** (<t:{t}:R>)\nIch kann weder in den Kanal schreiben, den du ausgewählt hast, noch dir eine Direktnachricht schicken. Damit du die nächste nicht verpasst, erlaube Direktnachrichten in deinen Discord-Einstellungen oder bitte einen Admin, mich in dem Kanal schreiben zu lassen.",
+    "UNDELIVERED_SKINS": "Es ging um diese Skins in deinem Shop: {s}",
+    "INFO_STATUS_OK": "Alles funktioniert!"
   },
   "battlepass": {
     "UNAVAILABLE": "**Ich sehe gerade keinen Battlepass für dich.** Spiel ein Match in diesem Akt und versuch es noch mal. Falls gerade ein Akt zu Ende gegangen ist, warte auf den neuen.",
@@ -174,7 +180,7 @@
     "TIER_HEADER": "Battlepass-Stufe von **{u}**:",
     "GENERAL_COL": "Allgemein",
     "XP_COL": "XP",
-    "TOTAL_ROW": "XP gesamt",
+    "TOTAL_ROW": "Verdiente XP",
     "LVLUP_ROW": "Nächste Stufe",
     "TIER50_ROW": "Stufe {t}",
     "WEEKLY_LEFT_ROW": "Wochen-XP übrig",

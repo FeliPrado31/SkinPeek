@@ -54,6 +54,7 @@ import {
     fetchAlerts,
     filteredAlertsForUser,
     removeAlert,
+    tellUndelivered,
     testAlerts
 } from "./alerts.js";
 import { RadEmoji, VPEmoji, KCEmoji } from "./emoji.js";
@@ -773,10 +774,14 @@ client.on(Events.InteractionCreate, async (interaction) => {
                 case "bundle": {
                     await defer(interaction);
 
+                    const emoji = await VPEmoji(interaction);
+
+                    // a suggestion has the uuid, because several bundles can have the same name
+                    const chosenBundle = await getBundle(interaction.options.get("bundle").value);
+                    if (chosenBundle?.uuid) return await replyWithComponents(interaction, await renderBundle(chosenBundle, interaction, emoji));
+
                     const searchQuery = interaction.options.get("bundle").value.replace(/collection|bundle/gi, "").trim();
                     const searchResults = await searchBundle(searchQuery, interaction, 25);
-
-                    const emoji = await VPEmoji(interaction);
 
                     // if the name matches exactly, and there is only one with that name
                     const exactMatches = searchResults.filter(r => hasName(r.obj, searchQuery, interaction));
@@ -794,27 +799,11 @@ client.on(Events.InteractionCreate, async (interaction) => {
                     } else {
                         const row = new ActionRowBuilder();
 
-                        const options = searchResults.map(result => {
-                            const { uuid, names, subNames, descriptions } = result.obj;
-                            const details = [subNames, descriptions].filter(Boolean).map(names => l(names, interaction)).filter(Boolean).join(" - ");
-                            return {
-                                label: l(names, interaction).slice(0, 95),
-                                value: `bundle-${uuid}`,
-                                ...(details && { description: details.slice(0, 100) })
-                            }
-                        });
-
-                        // some bundles have the same name (e.g. Magepunk)
-                        const nameCount = {};
-                        for (const option of options) {
-                            if (option.label in nameCount) nameCount[option.label]++;
-                            else nameCount[option.label] = 1;
-                        }
-
-                        for (let i = options.length - 1; i >= 0; i--) {
-                            const occurrence = nameCount[options[i].label]--;
-                            if (occurrence > 1) options[i].label += " " + occurrence;
-                        }
+                        const options = bundleNames(searchResults, interaction).map(({ uuid, name, details }) => ({
+                            label: name.slice(0, 100),
+                            value: `bundle-${uuid}`,
+                            ...(details && { description: details.slice(0, 100) })
+                        }));
 
                         row.addComponents(new StringSelectMenuBuilder().setCustomId("bundle-select").setPlaceholder(s(interaction).info.BUNDLE_CHOICE_PLACEHOLDER).addOptions(options));
 
@@ -1049,12 +1038,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
                             flags: MessageFlags.Ephemeral
                         });
                     } else if (targetIndex) {
-                        const usernameOfDeleted = deleteUser(interaction.user.id, targetIndex);
-
-                        await interaction.reply({
-                            embeds: [basicEmbed(s(interaction).info.SPECIFIC_ACCOUNT_DELETED.f({ n: targetIndex, u: usernameOfDeleted }))],
-                            flags: MessageFlags.Ephemeral
-                        });
+                        return await interaction.reply({ ...forgetAccountConfirmation(interaction, targetIndex), flags: MessageFlags.Ephemeral });
                     } else {
                         return await interaction.reply({ ...forgetConfirmation(interaction), flags: MessageFlags.Ephemeral });
                     }
@@ -1279,6 +1263,8 @@ client.on(Events.InteractionCreate, async (interaction) => {
             }
         } catch (e) {
             await handleError(e, interaction);
+        } finally {
+            await tellUndelivered(interaction);
         }
     } else if (interaction.isStringSelectMenu()) {
         try {
@@ -1465,6 +1451,13 @@ client.on(Events.InteractionCreate, async (interaction) => {
                 });
 
                 await interaction.showModal(cookiesModal(interaction));
+            } else if (interaction.customId.startsWith("forget-account/")) { // also ephemeral
+                const puuid = getAccountOfButton(interaction.user.id, interaction.customId.split('/')[1])?.puuid;
+                const number = puuid && findTargetAccountIndex(interaction.user.id, puuid);
+                const text = number ? s(interaction).info.SPECIFIC_ACCOUNT_DELETED.f({ n: number, u: deleteUser(interaction.user.id, number) }) : s(interaction).error.ACCOUNT_NOT_FOUND;
+
+                await interaction.update({ embeds: [basicEmbed(text)], components: [] });
+                await warnIfNotSaved(interaction);
             } else if (interaction.customId.startsWith("forget")) { // the message is ephemeral, so nobody else can press it
                 // they added or deleted accounts after seeing the message, so ask again
                 if (getNumberOfAccounts(interaction.user.id) && interaction.customId !== forgetButtonId(interaction.user.id)) {
@@ -1642,15 +1635,16 @@ client.on(Events.InteractionCreate, async (interaction) => {
             // console.log("Received autocomplete interaction from " + interaction.user.tag);
             if (interaction.commandName === "alert" || interaction.commandName === "stats") {
                 const focusedValue = interaction.options.getFocused();
-                const searchResults = await searchSkin(focusedValue, interaction, 5);
+                const searchResults = await searchSkin(focusedValue, interaction, 25);
 
-                await interaction.respond(nameChoices(searchResults, interaction));
+                await interaction.respond(nameChoices(withWords(searchResults, focusedValue, interaction), interaction));
             } else if (interaction.commandName === "bundle") {
 
                 const focusedValue = interaction.options.getFocused();
                 const searchResults = await searchBundle(focusedValue, interaction, 25);
 
-                await interaction.respond(nameChoices(searchResults, interaction));
+                await interaction.respond(bundleNames(withWords(searchResults, focusedValue, interaction).slice(0, 10), interaction).map(({ uuid, name, details, repeated }) =>
+                    ({ name: (repeated && details ? `${name} - ${details}` : name).slice(0, 100), value: uuid })));
             } else if (["account", "forget", "logout"].includes(interaction.commandName)) {
                 const focusedValue = interaction.options.getFocused();
 
@@ -1686,10 +1680,38 @@ client.on(Events.InteractionCreate, async (interaction) => {
 const hasName = ({ names }, name, interaction) => [l(names, interaction), names[DEFAULT_VALORANT_LANG]]
     .some(n => n?.toLowerCase() === name.trim().toLowerCase());
 
-// suggestions while typing. Several bundles have the same name, so it's only there once
+// the name in the language of the user, and the one in English if it's another, because that's how players call it
+const bothNames = (names, interaction) => {
+    const name = l(names, interaction), english = names[DEFAULT_VALORANT_LANG];
+    return name === english ? name : `${name} (${english})`;
+}
+
+// the results that have everything that was typed, or all of them if none does
+const withWords = (results, query, interaction) => {
+    const simplify = (text) => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+    const words = simplify(query).split(/\s+/);
+    const exact = results.filter(({ obj }) => words.every(word => simplify(bothNames(obj.names, interaction)).includes(word)));
+    return exact.length ? exact : results;
+}
+
+// suggestions while typing
 const nameChoices = (results, interaction) => {
-    const names = new Map(results.map(({ obj }) => [obj.names[DEFAULT_VALORANT_LANG], l(obj.names, interaction)]));
+    const names = new Map(results.map(({ obj }) => [obj.names[DEFAULT_VALORANT_LANG], bothNames(obj.names, interaction)]));
     return [...names].slice(0, 5).map(([value, name]) => ({ name: name.slice(0, 100), value: value.slice(0, 100) }));
+}
+
+// some bundles have the same name (e.g. Magepunk), so those have a number
+const bundleNames = (results, interaction) => {
+    const names = results.map(({ obj }) => bothNames(obj.names, interaction));
+    return results.map(({ obj: { uuid, subNames, descriptions } }, i) => {
+        const before = names.slice(0, i).filter(name => name === names[i]).length;
+        return {
+            uuid,
+            name: before ? `${names[i].slice(0, 95)} ${before + 1}` : names[i],
+            details: [subNames, descriptions].filter(Boolean).map(names => l(names, interaction)).filter(Boolean).join(" - "),
+            repeated: names.filter(name => name === names[i]).length > 1
+        };
+    });
 }
 
 const warnIfNotSaved = async (interaction) => {
@@ -1755,6 +1777,17 @@ const forgetConfirmation = (interaction) => ({
         .setStyle(ButtonStyle.Danger)
         .setLabel(s(interaction).info.FORGET_BUTTON))]
 });
+
+const forgetAccountConfirmation = (interaction, number) => {
+    const { puuid, username } = readUserJson(interaction.user.id).accounts[number - 1];
+    return {
+        embeds: [basicEmbed(s(interaction).info.FORGET_ACCOUNT_CONFIRM.f({ u: `${number}. ${username || s(interaction).info.NO_USERNAME}` }))],
+        components: [new ActionRowBuilder().addComponents(new ButtonBuilder()
+            .setCustomId(`forget-account/${accountKey(interaction.user.id, puuid)}`)
+            .setStyle(ButtonStyle.Danger)
+            .setLabel(s(interaction).info.FORGET_ACCOUNT_BUTTON))]
+    };
+}
 
 const accountPage = async (interaction, customId, id) => {
     switch (customId) {
