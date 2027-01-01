@@ -12,6 +12,7 @@ import config from "../misc/config.js";
 import {s} from "../misc/languages.js";
 import {fetchRiotVersionData} from "../misc/util.js";
 import {alertsPageEmbed, renderBattlepass} from "../discord/embed.js";
+import {worthLines} from "../discord/worth.js";
 import {addAlert, alertExists, checkAlerts, fetchAlerts, rememberAnswer, tellUndelivered} from "../discord/alerts.js";
 import {addUser, deleteUser, logoutUser, readUserJson, saveUserJson, updateAccount} from "../valorant/accountSwitcher.js";
 import {authUser, getUser, redeemCookies, refreshToken, User} from "../valorant/auth.js";
@@ -598,6 +599,9 @@ const WEAPON = "weapon:weapon", VP = "85ad13f7-3d1b-5128-9eb2-7cd8ee0b5741", SKI
 const themes = (...uuids) => () => ({body: {status: 200, data: uuids.map(uuid => ({uuid, displayName: {"en-US": uuid === "theme" ? "Prime " : "prime"}}))}});
 const withThemes = () => {
     riot["/v1/themes"] = themes("theme", "theme2");
+    const weapons = riot["/v1/weapons"]();
+    for(const skin of weapons.body.data[0].skins) skin.contentTierUuid = "tier"; // skins without one are never sold
+    riot["/v1/weapons"] = () => weapons;
     // the longest address that matches has to go first
     riot = Object.fromEntries(Object.entries(riot).sort(([a], [b]) => b.length - a.length));
 };
@@ -739,7 +743,7 @@ test("an alert for a group waits if a skin in the shop is too new for the list",
     withThemes();
     addUser(account("p1", {alerts: [{uuid: WEAPON, channel_id: "c1"}]}));
     riotAccepts();
-    const weapons = riot["/v1/weapons"], old = weapons().body;
+    const weapons = riot["/v1/weapons"], old = structuredClone(weapons().body);
     old.data[0].skins.pop();
     riot["/v1/weapons"] = () => ({body: old});
     await getSkin(SKIN);
@@ -797,4 +801,37 @@ test("the list of skins from an old version is downloaded again, and the prices 
     assert.equal((await getSkinGroup(WEAPON)).skins.size, 2);
     assert.equal((await getSkinGroup("theme:theme")).skins.size, 2);
     assert.equal((await getSkin(SKIN)).price, 1775);
+});
+
+test("the shop says what someone already has, and if the skin comes to the Night Market", async () => {
+    withThemes();
+    const text = async (uuid, owned, price = 1775, inNightMarket) => (await worthLines({...await getSkin(uuid), price}, owned && new Set(owned), "1", inNightMarket)).join("\n");
+    assert.equal(await text(SKIN, [SKIN_2]), "-# 🧩 With this one you complete the Prime collection\n-# 🔫 Skins you have for this weapon: 1\n-# 🌙 One day it could be cheaper in the Night Market");
+    assert.equal(await text(SKIN, [], 2175), "-# 🔫 You don't have any skin for this weapon yet\n-# 🌙 It's one of those that don't come to the Night Market");
+    assert.equal(await text(SKIN, [], 1775, true), "-# 🔫 You don't have any skin for this weapon yet"); // it's already there
+    assert.equal(await text(SKIN, [SKIN, SKIN_2]), ""); // bought today
+    assert.equal(await text(SKIN, null), "-# 🌙 One day it could be cheaper in the Night Market");
+});
+
+test("the skins that someone has aren't shown if they hide their collection, and the shop works without them", async () => {
+    withThemes();
+    riot["/store/v1/entitlements/"] = () => ({body: {Entitlements: [{ItemID: SKIN_2}]}});
+    addUser(account("p1", {alerts: []}));
+    riotAccepts();
+    const set = setting => { const json = readUserJson("1"); saveUserJson("1", {...json, settings: {...json.settings, ...setting}}); };
+    set({dailyShop: "c1", othersCanViewColl: false});
+    await checkAlerts();
+    assert.doesNotMatch(JSON.stringify(sent[0].message), /🧩|🔫/);
+
+    now += DAY;
+    set({othersCanViewColl: true});
+    await checkAlerts();
+    assert.match(JSON.stringify(sent[1].message), /complete the Prime collection/);
+
+    config.loadoutCacheExpiration = 1000;
+    now += DAY;
+    riot["/store/v1/entitlements/"] = () => null;
+    await checkAlerts();
+    assert.match(JSON.stringify(sent[2].message), /Test skin/);
+    assert.doesNotMatch(JSON.stringify(sent[2].message), /🧩|🔫/);
 });

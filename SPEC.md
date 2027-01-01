@@ -5,7 +5,7 @@
 ## What it does
 
 - **Account:** sign in with a Riot cookie (`/cookies`), several accounts per person, sign out (`/logout`), delete everything (`/forget`).
-- **Shop:** `/shop`, `/history` (past shops, only the person sees them), `/bundles`, `/bundle`, `/nightmarket`, `/balance`.
+- **Shop:** `/shop`, `/history` (past shops, only the person sees them), `/bundles`, `/bundle`, `/nightmarket`, `/balance`. Under each skin there is help to decide: what the person already has, which others only see if their collection isn't hidden, and if it can come to the Night Market.
 - **Alerts:** for a skin, a weapon or a collection (`/alert`, `/alerts`, `/testalerts`). They look at the daily shop, the Night Market and the featured bundles. `/settings` can also send the whole shop every day.
 - **Player:** `/collection`, `/battlepass`, and `/profile`, which needs a HenrikDev key.
 - **Others:** `/stats`, `/valstatus`, `/info`, and "View shop" and "View collection" on a user's menu.

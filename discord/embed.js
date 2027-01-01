@@ -26,6 +26,7 @@ import {getUser} from "../valorant/auth.js";
 import {accountKey, readUserJson, removeDupeAccounts, updateAccount} from "../valorant/accountSwitcher.js";
 import {getSetting, humanifyValue, settingIsVisible, settingName} from "../misc/settings.js";
 import {VPEmoji} from "./emoji.js";
+import {getOwnedSkins, worthLines} from "./worth.js";
 import {getNextNightMarketTimestamp, isThereANM} from "../valorant/shop.js";
 
 export const VAL_COLOR_1 = 0xFD4553;
@@ -146,10 +147,12 @@ export const renderOffers = async (shop, interaction, valorantUser, VPemoji, oth
 
     const embeds = [headerEmbed(headerText)];
 
+    const owned = forOtherUser ? null : await getOwnedSkins(valorantUser);
     for(const uuid of shop.offers) {
         const skin = await getSkin(uuid);
         const price = skin && isDefaultSkin(skin) ? "0" : skin?.price; // force render price for defaults
         const embed = await skinEmbed(uuid, price, interaction, VPemoji);
+        embed.description = [embed.description, ...await worthLines(skin, owned, interaction)].filter(Boolean).join("\n");
         embeds.push(embed);
     }
 
@@ -359,9 +362,11 @@ export const renderNightMarket = async (market, interaction, targetId, emoji) =>
         color: VAL_COLOR_3
     }];
 
+    const owned = targetId === interaction.user.id ? await getOwnedSkins(getUser(targetId)) : null;
     for(const offer of market.offers) {
         const embed = await skinEmbed(offer.uuid, null, interaction, emoji);
-        embed.description = `${emoji} **${offer.nmPrice}**\n${emoji} ~~${offer.realPrice}~~ (-${offer.percent}%)`;
+        embed.description = [`${emoji} **${offer.nmPrice}**\n${emoji} ~~${offer.realPrice}~~ (-${offer.percent}%)`,
+            ...await worthLines(await getSkin(offer.uuid), owned, interaction, true)].join("\n");
 
         embeds.push(embed);
     }
@@ -1131,7 +1136,7 @@ export const switchAccountButtons = (interaction, customId, oneAccountButton=fal
 
 const alertFieldDescription = async (interaction, channel_id, emojiString, skin) => {
     if(channel_id === interaction.channelId) {
-        if(skin.type) return s(interaction).info.ALERT_SKINS_COUNT.f({n: skin.sold});
+        if(skin.type) return s(interaction).info.ALERT_SKINS_COUNT.f({n: skin.sold.size});
         return await priceOrReason(skin, interaction, emojiString);
     } else {
         const channel = await fetchChannel(channel_id);
