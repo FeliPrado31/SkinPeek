@@ -8,7 +8,7 @@ import path from "node:path";
 //
 // The copy has the accounts, unencrypted, so treat it like the originals. It doesn't include .env or a database.
 
-const toCopy = ["data/users", "data/shopCache", "data/skins.json", "data/stats.json", "config.json"];
+const toCopy = ["data/users", "data/shopCache", "data/skins.json", "data/stats.json", "config.json", "data/config.json", "data/users.json", "data/alerts.json"]; // the last ones are from Docker or old versions
 
 const found = toCopy.filter(name => fs.existsSync(name));
 if(!found.some(name => name.startsWith("data/"))) {

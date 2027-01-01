@@ -10,7 +10,7 @@ import path from "node:path";
  *
  * It is a safety net for honest mistakes, not a guarantee. It doesn't see what other programs or people publish, commands
  * inside a script or an alias, text that reaches gh through a pipe or $(...), secrets that are encoded or split, the
- * contents of compressed files, or a secret with an unknown shape that isn't in .env, config.json or the environment.
+ * contents of folders and compressed files given to gh, the other branches that push.default=matching sends, or a secret with an unknown shape that isn't in .env, config.json or the environment.
  */
 
 const patterns = {
@@ -50,7 +50,7 @@ const loadSecrets = (root) => {
 // file names and errors can have a secret too
 const redact = (text) => {
     for(const value of secrets.keys()) text = text.replaceAll(value, "[hidden]");
-    for(const pattern of Object.values(patterns)) text = text.replace(new RegExp(pattern, "gm"), "[hidden]");
+    for(const pattern of Object.values(patterns)) text = text.replace(new RegExp(pattern, pattern.flags.replace("m", "") + "gm"), "[hidden]");
     return text;
 }
 
@@ -61,11 +61,11 @@ const resolvePath = (cwd, file) => {
     return path.resolve(cwd, file);
 }
 
-const word = `(?:"[^"]*"|'[^']*'|[^\\s"';&|()]+)`;
-const unquote = (text) => text.replace(/^["']|["']$/g, "");
+const word = `(?:"[^"]*"|'[^']*'|[^\\s"';&|()])+`;
+const unquote = (text) => text.replace(/"([^"]*)"|'([^']*)'/g, "$1$2");
 const changeFolder = `(?:^|[\\n;&|({])\\s*(?:cd|chdir|pushd|sl|Set-Location|Push-Location)\\s+(?:(?:/d|--|-(?:Literal)?Path)\\s+)?(?<folder>${word})`;
-const gitCommand = `\\bgit(?:\\.exe)?(?<options>(?:\\s+(?:-[Cc]\\s+${word}|--?[\\w-]+(?:=${word})?))*)\\s+(?<action>commit|push|add)(?![\\w-])(?<args>[^\\n;&|]*)`;
-const ghCommand = `(?:^|[\\s;&|({])(?<gh>gh)(?:\\.exe)?\\s`;
+const gitCommand = `\\bgit(?:\\.exe)?(?<options>(?:\\s+--?[\\w-]+(?:(?:=|\\s+)${word})?)*)\\s+(?<action>commit|push|add)(?![\\w-])(?<args>[^\\n;&|]*)`;
+const ghCommand = `(?:^|[\\s;&|({])(?<gh>gh)(?:\\.exe)?\\s+(?<ghArgs>[^\\n;&|]*)`;
 const steps = new RegExp(`${changeFolder}|${gitCommand}|${ghCommand}`, "gi");
 
 // each git or gh command that publishes something, with the folder where it runs
@@ -79,7 +79,7 @@ const findActions = (command, cwd) => {
             continue;
         }
         const folder = groups.options?.match(new RegExp(`\\s-C\\s+(${word})`));
-        actions.push({action: groups.gh ? "gh" : groups.action.toLowerCase(), args: groups.args || "", cwd: folder ? resolvePath(cwd, unquote(folder[1])) : cwd});
+        actions.push({action: groups.gh ? "gh" : groups.action.toLowerCase(), args: groups.args || groups.ghArgs || "", cwd: folder ? resolvePath(cwd, unquote(folder[1])) : cwd});
     }
     return actions;
 }
@@ -90,12 +90,14 @@ const pushedRevisions = (root, args) => {
     const revisions = [];
     for(const arg of (args.match(new RegExp(word, "g")) || []).map(unquote)) {
         if(/^--(?:all|branches|mirror)$/.test(arg) || /[$`%]/.test(arg)) revisions.push("--branches");
-        if(/^--(?:tags|mirror|follow-tags)$/.test(arg)) revisions.push("--tags");
+        if(/^--(?:tags|mirror)$/.test(arg)) revisions.push("--tags");
         const source = arg.replace(/^\+/, "").split(":")[0];
         if(!source || source.startsWith("-") || remotes.includes(source)) continue;
         if(spawnSync("git", ["rev-parse", "--verify", "-q", `${source}^{commit}`], {cwd: root}).status === 0) revisions.push(source);
     }
-    return [...(revisions.length ? revisions : ["HEAD"]), "--not", "--remotes"];
+    if(!revisions.length) revisions.push("HEAD");
+    if(/--follow-tags\b/.test(args)) revisions.push("--tags");
+    return [...revisions, "--not", "--remotes"];
 }
 
 export const findProblems = (command, cwd) => {
@@ -130,7 +132,9 @@ export const findProblems = (command, cwd) => {
         const [root] = roots;
 
         check(command, "the command");
-        for(const [, name] of command.matchAll(new RegExp(`(?:@|--input[ =]|--body-file[ =]|--file[ =]|\\s-F\\s+(?!\\w+=)|(?<!<)<(?!<)\\s*)(${word})`, "g"))) {
+        const files = [...command.matchAll(new RegExp(`(?:@|--input[ =]|--body-file[ =]|--file[ =]|\\s-F\\s+(?!\\w+=)|(?<!<)<(?!<)\\s*)(${word})`, "g"))].map(match => match[1]);
+        if(action === "gh" && /^(?:release|gist)\s/.test(args)) files.push(...args.match(new RegExp(word, "g")).map(file => unquote(file).replace(/#.*/, ""))); // file#label
+        for(const name of files) {
             const file = resolvePath(cwd, unquote(name));
             if(!fs.statSync(file, {throwIfNoEntry: false})?.isFile()) continue; // e.g. gh api -F draft=true
             if([path.dirname(file), ...roots].some(folder => privateFiles.test(path.relative(folder, file).replaceAll("\\", "/")))) problems.add(`the private file ${name}`);

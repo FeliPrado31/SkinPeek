@@ -50,7 +50,7 @@ test("a secret in a change, a new file, the command or a file for gh is blocked,
     const {folder, git, write, run} = newRepo(t);
 
     write("new.js", `const token = "${fakeToken}"`);
-    for(const command of ["git add -A && git commit -m 'Add a file'", "cd repo; git commit -m a", "Set-Location -Path 'repo'; git commit -m a", "git -C repo commit -m a"]) {
+    for(const command of ["git add -A && git commit -m 'Add a file'", "cd repo; git commit -m a", "Set-Location -Path 'repo'; git commit -m a", "git -C repo commit -m a", "git -C 'repo' -c user.name=\"Example User\" -c 'user.email=a b' commit -m a"]) {
         const {blocked, stderr} = run(command, command.startsWith("git add") ? undefined : folder);
         assert.ok(blocked, command);
         assert.match(stderr, /a Discord bot token in new\.js/);
@@ -132,7 +132,10 @@ test("git push checks the branches that it sends", (t) => {
     git("checkout", "-qb", "good", "origin/master");
 
     for(const command of ["git push", "git push -u origin good", "git push origin HEAD"]) assert.ok(!run(command).blocked, command);
-    for(const command of ["git push origin bad", "git push origin +bad:master", "git push --all", "git push origin $branch"]) assert.ok(run(command).blocked, command);
+    git("checkout", "-q", "bad");
+    assert.ok(run("git push --follow-tags").blocked);
+    git("checkout", "-q", "good");
+    for(const command of ["git push origin bad", "git push origin +bad:master", "git push --all", "git -c user.name=\"Example User\" push origin bad", "git push origin $branch"]) assert.ok(run(command).blocked, command);
 });
 
 test("gh can't publish private files, even without a known secret", (t) => {
@@ -141,13 +144,13 @@ test("gh can't publish private files, even without a known secret", (t) => {
     write("data/bot.log", "Someone used /shop");
     write("config.json", "{}");
     write("body.md", "config.json is optional");
-    for(const command of ["gh pr create --body-file data/bot.log", "gh api a --input config.json", "gh api a --input - < data/bot.log", "cd data && gh api a -F body=@bot.log"])
+    for(const command of ["gh pr create --body-file data/bot.log", "gh api a --input config.json", "gh api a --input - < data/bot.log", "cd data && gh api a -F body=@bot.log", "gh release upload v1 data/bot.log", "gh release create v1 'config.json#Settings'", "gh gist create config.json"])
         assert.match(run(command).stderr, /the private file/, command);
-    assert.ok(!run("gh pr create --body-file body.md").blocked);
+    for(const command of ["gh pr create --body-file body.md", "gh release create v1 body.md --notes 'Reads config.json'"]) assert.ok(!run(command).blocked, command);
 });
 
 test("secrets in the environment, in file names and in binary files are found, and not printed", (t) => {
-    const {git, write, run} = newRepo(t);
+    const {repo, git, write, run} = newRepo(t);
     write("file.js", envPassword);
     const {stderr} = run("git commit -am a", undefined, {SKINPEEK_ENCRYPTION_KEY: envPassword});
     assert.match(stderr, /the value of SKINPEEK_ENCRYPTION_KEY/);
@@ -160,6 +163,12 @@ test("secrets in the environment, in file names and in binary files are found, a
     git("add", fakeToken);
     assert.ok(!run("git commit -m a").stderr.includes(fakeToken));
     git("rm", "-qf", fakeToken);
+
+    const lowerCaseKey = "hdev-" + "0a1b2c3d-".repeat(4);
+    write(lowerCaseKey, "");
+    const lowerCase = run("git commit -m a");
+    assert.ok(lowerCase.blocked && !lowerCase.stderr.includes(lowerCaseKey));
+    fs.rmSync(path.join(repo, lowerCaseKey));
 
     write("image.png", Buffer.concat([Buffer.from([0, 1, 2, 0]), Buffer.from(fakeToken)]));
     git("add", "image.png");

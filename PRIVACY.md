@@ -38,7 +38,7 @@ By default, other people in your server can use the bot to see your shop, collec
 
 - `/logout` deletes your Riot session, and keeps your account, alerts and settings.
 - `/forget` deletes your account, session, alerts, settings and saved shop, and your Riot account ID from the statistics. What stays there are counts, which don't say whose shop it was.
-- Encrypted backups keep deleted data until newer ones replace them.
+- Backups keep deleted data. The encrypted ones of a database keep it until newer ones replace them. Without a database, the person who runs the bot can make copies on their computer. Those aren't encrypted, and keep it until that person deletes them.
 - Logs aren't deleted by `/forget`. To ask for that, contact us as explained below.
 
 You can also end the session from Riot's side by signing out everywhere in your Riot account settings.

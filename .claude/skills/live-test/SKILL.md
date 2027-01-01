@@ -20,7 +20,7 @@ If another session is testing, wait for your turn. There is one bot, so there is
 1. Fetch the pull request and note its commit. Test the exact commit that will be merged.
 2. Wait until the tester confirms that they finished with the previous version.
 3. Find what is running, and what started it. In PowerShell:
-   `Get-CimInstance Win32_Process | Where-Object CommandLine -match 'SkinPeek\.(js|bat)|supervisor\.js|sharding\.js' | Select-Object ProcessId, ParentProcessId, CommandLine`
+   `Get-CimInstance Win32_Process | Where-Object { $_.Name -match '^(node|cmd)' -and $_.CommandLine -match 'SkinPeek\.(js|bat)|supervisor\.js|sharding\.js' } | Select-Object ProcessId, ParentProcessId, CommandLine`
    On Linux: `pgrep -af 'SkinPeek|supervisor.js|sharding.js'`. A container counts too: `docker ps`.
 4. Note the commit that is running, to be able to go back.
 5. Stop it by process ID, never every `node` process. `SkinPeek.bat`, `SkinPeek.sh` and `supervisor.js` start the bot again, so stop them first. Repeat step 3 until nothing is left. It can take up to 2 minutes.
