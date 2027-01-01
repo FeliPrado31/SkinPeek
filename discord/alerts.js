@@ -535,8 +535,7 @@ const alertMessage = async (id, valorantUser, alertsArray, expires, alertsLength
     return message;
 }
 
-const signInRow = (id) => new ActionRowBuilder().addComponents(
-    new ButtonBuilder().setCustomId(`signin/${id}`).setStyle(ButtonStyle.Primary).setLabel(s(id).info.SIGN_IN_BUTTON).setEmoji("🔑"));
+export const signInButton = (id) => new ButtonBuilder().setCustomId(`signin/${id}`).setStyle(ButtonStyle.Primary).setLabel(s(id).info.SIGN_IN_BUTTON).setEmoji("🔑");
 
 // what someone sees when their alerts don't work because they're signed out
 export const signedOutMessage = (id, user) => {
@@ -544,7 +543,7 @@ export const signedOutMessage = (id, user) => {
     const text = count === 0 ? info.SIGNED_OUT : count === 1 ? info.ALERTS_PAUSED_ONE : info.ALERTS_PAUSED.f({n: count});
     return {
         embeds: [basicEmbed(text + accountLine(user))],
-        components: [signInRow(id)]
+        components: [new ActionRowBuilder().addComponents(signInButton(id))]
     }
 }
 

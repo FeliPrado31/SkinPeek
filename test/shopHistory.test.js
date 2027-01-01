@@ -5,8 +5,8 @@ import os from "node:os";
 import path from "node:path";
 import "../discord/bot.js"; // first, because of the circular imports
 import config from "../misc/config.js";
-import {addCachedShopsToHistory, getShopHistory, saveToShopHistory} from "../misc/shopHistory.js";
-import {deleteUser, deleteWholeUser, logoutUser, saveUserJson} from "../valorant/accountSwitcher.js";
+import {addCachedShopsToHistory, clearShopHistory, getShopHistory, saveToShopHistory} from "../misc/shopHistory.js";
+import {deleteUser, deleteWholeUser, logoutUser, readUserJson, saveUserJson} from "../valorant/accountSwitcher.js";
 
 const root = process.cwd(), initialConfig = {...config};
 const DAY = 24 * 60 * 60;
@@ -19,7 +19,7 @@ beforeEach((t) => {
     process.chdir(folder);
     config.shopHistoryDays = 365;
     t.mock.timers.enable({apis: ["Date"], now: Date.parse("2027-01-10T12:00:00Z")});
-    saveUserJson("1", {currentAccount: 1, accounts: ["one", "two"].map(puuid => ({username: puuid, puuid, alerts: []}))});
+    saveUserJson("1", {currentAccount: 1, accounts: ["one", "two"].map(puuid => ({username: puuid, puuid, alerts: []})), settings: {}});
 });
 
 afterEach(() => {
@@ -49,8 +49,8 @@ test("the shops saved by an older version are added when the bot starts", (t) =>
     const log = t.mock.method(console, "log", () => {}), error = t.mock.method(console, "error", () => {});
     fs.mkdirSync("data/shopCache", {recursive: true});
     fs.writeFileSync("data/shopCache/one.json", JSON.stringify({offers: {offers: ["a"], expires: at("2027-01-11T00:00:00Z")}, night_market: null}));
-    fs.writeFileSync("data/shopCache/two.json", "{}");
-    fs.writeFileSync("data/shopCache/three.json", "{");
+    fs.writeFileSync("data/shopCache/two.json", "{");
+    fs.writeFileSync("data/shopCache/deleted.json", "{");
     addCachedShopsToHistory();
     addCachedShopsToHistory();
     assert.deepEqual(getShopHistory("one"), {days: {"2027-01-10": ["a"]}, nightMarkets: {}});
@@ -83,4 +83,19 @@ test("a damaged file is kept apart, and /forget deletes it too", (t) => {
     assert.deepEqual(fs.readdirSync("data/shopHistory"), ["two.json"]);
     deleteWholeUser("1");
     assert.deepEqual(fs.readdirSync("data/shopHistory"), []);
+});
+
+test("what someone deletes doesn't come back, and a shop isn't added if they turned it off", (t) => {
+    const shop = JSON.stringify({offers: {offers: ["a"], expires: at("2027-01-11T00:00:00Z")}, night_market: null});
+    fs.mkdirSync("data/shopCache", {recursive: true});
+    for(const puuid of ["one", "two"]) fs.writeFileSync(`data/shopCache/${puuid}.json`, shop);
+    t.mock.method(console, "log", () => {});
+    saveToShopHistory("one", ["b"], at("2027-01-10T00:00:00Z"));
+    clearShopHistory("one");
+    saveUserJson("1", {...readUserJson("1"), settings: {saveShopHistory: false}});
+    addCachedShopsToHistory();
+    assert.deepEqual([getShopHistory("one"), getShopHistory("two")], [empty, empty]);
+    saveUserJson("1", {...readUserJson("1"), settings: {saveShopHistory: true}});
+    addCachedShopsToHistory();
+    assert.deepEqual([getShopHistory("one"), getShopHistory("two")], [empty, {days: {"2027-01-10": ["a"]}, nightMarkets: {}}]);
 });

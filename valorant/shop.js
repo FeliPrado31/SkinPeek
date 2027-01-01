@@ -15,6 +15,7 @@ import { writeFileAtomic } from "../misc/files.js";
 import { addBundleData, addPrices, getSkin, getSkinFromSkinUuid } from "./cache.js";
 import { addStore } from "../misc/stats.js";
 import { saveToShopHistory } from "../misc/shopHistory.js";
+import { getSetting } from "../misc/settings.js";
 import config from "../misc/config.js";
 import { findTargetAccountIndex, updateAccount } from "./accountSwitcher.js";
 import { mqGetShop, useMultiqueue } from "../misc/multiqueue.js";
@@ -65,7 +66,7 @@ export const getShop = async (id, account = null, retry = true) => {
     }
 
     // add to shop cache, unless the account was deleted in the meantime
-    if (getUser(user)) addShopCache(user.puuid, json);
+    if (getUser(user)) addShopCache(user.puuid, json, getSetting(id, "saveShopHistory"));
 
     // save bundle data & prices
     addPrices(json.SkinsPanelLayout.SingleItemStoreOffers);
@@ -290,13 +291,13 @@ const formatShop = (shopJson) => {
     }
 }
 
-const addShopCache = (puuid, shopJson) => {
+const addShopCache = (puuid, shopJson, saveHistory) => {
     const shopCache = formatShop(shopJson);
 
     if (shopCache.night_market) nightMarketEnd = shopCache.night_market.expires;
 
     try {
-        const saved = saveToShopHistory(puuid, shopCache.offers.offers, shopCache.offers.expires, shopCache.night_market);
+        const saved = saveHistory && saveToShopHistory(puuid, shopCache.offers.offers, shopCache.offers.expires, shopCache.night_market);
         if (saved) console.log(`Added a shop to the history of user ${discordTag(puuid)}`);
     } catch (e) {
         console.error("Could not save a shop in the history!", e);

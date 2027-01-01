@@ -1,6 +1,9 @@
 import fs from "fs";
 import config from "./config.js";
 import {writeFileAtomic} from "./files.js";
+import {getSetting} from "./settings.js";
+import {getUserList} from "../valorant/auth.js";
+import {readUserJson} from "../valorant/accountSwitcher.js";
 
 /* The past shops of each account, because Riot only returns the current one. Each account has a file in data/shopHistory:
  * {
@@ -53,19 +56,26 @@ export const saveToShopHistory = (puuid, offers, expires, nightMarket) => {
 }
 
 // the latest shop of each account may be from before the history existed. call when the bot starts
+// accounts that already have a history are skipped, because their shops are saved as they come, and they may have deleted some
 export const addCachedShopsToHistory = () => {
-    if(!fs.existsSync("data/shopCache")) return;
     let added = 0;
-    for(const name of fs.readdirSync("data/shopCache")) {
-        if(!name.endsWith(".json")) continue;
+    for(const id of getUserList()) for(const {puuid} of readUserJson(id)?.accounts || []) {
         try {
-            const {offers, night_market} = JSON.parse(fs.readFileSync(`data/shopCache/${name}`, "utf-8"));
-            if(saveToShopHistory(name.slice(0, -".json".length), offers?.offers, offers?.expires, night_market)) added++;
+            if(!getSetting(id, "saveShopHistory") || fs.existsSync(`${folder}/${puuid}.json`)) continue;
+            const {offers, night_market} = JSON.parse(fs.readFileSync(`data/shopCache/${puuid}.json`, "utf-8"));
+            if(saveToShopHistory(puuid, offers?.offers, offers?.expires, night_market)) added++;
         } catch(e) {
-            console.error("Could not add a saved shop to the history!", e.code || e.name);
+            if(e.code !== "ENOENT") console.error("Could not add a saved shop to the history!", e.code || e.name);
         }
     }
-    if(added) console.log(`Added ${added} saved shops to the shop history!`);
+    if(added) console.log(`Added ${added} saved shop${added === 1 ? "" : "s"} to the shop history!`);
+}
+
+// when someone deletes their past shops but keeps the account. the empty file is so that the latest shop isn't added again
+export const clearShopHistory = (puuid) => {
+    deleteShopHistory(puuid);
+    fs.mkdirSync(folder, {recursive: true});
+    writeFileAtomic(`${folder}/${puuid}.json`, JSON.stringify({version: 1, days: {}, nightMarkets: {}}));
 }
 
 // also if the history was turned off later, and with its damaged copies

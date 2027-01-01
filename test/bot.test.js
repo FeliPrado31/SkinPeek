@@ -349,6 +349,39 @@ test("what /alert found is told later if its answer doesn't arrive", async () =>
     writeFileAtomic(userFile(), JSON.stringify(original));
 });
 
+test("/history shows the saved shops, finds a skin, and can be deleted", async () => {
+    const file = path.join(folder, "data", "shopHistory", "puuid.json");
+    const original = fs.readFileSync(file, "utf-8"), user = {id: ids.user, username: "tester", discriminator: "0"};
+    const uuid = n => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
+    const days = Object.fromEntries([1, 2, 3, 4, 5, 6].map(day => [`2027-01-0${day}`, [uuid(day), uuid(7)]]));
+    fs.writeFileSync(file, JSON.stringify({version: 1, days, nightMarkets: {"2027-01-05": [{uuid: uuid(8), realPrice: 1775, nmPrice: 1000, percent: 43}]}}));
+    const source = message => ({...message, interaction_metadata: {id: "1", type: 2, user, authorizing_integration_owners: {}}});
+    const noon = day => Date.parse(`2027-01-0${day}T12:00:00Z`) / 1000;
+
+    const {message} = await discord.command("history");
+    assert.ok(message.flags & MessageFlags.Ephemeral);
+    const {description} = message.embeds.at(-1);
+    assert.match(description, new RegExp(`Tiendas diarias guardadas: \\*\\*6\\*\\*. La primera es del <t:${noon(1)}:D>`));
+    assert.match(description, /Oni Ghost MX · \S+ 1000 ~~1775~~ \(-43%\)/);
+    assert.doesNotMatch(description, /Skin 2 MX/); // in the next page
+    const {message: next} = await discord.click(source(message), buttonId(message, `changehistorypage/${ids.user}/1`), i => i.message);
+    assert.match(next.embeds.at(-1).description, /Skin 2 MX[^]*Skin 1 MX/);
+
+    const search = async value => (await discord.command("history", [{name: "skin", type: 3, value}])).message.embeds.at(-1);
+    assert.equal((await search("Skin 3")).description.match(/<t:/g).length, 1);
+    assert.equal((await search("Oni")).description.match(/<t:/g).length, 7); // both skins
+    assert.match((await search("Portal")).description, /no está en ninguna/);
+
+    const {message: question} = await discord.click(source(message), buttonId(message, "deletehistory/ask/"), i => i.message);
+    assert.match(question.embeds[0].description, /No se puede deshacer/);
+    assert.equal(JSON.parse(fs.readFileSync(file, "utf-8")).version, 1);
+    assert.equal(Object.keys(JSON.parse(fs.readFileSync(file, "utf-8")).days).length, 6); // it asks first
+    await discord.click(source(question), buttonId(question, "deletehistory/yes/"), i => i.message);
+    assert.deepEqual(JSON.parse(fs.readFileSync(file, "utf-8")).days, {});
+    assert.match((await discord.command("history")).message.embeds.at(-1).description, /Todavía no he guardado/);
+    fs.writeFileSync(file, original);
+});
+
 test("/settings view is private", async () => {
     const {message} = await discord.command("settings", [{name: "view", type: 1}]);
     assert.ok(message.flags & MessageFlags.Ephemeral);
