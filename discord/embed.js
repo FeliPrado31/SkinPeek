@@ -10,6 +10,7 @@ import {
     getWeapon,
     isNeverSold
 } from "../valorant/cache.js";
+import {alertItemName, getAlertItem} from "../valorant/skinGroups.js";
 import {
     skinNameAndEmoji,
     itemTypes,
@@ -22,10 +23,10 @@ import {DEFAULT_VALORANT_LANG, valorantLanguage, l, s, hideUsername} from "../mi
 import {ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder, MessageFlags, StringSelectMenuBuilder, StringSelectMenuOptionBuilder} from "discord.js";
 import {getStatsFor} from "../misc/stats.js";
 import {getUser} from "../valorant/auth.js";
-import {accountKey, getAccountWithPuuid, readUserJson, removeDupeAccounts, updateAccount} from "../valorant/accountSwitcher.js";
+import {accountKey, readUserJson, removeDupeAccounts, updateAccount} from "../valorant/accountSwitcher.js";
 import {getSetting, humanifyValue, settingIsVisible, settingName} from "../misc/settings.js";
 import {VPEmoji} from "./emoji.js";
-import {getNextNightMarketTimestamp, getShopCache, isThereANM} from "../valorant/shop.js";
+import {getNextNightMarketTimestamp, isThereANM} from "../valorant/shop.js";
 
 export const VAL_COLOR_1 = 0xFD4553;
 export const VAL_COLOR_2 = 0x202225;
@@ -64,14 +65,37 @@ export const authFailureMessage = (interactionOrId, authResponse, message="AUTH_
     }
 }
 
-export const skinChosenEmbed = async (interaction, skin, puuid) => {
+// where a skin is on sale and its price (see the format in alerts.js)
+export const saleText = async ({uuid, type, expires, price, oldPrice, percent, bundle}, interaction, emoji) => {
+    const {FOUND_IN_SHOP, FOUND_IN_NMARKET, FOUND_IN_BUNDLE} = s(interaction).info;
+    const cost = priceDescription(emoji, price ?? (await getSkin(uuid))?.price);
+    const where = type === "shop" ? FOUND_IN_SHOP.f({t: expires})
+        : type === "nightMarket" ? FOUND_IN_NMARKET.f({t: expires})
+        : FOUND_IN_BUNDLE.f({b: l((await getBundle(bundle) || unknownItem(interaction)).names, interaction), t: expires});
+    return [cost && oldPrice ? `${cost} ~~${oldPrice}~~ (-${percent}%)` : cost, where].filter(Boolean).join("\n");
+}
+
+export const MAX_FOUND = 10; // what fits in the answer to /alert
+
+// skin: also a group of skins. finds: what it already finds on sale
+export const skinChosenEmbed = async (interaction, skin, finds = []) => {
     const channel = interaction.channel || await fetchChannel(interaction.channelId);
-    let description = s(interaction).info.ALERT_SET.f({s: await skinNameAndEmoji(skin, channel, interaction)});
-    if(config.fetchSkinPrices && await isNeverSold(skin)) description += s(interaction).info.ALERT_BP_SKIN;
+    let description = s(interaction).info.ALERT_SET.f({s: await alertItemName(skin, channel, interaction)});
+    if(skin.type) description += s(interaction).info.ALERT_ALL_NOTE;
+    if(!skin.type && config.fetchSkinPrices && await isNeverSold(skin)) description += s(interaction).info.ALERT_BP_SKIN;
+    else description += s(interaction).info.ALERT_WHERE;
 
     // today's shop may have been checked already, so the alert wouldn't arrive until the next time
-    const offers = getAccountWithPuuid(interaction.user.id, puuid)?.auth && getShopCache(puuid)?.offers;
-    if(offers?.offers?.includes(skin.uuid)) description += s(interaction).info.ALERT_IN_SHOP_NOW.f({t: offers.expires});
+    if(finds.length === 1 && finds[0].uuid === skin.uuid && finds[0].type === "shop") description += s(interaction).info.ALERT_IN_SHOP_NOW.f({t: finds[0].expires});
+    else if(finds.length) {
+        const emoji = await VPEmoji(interaction);
+        description += s(interaction).info.ALERT_FOUND_NOW;
+        for(const find of finds.slice(0, MAX_FOUND)) {
+            const name = await skinNameAndEmoji(await getSkin(find.uuid) || unknownItem(interaction, find.uuid), channel, interaction);
+            description += `\n\n**${name}**\n${await saleText(find, interaction, emoji)}`;
+        }
+        if(finds.length > MAX_FOUND) description += "\n\n" + s(interaction).info.MORE_ITEMS.f({n: finds.length - MAX_FOUND});
+    }
 
     return {
         description: description,
@@ -1108,6 +1132,7 @@ export const switchAccountButtons = (interaction, customId, oneAccountButton=fal
 
 const alertFieldDescription = async (interaction, channel_id, emojiString, skin) => {
     if(channel_id === interaction.channelId) {
+        if(skin.type) return s(interaction).info.ALERT_SKINS_COUNT.f({n: skin.sold});
         return await priceOrReason(skin, interaction, emojiString);
     } else {
         const channel = await fetchChannel(channel_id);
@@ -1136,14 +1161,14 @@ export const alertsPageEmbed = async (interaction, alerts, pageIndex, emojiStrin
     if(alerts.length === 1) {
         const alert = alerts[0];
 
-        const skin = await getSkin(alert.uuid) || unknownItem(interaction, alert.uuid);
+        const skin = await getAlertItem(alert.uuid) || unknownItem(interaction, alert.uuid);
         const field = await alertFieldDescription(interaction, alert.channel_id, emojiString, skin);
 
         return {
             embeds: [{
                 title: s(interaction).info.ONE_ALERT,
                 color: VAL_COLOR_1,
-                description: [`**${await skinNameAndEmoji(skin, interaction.channel, interaction)}**`, field, whyUnknown(interaction, [field])].filter(Boolean).join("\n"),
+                description: [`**${await alertItemName(skin, interaction.channel, interaction)}**`, field, whyUnknown(interaction, [field])].filter(Boolean).join("\n"),
                 thumbnail: image(skin.icon)
             }],
             components: [removeAlertActionRow(interaction.user.id, alert.uuid, s(interaction).info.REMOVE_ALERT_BUTTON, puuid)].concat(switchAccountButtons(interaction, "alerts")),
@@ -1169,9 +1194,9 @@ export const alertsPageEmbed = async (interaction, alerts, pageIndex, emojiStrin
     let n = pageIndex * config.alertsPerPage;
     const alertsToRender = alerts.slice(n, n + config.alertsPerPage);
     for(const alert of alertsToRender) {
-        const skin = await getSkin(alert.uuid) || unknownItem(interaction, alert.uuid);
+        const skin = await getAlertItem(alert.uuid) || unknownItem(interaction, alert.uuid);
         embed.fields.push({
-            name: `**${n+1}.** ${await skinNameAndEmoji(skin, interaction.channel, interaction)}`,
+            name: `**${n+1}.** ${await alertItemName(skin, interaction.channel, interaction)}`,
             value: await alertFieldDescription(interaction, alert.channel_id, emojiString, skin),
             inline: alerts.length > 5
         });

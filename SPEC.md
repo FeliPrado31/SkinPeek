@@ -6,7 +6,7 @@
 
 - **Account:** sign in with a Riot cookie (`/cookies`), several accounts per person, sign out (`/logout`), delete everything (`/forget`).
 - **Shop:** `/shop`, `/bundles`, `/bundle`, `/nightmarket`, `/balance`.
-- **Alerts:** `/alert`, `/alerts`, `/testalerts`, and the whole shop every day in a channel (`/settings`).
+- **Alerts:** for a skin, a weapon or a collection (`/alert`, `/alerts`, `/testalerts`). They look at the daily shop, the Night Market and the featured bundles. `/settings` can also send the whole shop every day.
 - **Player:** `/collection`, `/battlepass`, and `/profile`, which needs a HenrikDev key.
 - **Others:** `/stats`, `/valstatus`, `/info`, and "View shop" and "View collection" on a user's menu.
 - **Languages:** 19. English is the default.
@@ -19,7 +19,7 @@
 
 ## It works if
 
-1. A skin with an alert gets one message after the shop changes at 00:00 GMT, also if the bot restarts. Known gap: it can repeat if the bot dies right after sending it.
+1. A skin with an alert gets one message after the shop changes at 00:00 GMT, also if the bot restarts. In the Night Market and in a bundle, which last for days, it's told once, in the first daily check. Known gap: it can repeat if the bot dies right after sending it.
 2. A shop that couldn't be checked is checked again every 15 minutes, until it works or the shop changes.
 3. Riot has to reject a session 3 times, at least 10 minutes apart, before the person is told that it closed. Their alerts are kept.
 4. Someone signed out who opens `/alerts` sees that they are paused and how to sign in, not the usual list.

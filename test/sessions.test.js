@@ -15,7 +15,8 @@ import {alertsPageEmbed, renderBattlepass} from "../discord/embed.js";
 import {addAlert, alertExists, checkAlerts, fetchAlerts, tellUndelivered} from "../discord/alerts.js";
 import {addUser, deleteUser, logoutUser, readUserJson, saveUserJson, updateAccount} from "../valorant/accountSwitcher.js";
 import {authUser, getUser, redeemCookies, refreshToken, User} from "../valorant/auth.js";
-import {clearCache} from "../valorant/cache.js";
+import {addPrices, clearCache, getSkin} from "../valorant/cache.js";
+import {getSkinGroup} from "../valorant/skinGroups.js";
 import {getBalance} from "../valorant/shop.js";
 
 const HOUR = 60 * 60 * 1000, DAY = 24 * HOUR;
@@ -588,4 +589,122 @@ test("a first alert isn't sent if /alert already said that the skin is in the sh
     await checkAlerts();
     assert.equal(sent.length, 1);
     assert.match(texts()[0], /Test skin/);
+});
+
+const WEAPON = "weapon:weapon", VP = "85ad13f7-3d1b-5128-9eb2-7cd8ee0b5741", SKIN_TYPE = "e7c63390-eda7-46e0-bb7a-a6abdacd2433";
+const themes = (...uuids) => () => ({body: {status: 200, data: uuids.map(uuid => ({uuid, displayName: {"en-US": uuid === "theme" ? "Prime " : "prime"}}))}});
+const withThemes = () => {
+    riot["/v1/themes"] = themes("theme", "theme2");
+    // the longest address that matches has to go first
+    riot = Object.fromEntries(Object.entries(riot).sort(([a], [b]) => b.length - a.length));
+};
+const withOthers = (nightMarket, bundles) => () => {
+    const answer = shop("unwanted");
+    if(nightMarket) answer.body.BonusStore = {BonusStoreRemainingDurationInSeconds: nightMarket, BonusStoreOffers: [
+        {Offer: {OfferID: SKIN, Cost: {[VP]: 1775}}, DiscountPercent: 40, DiscountCosts: {[VP]: 1065}}]};
+    answer.body.FeaturedBundle.Bundles = bundles.map(([uuid, seconds]) => ({DataAssetID: uuid, DurationRemainingInSeconds: seconds,
+        Items: [{Item: {ItemTypeID: SKIN_TYPE, ItemID: SKIN_2, Amount: 1}, BasePrice: 1775, DiscountedPrice: 1000}]}));
+    return answer;
+};
+
+test("an alert for a weapon tells about each of its skins, and has one button", async () => {
+    withThemes();
+    addUser(account("p1", {alerts: [{uuid: WEAPON, channel_id: "c1"}]}));
+    riotAccepts();
+    riot["/store/v3/storefront/"] = () => shop(SKIN, "unknown", SKIN_2);
+    await checkAlerts();
+    assert.equal(sent.length, 1);
+    assert.deepEqual(sent[0].message.embeds.slice(1).map(({title}) => title), ["Test skin", "Test skin"]);
+    const buttons = sent[0].message.components[0].toJSON().components;
+    assert.deepEqual(buttons.map(({custom_id, label}) => [custom_id, label]), [[`removealert/${WEAPON}/1/p1`, "Test skin (all skins)"]]);
+});
+
+test("a collection split in parts is one, and an alert for a skin goes before the one for its group", async () => {
+    withThemes();
+    const weapons = riot["/v1/weapons"]().body;
+    weapons.data[0].skins[1].themeUuid = "theme2";
+    riot["/v1/weapons"] = () => ({body: weapons});
+    addUser(account("p1", {alerts: [{uuid: "theme:theme", channel_id: "c1"}, {uuid: SKIN, channel_id: "c2"}]}));
+    riotAccepts();
+    riot["/store/v3/storefront/"] = () => shop(SKIN, SKIN_2);
+    await checkAlerts();
+    assert.deepEqual(sent.map(({id, message}) => [id, message.components[0].toJSON().components[0].custom_id]).sort(),
+        [["c1", "removealert/theme:theme/1/p1"], ["c2", `removealert/${SKIN}/1/p1`]]);
+});
+
+test("the Night Market and each bundle are only told once", async () => {
+    addUser(account("p1", {alerts: [{uuid: SKIN, channel_id: "c1"}, {uuid: SKIN_2, channel_id: "c1"}]}));
+    riotAccepts();
+    riot["/store/v3/storefront/"] = withOthers(20 * DAY / 1000, [["b1", 3 * DAY / 1000]]);
+    await checkAlerts();
+    assert.equal(sent.length, 1);
+    assert.match(sent[0].message.embeds[1].description, /1065 ~~1775~~ \(-40%\)\nIn your Night Market/);
+    assert.match(sent[0].message.embeds[2].description, /1775\nIn the \*\*/); // only the whole bundle has the discount
+
+    now += DAY;
+    riot["/store/v3/storefront/"] = withOthers(19 * DAY / 1000, [["b1", 2 * DAY / 1000]]);
+    await checkAlerts();
+    assert.equal(sent.length, 1);
+
+    now += DAY;
+    riot["/store/v3/storefront/"] = withOthers(18 * DAY / 1000, [["b1", DAY / 1000], ["b2", 9 * DAY / 1000]]);
+    await checkAlerts();
+    assert.equal(sent.length, 2);
+    assert.equal(sent[1].message.embeds.length, 2);
+
+    now += 30 * DAY;
+    riot["/store/v3/storefront/"] = () => shop("unwanted");
+    await checkAlerts();
+    assert.deepEqual(saved().checks.told, {}); // it doesn't grow forever
+});
+
+test("a Night Market that couldn't be told is told in the next check", async t => {
+    addUser(account());
+    riotAccepts();
+    riot["/store/v3/storefront/"] = withOthers(DAY / 1000, []);
+    t.mock.method(client.channels, "fetch", async id => ({id, send: async () => { throw new Error("down"); }}));
+    t.mock.method(client.users, "fetch", async () => { throw new Error("down"); });
+    await checkAlerts();
+    assert.equal(saved().checks.told, undefined);
+    t.mock.method(client.channels, "fetch", async id => ({id, send: async message => sent.push({id, message})}));
+    now += 15 * 60 * 1000;
+    await checkAlerts();
+    assert.equal(sent.length, 1);
+});
+
+test("without the list of skins, an alert for a group waits, and the others are sent once", async () => {
+    withThemes();
+    addUser(account("p1", {alerts: [{uuid: SKIN, channel_id: "c1"}, {uuid: WEAPON, channel_id: "c1"}]}));
+    riotAccepts();
+    riot["/store/v3/storefront/"] = () => shop(SKIN, SKIN_2);
+    const weapons = riot["/v1/weapons"];
+    riot["/v1/weapons"] = () => null;
+    await checkAlerts();
+    assert.equal(sent.length, 1);
+    assert.ok(!saved().checks.shopExpires);
+
+    now += 15 * 60 * 1000;
+    riot["/v1/weapons"] = weapons;
+    await checkAlerts();
+    assert.equal(sent.length, 2);
+    assert.match(JSON.stringify(sent[1].message.components[0].toJSON()), /removealert\/weapon:weapon/);
+    assert.ok(saved().checks.shopExpires);
+
+    now += 15 * 60 * 1000;
+    await checkAlerts();
+    assert.equal(sent.length, 2);
+});
+
+test("the list of skins from an old version is downloaded again, and the prices are kept", async () => {
+    withThemes();
+    await getSkin(SKIN);
+    addPrices([{OfferID: SKIN, Cost: {[VP]: 1775}}]);
+    const file = JSON.parse(fs.readFileSync("data/skins.json", "utf-8"));
+    delete file.themes;
+    for(const skin of Object.values(file.skins)) delete skin?.themeUuid;
+    fs.writeFileSync("data/skins.json", JSON.stringify(file));
+    clearCache();
+    assert.equal((await getSkinGroup(WEAPON)).skins.size, 2);
+    assert.equal((await getSkinGroup("theme:theme")).skins.size, 2);
+    assert.equal((await getSkin(SKIN)).price, 1775);
 });

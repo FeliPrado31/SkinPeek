@@ -91,7 +91,7 @@ export const addUser = (user) => {
                 user.lastFetchedData = oldUser.lastFetchedData;
                 user.lastNoticeSeen = oldUser.lastNoticeSeen;
                 user.lastSawEasterEgg = oldUser.lastSawEasterEgg;
-                user.checks = {shopExpires: oldUser.checks?.shopExpires, undelivered: oldUser.checks?.undelivered, ...user.checks};
+                user.checks = {shopExpires: oldUser.checks?.shopExpires, undelivered: oldUser.checks?.undelivered, told: oldUser.checks?.told, ...user.checks};
 
                 foundDuplicate = true;
             }

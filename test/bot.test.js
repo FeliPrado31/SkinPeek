@@ -153,7 +153,7 @@ test("skin alerts and the daily shop are sent on schedule", async () => {
     json.settings.dailyShop = ids.channel;
     writeFileAtomic(file, JSON.stringify(json));
 
-    await waitFor(() => discord.sent.length >= 2, "the scheduled messages");
+    await waitFor(() => discord.sent.some(isV2), "the scheduled messages");
     const daily = discord.sent.find(isV2), alert = discord.sent.find(message => !isV2(message));
     assert.match(textOf(daily), /Skin 1 MX|Skin 1/);
     assert.deepEqual(daily.allowed_mentions, {users: [ids.user]});
@@ -162,6 +162,13 @@ test("skin alerts and the daily shop are sent on schedule", async () => {
     assert.match(alert.embeds[0].description, /Skin 1/);
     assert.match(alert.embeds[0].description, /1775/);
     assert.doesNotMatch(alert.embeds[0].description, /<@/); // the ping is already above the box
+
+    // it's also in the Night Market and in the three bundles
+    const other = discord.sent.filter(message => !isV2(message))[1];
+    assert.match(other.embeds[0].description, /está a la venta/);
+    assert.match(other.embeds[1].description, /1242 ~~1775~~ \(-30%\)\nEn tu Mercado Nocturno/);
+    assert.match(other.embeds[2].description, /1775\nEn el paquete \*\*Bundle 30 MX\*\*/);
+    assert.equal(other.components[0].components.length, 1);
 });
 
 test("commands and emojis are only uploaded once", async () => {
@@ -283,6 +290,40 @@ test("/alert only offers the skins with the word that was typed", async () => {
     assert.deepEqual(options.map(({label}) => label).sort(), ["Oni Ghost MX (Oni Ghost)", "Oni Vandal MX (Oni Vandal)"]);
 });
 
+test("/alert can be for a weapon or a collection", async () => {
+    const suggest = async value => (await discord.interact(InteractionType.ApplicationCommandAutocomplete, {
+        id: "1", name: "alert", type: 1, options: [{name: "skin", type: 3, value, focused: true}]
+    }, {isDone: i => i.choices})).choices;
+    const collection = {name: "Origin MX / Origin (toda la colección)", value: "theme:00000000-0000-4000-8000-000000000061"};
+    const weapon = {name: "Vandal MX / Vandal (todas las skins)", value: "weapon:9c82e19d-4575-0200-1a81-3eacf00cf872"};
+    assert.deepEqual(await suggest("orig"), [collection]);
+    assert.deepEqual((await suggest("vandal"))[0], weapon);
+    assert.deepEqual((await suggest(""))[0], weapon); // so that they know that they can
+
+    const original = readUser();
+    const user = {id: ids.user, username: "tester", discriminator: "0"};
+    const asSource = (message, name) => ({...message, interaction: {id: "1", type: 2, name, user}, interaction_metadata: {id: "1", type: 2, user, authorizing_integration_owners: {}}});
+
+    // typed without choosing a suggestion
+    const {message: question} = await discord.command("alert", [{name: "skin", type: 3, value: "vandal"}]);
+    const menu = flatten(question.components).find(c => c.options);
+    assert.deepEqual(menu.options.map(({value}) => value).slice(0, 2), [weapon.value, "skin-00000000-0000-4000-8000-000000000007"]);
+    await discord.select(asSource(question, "alert"), menu.custom_id, weapon.value);
+
+    const {message} = await discord.command("alert", [{name: "skin", type: 3, value: collection.value}]);
+    assert.match(message.embeds[0].description, /Origin MX \(toda la colección\)[^]*cada vez[^]*Una vez al día[^]*Skin 2 MX[^]*En tu tienda diaria/);
+    const {message: repeated} = await discord.command("alert", [{name: "skin", type: 3, value: collection.value}]);
+    assert.match(repeated.embeds[0].description, /Ya tienes una alerta para \*\*Origin MX/);
+
+    const {message: list} = await discord.command("alerts");
+    const names = list.embeds[0].fields.map(({name, value}) => `${name} ${value}`);
+    assert.match(names.join(), /Vandal MX \(todas las skins\) Skins: 10[^]*Origin MX \(toda la colección\) Skins: 10/);
+    const {message: removed} = await discord.click(asSource(list, "alerts"), buttonId(list, `removealert/${weapon.value}`), i => i.message);
+    assert.match(removed.embeds[0].description, /Quité la alerta de \*\*Vandal MX/);
+    assert.deepEqual(readUser().accounts[0].alerts.map(({uuid}) => uuid).slice(-1), [collection.value]);
+    writeFileAtomic(userFile(), JSON.stringify(original));
+});
+
 test("/settings view is private", async () => {
     const {message} = await discord.command("settings", [{name: "view", type: 1}]);
     assert.ok(message.flags & MessageFlags.Ephemeral);
@@ -325,7 +366,7 @@ test("/logout keeps alerts and settings until the user signs back in", async () 
 
 test("/alert and automatic buttons remove from the original account after switching", async () => {
     const {message} = await discord.command("alert", [{name: "skin", type: 3, value: "Skin 2 MX"}]);
-    assert.match(message.embeds[0].description, /Está en tu tienda ahora mismo/);
+    assert.match(message.embeds[0].description, /ahora mismo[^]*En tu tienda diaria[^]*En tu Mercado Nocturno[^]*En el paquete/);
     const automatic = discord.sent.find(item => buttonId(item, "removealert/"));
     const json = readUser();
     json.accounts.push({...json.accounts[0], puuid: "second-puuid", username: "Second", auth: null});

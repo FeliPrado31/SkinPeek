@@ -31,6 +31,7 @@ import {
     botInfoEmbed,
     ownerMessageEmbed,
     alertsPageEmbed,
+    MAX_FOUND,
     statsForSkinEmbed,
     allStatsEmbed,
     accountsListEmbed,
@@ -43,8 +44,9 @@ import {
     renderCompetitiveMatchHistory
 } from "./embed.js";
 import { authUser, getUser, getUserList, getRegion, getUserInfo } from "../valorant/auth.js";
-import { getBalance } from "../valorant/shop.js";
+import { getBalance, getShopCache } from "../valorant/shop.js";
 import { getSkin, fetchData, searchSkin, searchBundle, getBundle, clearCache } from "../valorant/cache.js";
+import { alertItemName, getAlertItem, groupName, isGroup, searchGroups } from "../valorant/skinGroups.js";
 import {
     addAlert,
     alertExists,
@@ -53,6 +55,7 @@ import {
     checkAlerts,
     fetchAlerts,
     filteredAlertsForUser,
+    findOnSale,
     removeAlert,
     tellUndelivered,
     testAlerts
@@ -69,7 +72,6 @@ import {
     defer,
     fetchChannel, fetchMaintenances, getProxyManager, initProxyManager,
     removeAlertActionRow,
-    skinNameAndEmoji,
     unknownItem,
     WeaponTypeUuid,
     WeaponType,
@@ -884,11 +886,14 @@ client.on(Events.InteractionCreate, async (interaction) => {
                     if (failure) return await answer(interaction, failure);
 
                     const searchQuery = interaction.options.get("skin").value
-                    const searchResults = withWords(await searchSkin(searchQuery, interaction, 25), searchQuery, interaction);
+                    // a suggestion for a weapon or a collection has its uuid
+                    const chosenGroup = isGroup(searchQuery) && await getAlertItem(searchQuery);
+                    const found = !chosenGroup && await searchAlertItems(searchQuery, interaction, 5);
+                    const searchResults = chosenGroup ? [{ obj: chosenGroup }] : [...found.groups.map(obj => ({ obj })), ...found.skins].slice(0, 25);
 
                     // filter out results for which the user already has an alert set up
                     const filteredResults = searchResults.filter(result => !alertExists(interaction.user.id, result.obj.uuid, valorantUser.puuid));
-                    const exactMatch = searchResults.find(result => hasName(result.obj, searchQuery, interaction));
+                    const exactMatch = chosenGroup ? searchResults[0] : searchResults.find(({ obj }) => !obj.type && hasName(obj, searchQuery, interaction));
 
                     if (filteredResults.length === 0 || exactMatch && !filteredResults.includes(exactMatch)) {
                         if (searchResults.length === 0) return await answer(interaction, {
@@ -898,30 +903,24 @@ client.on(Events.InteractionCreate, async (interaction) => {
                         const skin = (exactMatch || searchResults[0]).obj;
                         const otherAlert = alertExists(interaction.user.id, skin.uuid, valorantUser.puuid);
                         return await answer(interaction, {
-                            embeds: [basicEmbed(s(interaction).error.DUPLICATE_ALERT.f({ s: await skinNameAndEmoji(skin, interaction.channel, interaction), c: otherAlert.channel_id }))],
+                            embeds: [basicEmbed(s(interaction).error.DUPLICATE_ALERT.f({ s: await alertItemName(skin, interaction.channel, interaction), c: otherAlert.channel_id }))],
                             components: [removeAlertActionRow(interaction.user.id, skin.uuid, s(interaction).info.REMOVE_ALERT_BUTTON, valorantUser?.puuid)],
                             flags: MessageFlags.Ephemeral
                         });
                     } else if (filteredResults.length === 1 || exactMatch) {
                         const skin = (exactMatch || filteredResults[0]).obj;
 
-                        const added = addAlert(interaction.user.id, {
-                            uuid: skin.uuid,
-                            channel_id: interaction.channelId
-                        }, valorantUser.puuid);
-                        if (!added) return await answer(interaction, accountGone(interaction));
+                        const message = await createAlert(interaction, skin, valorantUser.puuid);
+                        if (!message) return await answer(interaction, accountGone(interaction));
 
-                        await answer(interaction, {
-                            embeds: [await skinChosenEmbed(interaction, skin, valorantUser.puuid)],
-                            components: [removeAlertActionRow(interaction.user.id, skin.uuid, s(interaction).info.REMOVE_ALERT_BUTTON, valorantUser?.puuid)],
-                        });
+                        await answer(interaction, message);
                         return await warnIfNotSaved(interaction);
                     } else {
                         const row = new ActionRowBuilder();
                         const options = filteredResults.splice(0, 25).map(result => {
                             return {
-                                label: bothNames(result.obj.names, interaction).slice(0, 100),
-                                value: `skin-${result.obj.uuid}`
+                                label: (result.obj.type ? groupName(result.obj, interaction, true) : bothNames(result.obj.names, interaction)).slice(0, 100),
+                                value: result.obj.type ? result.obj.uuid : `skin-${result.obj.uuid}`
                             }
                         });
                         row.addComponents(new StringSelectMenuBuilder().setCustomId(`skin-select/${accountKey(interaction.user.id, valorantUser.puuid)}`).setPlaceholder(s(interaction).info.ALERT_CHOICE_PLACEHOLDER).addOptions(options));
@@ -1287,29 +1286,22 @@ client.on(Events.InteractionCreate, async (interaction) => {
                         });
                     }
 
-                    const chosenSkin = interaction.values[0].substr(5);
-                    const skin = await getSkin(chosenSkin);
+                    const chosenSkin = interaction.values[0].replace(/^skin-/, "");
+                    const skin = await getAlertItem(chosenSkin);
                     if (!skin) return await interaction.reply({ embeds: [basicEmbed(s(interaction).error.SKIN_NOT_FOUND)], flags: MessageFlags.Ephemeral });
 
                     const puuid = menuAccount ? getAccountOfButton(interaction.user.id, menuAccount)?.puuid || menuAccount : valorantUser?.puuid;
                     const otherAlert = alertExists(interaction.user.id, chosenSkin, puuid);
                     if (otherAlert) return await interaction.reply({
-                        embeds: [basicEmbed(s(interaction).error.DUPLICATE_ALERT.f({ s: await skinNameAndEmoji(skin, interaction.channel, interaction), c: otherAlert.channel_id }))],
+                        embeds: [basicEmbed(s(interaction).error.DUPLICATE_ALERT.f({ s: await alertItemName(skin, interaction.channel, interaction), c: otherAlert.channel_id }))],
                         components: [removeAlertActionRow(interaction.user.id, otherAlert.uuid, s(interaction).info.REMOVE_ALERT_BUTTON, puuid)],
                         flags: MessageFlags.Ephemeral
                     });
 
-                    const added = addAlert(interaction.user.id, {
-                        id: interaction.user.id,
-                        uuid: chosenSkin,
-                        channel_id: interaction.channelId
-                    }, puuid);
-                    if (!added) return await interaction.reply({ ...accountGone(interaction), flags: MessageFlags.Ephemeral });
+                    const message = await createAlert(interaction, skin, puuid);
+                    if (!message) return await interaction.reply({ ...accountGone(interaction), flags: MessageFlags.Ephemeral });
 
-                    await interaction.update({
-                        embeds: [await skinChosenEmbed(interaction, skin, puuid)],
-                        components: [removeAlertActionRow(interaction.user.id, chosenSkin, s(interaction).info.REMOVE_ALERT_BUTTON, puuid)]
-                    });
+                    await interaction.update(message);
                     await warnIfNotSaved(interaction);
 
                     break;
@@ -1420,11 +1412,11 @@ client.on(Events.InteractionCreate, async (interaction) => {
 
                 const success = removeAlert(id, uuid, prefix);
                 if (success) {
-                    const skin = await getSkin(uuid);
+                    const skin = await getAlertItem(uuid);
 
                     const channel = interaction.channel || await fetchChannel(interaction.channelId);
                     await answer(interaction, {
-                        embeds: [basicEmbed(s(interaction).info.ALERT_REMOVED.f({ s: await skinNameAndEmoji(skin, channel, interaction) }))],
+                        embeds: [basicEmbed(s(interaction).info.ALERT_REMOVED.f({ s: await alertItemName(skin, channel, interaction) }))],
                         flags: MessageFlags.Ephemeral
                     });
                     await warnIfNotSaved(interaction);
@@ -1639,7 +1631,15 @@ client.on(Events.InteractionCreate, async (interaction) => {
     } else if (interaction.isAutocomplete()) {
         try {
             // console.log("Received autocomplete interaction from " + interaction.user.tag);
-            if (interaction.commandName === "alert" || interaction.commandName === "stats") {
+            if (interaction.commandName === "alert") {
+                const focusedValue = interaction.options.getFocused();
+                const { groups, skins } = await searchAlertItems(focusedValue, interaction, focusedValue ? 3 : 5);
+
+                await interaction.respond([
+                    ...groups.map(group => ({ name: groupName(group, interaction, true).slice(0, 100), value: group.uuid })),
+                    ...nameChoices(skins, interaction)
+                ]);
+            } else if (interaction.commandName === "stats") {
                 const focusedValue = interaction.options.getFocused();
                 const searchResults = await searchSkin(focusedValue, interaction, 25);
 
@@ -1681,6 +1681,27 @@ client.on(Events.InteractionCreate, async (interaction) => {
         }
     }
 });
+
+// what someone can have an alert for. if only the name of a weapon or a collection has those words, the skins that look a bit like them aren't offered
+const searchAlertItems = async (query, interaction, maxGroups) => {
+    const groups = await searchGroups(query, interaction, maxGroups);
+    const results = await searchSkin(query, interaction, 25), skins = withWords(results, query, interaction);
+    return { groups, skins: groups.length && query.trim() && skins === results ? [] : skins };
+}
+
+// saves an alert for a skin or a group of skins, and returns the answer. null if the account was deleted in the meantime
+const createAlert = async (interaction, item, puuid) => {
+    const id = interaction.user.id;
+    const alert = { uuid: item.uuid, channel_id: interaction.channelId };
+    const shop = getAccountWithPuuid(id, puuid)?.auth && getShopCache(puuid);
+    const finds = shop ? await findOnSale([alert], { ...shop.offers, nightMarket: shop.night_market, bundles: shop.bundles }) : [];
+    if (!addAlert(id, alert, puuid, finds.slice(0, MAX_FOUND))) return null; // the next check tells about the rest
+
+    return {
+        embeds: [await skinChosenEmbed(interaction, item, finds)],
+        components: [removeAlertActionRow(id, item.uuid, s(interaction).info.REMOVE_ALERT_BUTTON, puuid)]
+    };
+}
 
 // whether that is the name of a skin or a bundle, in English or in the language of the user
 const hasName = ({ names }, name, interaction) => [l(names, interaction), names[DEFAULT_VALORANT_LANG]]

@@ -14,12 +14,12 @@ const DAY = 24 * 60 * 60 * 1000;
 let gameVersion = null;
 let loadedFromDisk = false;
 
-let weapons, skins, rarities, buddies, sprays, cards, titles, flexes, bundles, battlepass;
+let weapons, skins, themes, rarities, buddies, sprays, cards, titles, flexes, bundles, battlepass;
 let prices = { timestamp: null };
 let pricesRetryAfter = 0; // don't call the offers endpoint again before this time if it failed
 
 export const clearCache = () => {
-    weapons = skins = rarities = buddies = sprays = cards = titles = flexes = bundles = battlepass = null;
+    weapons = skins = themes = rarities = buddies = sprays = cards = titles = flexes = bundles = battlepass = null;
     prices = { timestamp: null };
     pricesRetryAfter = 0;
     gameVersion = null;
@@ -40,6 +40,10 @@ export const loadSkinsJSON = async (filename = "data/skins.json") => {
 
     weapons = jsonData.weapons;
     skins = jsonData.skins;
+    themes = jsonData.themes;
+    // files from before alerts for collections don't say the collection of each skin, so that list is downloaded again.
+    // the format stays the same, because changing it would also delete the prices that were seen in shops
+    if (skins && Object.values(skins).some(skin => skin?.uuid && skin.themeUuid === undefined)) skins.version = null;
     prices = jsonData.prices || { timestamp: null };
     rarities = jsonData.rarities;
     bundles = jsonData.bundles;
@@ -54,7 +58,7 @@ export const loadSkinsJSON = async (filename = "data/skins.json") => {
 export const saveSkinsJSON = (filename = "data/skins.json") => {
     try {
         fs.mkdirSync("data", { recursive: true });
-        writeFileAtomic(filename, JSON.stringify({ formatVersion, gameVersion, weapons, skins, prices, bundles, rarities, buddies, sprays, cards, titles, flexes, battlepass }));
+        writeFileAtomic(filename, JSON.stringify({ formatVersion, gameVersion, weapons, skins, themes, prices, bundles, rarities, buddies, sprays, cards, titles, flexes, battlepass }));
     } catch (e) { // everything is still in memory
         console.error(`Could not save ${filename}!`, e);
     }
@@ -83,6 +87,7 @@ const download = (name, load, hadData) => {
 
 const lists = {
     skins: { get: () => skins, load: version => getSkinList(version) },
+    themes: { get: () => themes, load: version => getThemes(version) },
     bundles: { get: () => bundles, load: version => getBundleList(version) },
     rarities: { get: () => rarities, load: version => getRarities(version), isEnabled: () => config.fetchSkinRarities },
     buddies: { get: () => buddies, load: version => getBuddies(version) },
@@ -174,6 +179,7 @@ export const getSkinList = async (gameVersion) => {
                 uuid: levelOne.uuid,
                 skinUuid: skin.uuid,
                 weapon: weapon.uuid,
+                themeUuid: skin.themeUuid || null,
                 names: skin.displayName,
                 icon: icon || null,
                 rarity: skin.contentTierUuid,
@@ -186,6 +192,24 @@ export const getSkinList = async (gameVersion) => {
 
     weapons = newWeapons;
     skins = createList(gameVersion, newSkins);
+}
+
+// the collections
+const getThemes = async (gameVersion) => {
+    console.log("Fetching skin collections list...");
+
+    const data = await fetchList("themes?language=all", gameVersion);
+    themes = createList(gameVersion, data.filter(theme => theme.displayName).map(theme => ({
+        uuid: theme.uuid,
+        names: theme.displayName
+    })));
+}
+
+// what is needed to know the skins of each weapon and collection, or null if something is missing
+export const getSkinGroupData = async () => {
+    await fetchData(["skins", "themes", "battlepass"]);
+    if (!skins?.version || !weapons || !themes) return null;
+    return { skins, weapons, themes, battlepass };
 }
 
 const getPrices = async (gameVersion, id = null) => {
