@@ -723,6 +723,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
     }
 
     if (interaction.isCommand()) {
+        let openedForm = false;
         try {
             console.log(`${interaction.user.tag} used /${interaction.commandName}`);
             switch (userContextCommands[interaction.commandName] || interaction.commandName) {
@@ -998,7 +999,8 @@ client.on(Events.InteractionCreate, async (interaction) => {
                 }
                 case "cookies": {
                     const cookies = interaction.options.get("cookies")?.value;
-                    if (!cookies) return await interaction.showModal(cookiesModal(interaction));
+                    openedForm = !cookies;
+                    if (openedForm) return await interaction.showModal(cookiesModal(interaction));
 
                     await loginWithCookies(interaction, cookies);
 
@@ -1264,7 +1266,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
         } catch (e) {
             await handleError(e, interaction);
         } finally {
-            await tellUndelivered(interaction);
+            if (!openedForm) await tellUndelivered(interaction); // there is no answer to follow
         }
     } else if (interaction.isStringSelectMenu()) {
         try {

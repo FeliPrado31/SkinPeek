@@ -274,6 +274,8 @@ test("someone who didn't get a message is told after their next command, once", 
     const json = readUser();
     json.accounts[0].checks = {...json.accounts[0].checks, undelivered: [{at: Date.now(), skins: ["00000000-0000-4000-8000-000000000001"]}]};
     writeFileAtomic(userFile(), JSON.stringify(json));
+    await discord.command("cookies"); // it only opens a form, so it can't be said there
+    assert.ok(readUser().accounts[0].checks.undelivered);
     const {followUps} = await discord.command("info");
     await waitFor(() => followUps.length, "the notice");
     assert.equal(followUps.length, 1);
