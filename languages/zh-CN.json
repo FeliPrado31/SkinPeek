@@ -30,7 +30,7 @@
     "OTHER_COLLECTION_DISABLED": "**{u} 未向其他人公开收藏。**",
     "OTHER_PROFILE_DISABLED": "**{u} 未向其他人公开个人资料。**",
     "STATS_DISABLED": "**这个机器人关闭了商店统计。**",
-    "EMPTY_STATS": "**还没有商店统计。**先使用 `/shop` 试试吧。",
+    "EMPTY_STATS": "**还没有商店统计。**等我查看下一个商店后，就会有第一批数据。",
     "NO_STATS_FOR_SKIN": "过去 {d} 天里，**我没有在任何商店见过这款皮肤。**",
     "NOT_UR_MESSAGE_STATS": "**这不是你的消息。**使用 `/stats` 查看皮肤的统计。",
     "NOT_UR_MESSAGE_BUNDLE": "**这不是你的消息。**使用 `/bundle` 搜索套装。",
@@ -168,7 +168,8 @@
     "PRICE_UNKNOWN_WHY": "Riot 不再提供所有皮肤的价格。等这款皮肤出现在我查看的商店里，我就会在这里显示价格。",
     "UNDELIVERED": "**⚠ 有一条消息我没能发给你** (<t:{t}:R>)\n我无法在你选择的频道发言，也无法给你发私信。为了不错过下一条，请在 Discord 设置中允许私信，或请管理员允许我在那个频道发言。",
     "UNDELIVERED_SKINS": "消息与你商店里的这些皮肤有关：{s}",
-    "INFO_STATUS_OK": "一切正常！"
+    "INFO_STATUS_OK": "一切正常！",
+    "BUNDLE_ON_SALE": "正在出售"
   },
   "battlepass": {
     "UNAVAILABLE": "**我现在看不到你的战斗通行证。**请在当前这一幕打一局再试。如果上一幕刚刚结束，请等新的一幕开始。",

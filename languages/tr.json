@@ -30,7 +30,7 @@
     "OTHER_COLLECTION_DISABLED": "**{u}, koleksiyonunu başkalarına göstermiyor.**",
     "OTHER_PROFILE_DISABLED": "**{u}, profilini başkalarına göstermiyor.**",
     "STATS_DISABLED": "**Mağaza istatistikleri bu botta kapalı.**",
-    "EMPTY_STATS": "**Henüz mağaza istatistiği yok.** Başlamak için `/shop` kullan.",
+    "EMPTY_STATS": "**Henüz mağaza istatistiği yok.** İlk istatistikler, kontrol edeceğim bir sonraki mağazayla görünecek.",
     "NO_STATS_FOR_SKIN": "Son {d} günde **bu kaplamayı hiçbir mağazada görmedim**.",
     "NOT_UR_MESSAGE_STATS": "**Bu mesaj senin değil.** Kaplama istatistiklerini görmek için `/stats` kullan.",
     "NOT_UR_MESSAGE_BUNDLE": "**Bu mesaj senin değil.** Paket aramak için `/bundle` kullan.",
@@ -168,7 +168,8 @@
     "PRICE_UNKNOWN_WHY": "Riot artık her kaplamanın fiyatını vermiyor. Kaplama, kontrol ettiğim bir mağazaya gelince fiyatını burada göstereceğim.",
     "UNDELIVERED": "**⚠ Sana gönderemediğim bir mesaj var** (<t:{t}:R>)\nSeçtiğin kanala yazamıyorum ve sana özel mesaj da gönderemiyorum. Bir sonrakini kaçırmamak için Discord ayarlarından direkt mesajlara izin ver ya da bir yöneticiden o kanala yazmama izin vermesini iste.",
     "UNDELIVERED_SKINS": "Mağazandaki şu kaplamalarla ilgiliydi: {s}",
-    "INFO_STATUS_OK": "Her şey çalışıyor!"
+    "INFO_STATUS_OK": "Her şey çalışıyor!",
+    "BUNDLE_ON_SALE": "şu an satışta"
   },
   "battlepass": {
     "UNAVAILABLE": "**Şu anda sana ait bir savaş bileti göremiyorum.** Bu kısımda bir maç oyna ve tekrar dene. Bir kısım yeni bittiyse sonrakini bekle.",

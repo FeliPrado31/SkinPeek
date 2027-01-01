@@ -30,7 +30,7 @@
     "OTHER_COLLECTION_DISABLED": "**{u} doesn't let other people see their collection.**",
     "OTHER_PROFILE_DISABLED": "**{u} doesn't let other people see their profile.**",
     "STATS_DISABLED": "**Shop stats are turned off on this bot.**",
-    "EMPTY_STATS": "**There are no shop stats yet.** Use `/shop` to get started.",
+    "EMPTY_STATS": "**There are no shop stats yet.** The first ones will appear with the next shop I check.",
     "NO_STATS_FOR_SKIN": "**I haven't seen that skin in any shop** in the past {d} days.",
     "NOT_UR_MESSAGE_STATS": "**That's not your message.** Use `/stats` to see the stats of the skins.",
     "NOT_UR_MESSAGE_BUNDLE": "**That's not your message.** Use `/bundle` to search for bundles.",
@@ -168,7 +168,8 @@
     "PRICE_UNKNOWN_WHY": "Riot no longer gives the price of every skin. I'll show it here once the skin is in a shop I check.",
     "UNDELIVERED": "**⚠ There is a message I couldn't send you** (<t:{t}:R>)\nI can't write in the channel you chose, or send you a DM. So you don't miss the next one, allow direct messages in your Discord settings, or ask an admin to let me write in that channel.",
     "UNDELIVERED_SKINS": "It was about these skins in your shop: {s}",
-    "INFO_STATUS_OK": "Everything is working!"
+    "INFO_STATUS_OK": "Everything is working!",
+    "BUNDLE_ON_SALE": "on sale now"
   },
   "battlepass": {
     "UNAVAILABLE": "**I can't see a battlepass for you right now.** Play a game in this act and try again. If an act just ended, wait for the new one.",

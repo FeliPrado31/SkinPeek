@@ -82,7 +82,7 @@ import { checkAbuse, interactionKind } from "../misc/abuse.js";
 import config, { defaultConfig, envName, isFromEnv, loadConfig, saveConfig, secretSettings } from "../misc/config.js";
 import { flushUserStore, isUserSaved } from "../misc/userStore.js";
 import { localError, localLog, sendConsoleOutput } from "../misc/logger.js";
-import { discordLanguages, DEFAULT_VALORANT_LANG, l, s } from "../misc/languages.js";
+import { discordLanguages, DEFAULT_VALORANT_LANG, l, s, valorantLanguage } from "../misc/languages.js";
 import {
     logoutUser,
     deleteUser,
@@ -786,7 +786,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
                     if (chosenBundle?.uuid) return await replyWithComponents(interaction, await renderBundle(chosenBundle, interaction, emoji));
 
                     const searchQuery = interaction.options.get("bundle").value.replace(/collection|bundle/gi, "").trim();
-                    const searchResults = await searchBundle(searchQuery, interaction, 25);
+                    const searchResults = withWords(await searchBundle(searchQuery, interaction, 25), searchQuery, interaction);
 
                     // if the name matches exactly, and there is only one with that name
                     const exactMatches = searchResults.filter(r => hasName(r.obj, searchQuery, interaction));
@@ -804,8 +804,8 @@ client.on(Events.InteractionCreate, async (interaction) => {
                     } else {
                         const row = new ActionRowBuilder();
 
-                        const options = bundleNames(searchResults, interaction).map(({ uuid, name, details }) => ({
-                            label: name.slice(0, 100),
+                        const options = bundleNames(onSaleFirst(searchResults), interaction).map(({ uuid, name, details, mark }) => ({
+                            label: withMark(name, mark),
                             value: `bundle-${uuid}`,
                             ...(details && { description: details.slice(0, 100) })
                         }));
@@ -884,7 +884,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
                     if (failure) return await answer(interaction, failure);
 
                     const searchQuery = interaction.options.get("skin").value
-                    const searchResults = await searchSkin(searchQuery, interaction, 25);
+                    const searchResults = withWords(await searchSkin(searchQuery, interaction, 25), searchQuery, interaction);
 
                     // filter out results for which the user already has an alert set up
                     const filteredResults = searchResults.filter(result => !alertExists(interaction.user.id, result.obj.uuid, valorantUser.puuid));
@@ -920,7 +920,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
                         const row = new ActionRowBuilder();
                         const options = filteredResults.splice(0, 25).map(result => {
                             return {
-                                label: l(result.obj.names, interaction).slice(0, 100),
+                                label: bothNames(result.obj.names, interaction).slice(0, 100),
                                 value: `skin-${result.obj.uuid}`
                             }
                         });
@@ -1649,8 +1649,8 @@ client.on(Events.InteractionCreate, async (interaction) => {
                 const focusedValue = interaction.options.getFocused();
                 const searchResults = await searchBundle(focusedValue, interaction, 25);
 
-                await interaction.respond(bundleNames(withWords(searchResults, focusedValue, interaction).slice(0, 10), interaction).map(({ uuid, name, details, repeated }) =>
-                    ({ name: (repeated && details ? `${name} - ${details}` : name).slice(0, 100), value: uuid })));
+                await interaction.respond(bundleNames(onSaleFirst(withWords(searchResults, focusedValue, interaction)).slice(0, 10), interaction).map(({ uuid, name, details, repeated, mark }) =>
+                    ({ name: withMark(repeated && details ? `${name} - ${details}` : name, mark), value: uuid })));
             } else if (["account", "forget", "logout"].includes(interaction.commandName)) {
                 const focusedValue = interaction.options.getFocused();
 
@@ -1692,12 +1692,21 @@ const bothNames = (names, interaction) => {
     return name === english ? name : `${name} (${english})`;
 }
 
-// the results that have everything that was typed, or all of them if none does
-const withWords = (results, query, interaction) => {
+// the results with words that start with everything that was typed ("oni" isn't in "Dracónico"), or that have it anywhere,
+// or all of them if none does. some languages don't separate words, so this only looks at the letters of those that do
+export const withWords = (results, query, interaction) => {
     const simplify = (text) => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
-    const words = simplify(query).split(/\s+/);
-    const exact = results.filter(({ obj }) => words.every(word => simplify(bothNames(obj.names, interaction)).includes(word)));
-    return exact.length ? exact : results;
+    const words = simplify(query).trim().split(/\s+/);
+    const starts = words.map(word => new RegExp(`(?<![\\p{Script=Latin}\\p{Script=Cyrillic}])${word.replace(/[\\^$.*+?()[\]{}|]/g, "\\$&")}`, "u"));
+    // like the search, this also looks at the language of the user if the bot only shows the names in English
+    const languages = [valorantLanguage(interaction), DEFAULT_VALORANT_LANG];
+    const named = results.map(result => ({ result, name: simplify(languages.map(language => result.obj.names[language]).join(" ")) }));
+
+    for (const matches of [name => starts.every(start => start.test(name)), name => words.every(word => name.includes(word))]) {
+        const found = named.filter(({ name }) => matches(name));
+        if (found.length) return found.map(({ result }) => result);
+    }
+    return results;
 }
 
 // suggestions while typing
@@ -1706,16 +1715,24 @@ const nameChoices = (results, interaction) => {
     return [...names].slice(0, 5).map(([value, name]) => ({ name: name.slice(0, 100), value: value.slice(0, 100) }));
 }
 
+const isOnSale = (bundle) => bundle.expires > Date.now() / 1000;
+const onSaleFirst = (results) => [...results].sort((a, b) => isOnSale(b.obj) - isOnSale(a.obj));
+
+// Discord allows 100 characters, and the mark has to fit
+const withMark = (name, mark) => name.slice(0, 100 - mark.length) + mark;
+
 // some bundles have the same name (e.g. Magepunk), so those have a number
 const bundleNames = (results, interaction) => {
     const names = results.map(({ obj }) => bothNames(obj.names, interaction));
-    return results.map(({ obj: { uuid, subNames, descriptions } }, i) => {
+    return results.map(({ obj }, i) => {
+        const { uuid, subNames, descriptions } = obj;
         const before = names.slice(0, i).filter(name => name === names[i]).length;
         return {
             uuid,
             name: before ? `${names[i].slice(0, 95)} ${before + 1}` : names[i],
             details: [subNames, descriptions].filter(Boolean).map(names => l(names, interaction)).filter(Boolean).join(" - "),
-            repeated: names.filter(name => name === names[i]).length > 1
+            repeated: names.filter(name => name === names[i]).length > 1,
+            mark: isOnSale(obj) ? ` - ${s(interaction).info.BUNDLE_ON_SALE}` : ""
         };
     });
 }

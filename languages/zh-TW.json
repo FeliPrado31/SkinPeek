@@ -30,7 +30,7 @@
     "OTHER_COLLECTION_DISABLED": "**{u} 沒有向其他人公開收藏。**",
     "OTHER_PROFILE_DISABLED": "**{u} 沒有向其他人公開個人檔案。**",
     "STATS_DISABLED": "**這個機器人關閉了商店統計。**",
-    "EMPTY_STATS": "**目前還沒有商店統計。**先用 `/shop` 試試看吧。",
+    "EMPTY_STATS": "**目前還沒有商店統計。**等我查看下一個商店後，就會有第一批資料。",
     "NO_STATS_FOR_SKIN": "過去 {d} 天，**我沒有在任何商店看過這個造型。**",
     "NOT_UR_MESSAGE_STATS": "**這不是你的訊息。**使用 `/stats` 查看造型的統計。",
     "NOT_UR_MESSAGE_BUNDLE": "**這不是你的訊息。**使用 `/bundle` 搜尋組合包。",
@@ -168,7 +168,8 @@
     "PRICE_UNKNOWN_WHY": "Riot 不再提供所有造型的價格。等這款造型出現在我查看的商店裡，我就會在這裡顯示價格。",
     "UNDELIVERED": "**⚠ 有一則訊息我沒能傳給你** (<t:{t}:R>)\n我無法在你選擇的頻道發言，也無法傳私訊給你。為了不錯過下一則，請在 Discord 設定中允許私人訊息，或請管理員允許我在那個頻道發言。",
     "UNDELIVERED_SKINS": "訊息與你商店裡的這些造型有關：{s}",
-    "INFO_STATUS_OK": "一切正常！"
+    "INFO_STATUS_OK": "一切正常！",
+    "BUNDLE_ON_SALE": "販售中"
   },
   "battlepass": {
     "UNAVAILABLE": "**我現在看不到你的戰鬥通行證。**請在目前這一章打一場再試一次。如果上一章才剛結束，請等新的一章開始。",

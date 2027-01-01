@@ -30,7 +30,7 @@
     "OTHER_COLLECTION_DISABLED": "**{u} não deixa outras pessoas verem sua coleção.**",
     "OTHER_PROFILE_DISABLED": "**{u} não deixa outras pessoas verem seu perfil.**",
     "STATS_DISABLED": "**As estatísticas das lojas estão desativadas neste bot.**",
-    "EMPTY_STATS": "**Ainda não há estatísticas das lojas.** Use `/shop` para começar.",
+    "EMPTY_STATS": "**Ainda não há estatísticas das lojas.** As primeiras vão aparecer com a próxima loja que eu conferir.",
     "NO_STATS_FOR_SKIN": "**Não vi essa skin em nenhuma loja** no período analisado (dias: {d}).",
     "NOT_UR_MESSAGE_STATS": "**Essa mensagem não é sua.** Use `/stats` para ver as estatísticas das skins.",
     "NOT_UR_MESSAGE_BUNDLE": "**Essa mensagem não é sua.** Use `/bundle` para procurar pacotes.",
@@ -168,7 +168,8 @@
     "PRICE_UNKNOWN_WHY": "A Riot não informa mais o preço de todas as skins. Vou mostrar aqui quando a skin aparecer em uma loja que eu confira.",
     "UNDELIVERED": "**⚠ Há uma mensagem que não consegui te enviar** (<t:{t}:R>)\nNão consigo escrever no canal que você escolheu nem te mandar uma mensagem privada. Para não perder a próxima, permita mensagens diretas nas configurações do Discord ou peça a um administrador que me deixe escrever naquele canal.",
     "UNDELIVERED_SKINS": "Era sobre estas skins da sua loja: {s}",
-    "INFO_STATUS_OK": "Tudo funcionando!"
+    "INFO_STATUS_OK": "Tudo funcionando!",
+    "BUNDLE_ON_SALE": "à venda agora"
   },
   "battlepass": {
     "UNAVAILABLE": "**Não encontrei um passe de batalha seu agora.** Jogue uma partida neste ato e tente de novo. Se um ato acabou de terminar, espere o próximo.",

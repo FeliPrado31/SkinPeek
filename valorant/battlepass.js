@@ -23,7 +23,7 @@ const getWeeklies = async () => {
             }
             weeklyData[mission.activationDate][mission.uuid] = {
                 title: mission.title,
-                xpGrant: mission.xpGrant,
+                xpGrant: mission.xpGrant || 0,
                 progressToComplete: mission.progressToComplete,
                 activationDate: mission.activationDate
             }
@@ -112,8 +112,8 @@ export const getBattlepassProgress = async (interaction, maxlevel, id=interactio
     if (!contract || !(season_left > 0)) return { success: false, unavailable: true };
 
     const contractData = {
-        progressionLevelReached: contract.ProgressionLevelReached,
-        progressionTowardsNextLevel: contract.ProgressionTowardsNextLevel,
+        progressionLevelReached: contract.ProgressionLevelReached || 0,
+        progressionTowardsNextLevel: contract.ProgressionTowardsNextLevel || 0,
         totalProgressionEarned: contract.ContractProgression?.TotalProgressionEarned || 0,
         missions: {
             missionArray: json.Missions || [],

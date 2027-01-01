@@ -364,7 +364,12 @@ export const tellUndelivered = async (interaction) => {
 
     try {
         const {info} = s(interaction), messages = taken.flatMap(({messages}) => messages).sort((a, b) => a.at - b.at);
-        const skins = await Promise.all(messages.flatMap(({at, skins}) => skins.map(uuid => ({at, uuid}))).slice(-20).map(async ({at, uuid}) =>
+        const lastDates = new Map(); // each skin once, with the last time
+        for(const {at, skins} of messages) for(const uuid of skins) {
+            lastDates.delete(uuid);
+            lastDates.set(uuid, at);
+        }
+        const skins = await Promise.all([...lastDates].slice(-20).map(async ([uuid, at]) =>
             `**${l((await getSkin(uuid) || unknownItem(interaction, uuid)).names, interaction)}** (<t:${Math.floor(at / 1000)}:d>)`));
         const text = info.UNDELIVERED.f({t: Math.floor(messages.at(-1).at / 1000)}) + (skins.length ? "\n" + info.UNDELIVERED_SKINS.f({s: skins.join(", ")}) : "");
         await interaction.followUp({embeds: [basicEmbed(text)], flags: MessageFlags.Ephemeral});

@@ -367,6 +367,30 @@ test("an alert that is added during the check isn't missed", async () => {
     assert.match(texts()[0], /Test skin/);
 });
 
+test("the first alert, added while the daily shop is loading, is sent in the next check", async () => {
+    addUser(account("p1", {alerts: []}));
+    const json = readUserJson("1");
+    saveUserJson("1", {...json, settings: {...json.settings, dailyShop: "c9"}});
+    riotAccepts();
+    riot["/store/v3/storefront/"] = () => {
+        if(!saved().alerts.length) addAlert("1", {uuid: SKIN, channel_id: "c1"});
+        return shop();
+    };
+    await checkAlerts();
+    await checkAlerts();
+    await checkAlerts();
+    assert.deepEqual(sent.map(({id}) => id), ["c9", "c1"]);
+});
+
+test("a skin in several undelivered messages is named once, with the last date", async () => {
+    addUser(account("p1", {checks: {undelivered: [{at: now - 2 * DAY, skins: [SKIN]}, {at: now, skins: [SKIN]}]}}));
+    const told = [];
+    await tellUndelivered({replied: true, user: {id: "1"}, followUp: async message => told.push(message)});
+    const {description} = told[0].embeds[0];
+    assert.equal(description.match(/Test skin/g).length, 1);
+    assert.ok(description.includes(`<t:${Math.floor(now / 1000)}:d>`));
+});
+
 test("a problem with the daily shop doesn't stop or repeat the alerts", async () => {
     addUser(account());
     const json = readUserJson("1");

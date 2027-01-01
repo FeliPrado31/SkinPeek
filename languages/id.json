@@ -30,7 +30,7 @@
     "OTHER_COLLECTION_DISABLED": "**{u} tidak mengizinkan orang lain melihat koleksinya.**",
     "OTHER_PROFILE_DISABLED": "**{u} tidak mengizinkan orang lain melihat profilnya.**",
     "STATS_DISABLED": "**Statistik shop dimatikan di bot ini.**",
-    "EMPTY_STATS": "**Belum ada statistik shop.** Pakai `/shop` untuk memulai.",
+    "EMPTY_STATS": "**Belum ada statistik shop.** Statistik pertama akan muncul setelah aku mengecek shop berikutnya.",
     "NO_STATS_FOR_SKIN": "**Aku belum melihat skin itu di shop mana pun** dalam {d} hari terakhir.",
     "NOT_UR_MESSAGE_STATS": "**Itu bukan pesanmu.** Pakai `/stats` untuk melihat statistik skin.",
     "NOT_UR_MESSAGE_BUNDLE": "**Itu bukan pesanmu.** Pakai `/bundle` untuk mencari bundle.",
@@ -168,7 +168,8 @@
     "PRICE_UNKNOWN_WHY": "Riot tidak lagi memberikan harga semua skin. Harganya akan muncul di sini setelah skin itu ada di shop yang aku cek.",
     "UNDELIVERED": "**⚠ Ada pesan yang tidak bisa kukirim kepadamu** (<t:{t}:R>)\nAku tidak bisa menulis di channel yang kamu pilih atau mengirimmu DM. Supaya kamu tidak melewatkan pesan berikutnya, izinkan pesan langsung di pengaturan Discord, atau minta admin mengizinkanku menulis di channel itu.",
     "UNDELIVERED_SKINS": "Isinya tentang skin ini di shop kamu: {s}",
-    "INFO_STATUS_OK": "Semuanya berfungsi!"
+    "INFO_STATUS_OK": "Semuanya berfungsi!",
+    "BUNDLE_ON_SALE": "sedang dijual"
   },
   "battlepass": {
     "UNAVAILABLE": "**Aku belum bisa melihat battlepass kamu.** Main satu game di act ini, lalu coba lagi. Kalau act baru saja berakhir, tunggu act yang baru.",
