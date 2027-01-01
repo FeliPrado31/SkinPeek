@@ -7,7 +7,7 @@ import https from "node:https";
 import { Readable, Writable } from "node:stream";
 
 // Import the bot first because the auth and cache modules have circular imports.
-import { client } from "../discord/bot.js";
+import { client, withWords } from "../discord/bot.js";
 import config from "../misc/config.js";
 import { s } from "../misc/languages.js";
 import { isRateLimited } from "../misc/rateLimit.js";
@@ -410,4 +410,14 @@ test("only contract rewards and default skins are reported as never sold", async
     config.fetchSkinRarities = false;
     assert.ok(!(await skinChosenEmbed(interaction, skin("shop-skin"))).description.includes(note));
     assert.ok((await skinChosenEmbed(interaction, skin("pass-skin"))).description.includes(note));
+});
+
+test("a search finds the localized name even if the bot only shows the English ones", t => {
+    const { localiseSkinNames } = config;
+    config.localiseText = true;
+    config.localiseSkinNames = false;
+    t.after(() => { delete config.localiseText; config.localiseSkinNames = localiseSkinNames; });
+    const results = [["Ruin Guardian", "Guardian Ruina"], ["Ruination Guardian", "Guardian Ruinación"]].map(([en, es]) => ({ obj: { names: { "en-US": en, "es-MX": es } } }));
+    assert.deepEqual(withWords(results, "Guardian Ruina", "es-419").map(({ obj }) => obj.names["en-US"]), ["Ruin Guardian", "Ruination Guardian"]);
+    assert.deepEqual(withWords(results, "ruinacion", "es-419").map(({ obj }) => obj.names["en-US"]), ["Ruination Guardian"]);
 });

@@ -1,5 +1,6 @@
 import config from "./config.js";
 import fs from "fs";
+import {writeFileAtomic} from "./files.js";
 
 let stats = {
     fileVersion: 2,
@@ -11,21 +12,33 @@ let overallStats = {
 };
 
 export const loadStats = (filename="data/stats.json") => {
-    if(!config.trackStoreStats) return;
     try {
         const obj = JSON.parse(fs.readFileSync(filename).toString());
 
         if(!obj.fileVersion) transferStatsFromV1(obj);
         else stats = obj;
 
-        saveStats(filename);
-
         calculateOverallStats();
-    } catch(e) {}
+    } catch(e) {
+        if(e.code !== "ENOENT") console.error("Could not read the shop stats!", e);
+    }
+}
+
+// removes the ids of deleted accounts, also if stats were turned off later. the counts don't say whose they are
+export const forgetInStats = (puuids) => {
+    loadStats();
+    let changed = false;
+    for(const day of Object.values(stats.stats)) {
+        const users = day.users?.filter(puuid => !puuids.includes(puuid));
+        if(!users || users.length === day.users.length) continue;
+        day.users = users;
+        changed = true;
+    }
+    if(changed) saveStats();
 }
 
 const saveStats = (filename="data/stats.json") => {
-    fs.writeFileSync(filename, JSON.stringify(stats, null, 2));
+    writeFileAtomic(filename, JSON.stringify(stats, null, 2));
 }
 
 export const calculateOverallStats = () => {
@@ -109,15 +122,20 @@ export const addStore = (puuid, items) => {
 }
 
 const cleanupStats = () => {
-    if(!config.statsExpirationDays) return;
+    const today = formatDate(new Date());
+    let changed = false;
 
-    for(const dateString in stats.stats) {
-        if(daysAgo(dateString) > config.statsExpirationDays) {
+    for(const [dateString, day] of Object.entries(stats.stats)) {
+        if(config.statsExpirationDays && daysAgo(dateString) > config.statsExpirationDays) {
             delete stats.stats[dateString];
+            changed = true;
+        } else if(dateString !== today && day.users) { // they're only there to count each shop once a day
+            delete day.users;
+            changed = true;
         }
     }
 
-    saveStats();
+    if(changed) saveStats();
 }
 
 const formatDate = (date) => {

@@ -1,3 +1,4 @@
+import {forgetInStats} from "../misc/stats.js";
 import {createHash} from "crypto";
 import fs from "fs";
 import config from "../misc/config.js";
@@ -140,6 +141,15 @@ export const logoutUser = (id, accountNumber) => {
     return account.username;
 }
 
+// a problem here doesn't stop the account from being deleted
+const removeFromStats = (puuids) => {
+    try {
+        forgetInStats(puuids);
+    } catch(e) {
+        console.error("Could not remove an account from the shop stats!", e);
+    }
+}
+
 export const deleteUser = (id, accountNumber) => {
     const userJson = readUserJson(id);
     if(!userJson) return;
@@ -159,6 +169,7 @@ export const deleteUser = (id, accountNumber) => {
     }
 
     fs.rmSync(`data/shopCache/${userToDelete.puuid}.json`, {force: true});
+    removeFromStats([userToDelete.puuid]);
 
     return userToDelete.username;
 }
@@ -173,6 +184,7 @@ export const deleteWholeUser = (id) => {
                 fs.unlinkSync(`data/shopCache/${puuid}.json`);
             } catch(e) {}
         }
+        removeFromStats(puuids);
     }
 
     deletions.set(id, ++deletionCount);

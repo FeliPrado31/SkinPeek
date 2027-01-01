@@ -30,7 +30,7 @@
     "OTHER_COLLECTION_DISABLED": "**{u} nie pozwala innym oglądać swojej kolekcji.**",
     "OTHER_PROFILE_DISABLED": "**{u} nie pozwala innym oglądać swojego profilu.**",
     "STATS_DISABLED": "**Statystyki sklepów są wyłączone w tym bocie.**",
-    "EMPTY_STATS": "**Nie ma jeszcze statystyk sklepów.** Użyj `/shop`, żeby zacząć.",
+    "EMPTY_STATS": "**Nie ma jeszcze statystyk sklepów.** Pierwsze pojawią się, gdy sprawdzę następny sklep.",
     "NO_STATS_FOR_SKIN": "**W żadnym ze sprawdzonych sklepów nie było tej skórki** (zakres w dniach: {d}).",
     "NOT_UR_MESSAGE_STATS": "**To nie twoja wiadomość.** Użyj `/stats`, żeby zobaczyć statystyki skórek.",
     "NOT_UR_MESSAGE_BUNDLE": "**To nie twoja wiadomość.** Użyj `/bundle`, żeby wyszukać zestawy.",
@@ -168,7 +168,8 @@
     "PRICE_UNKNOWN_WHY": "Riot nie podaje już cen wszystkich skórek. Pokażę ją tutaj, gdy skórka pojawi się w sklepie, który sprawdzam.",
     "UNDELIVERED": "**⚠ Jest wiadomość, której nie udało mi się wysłać** (<t:{t}:R>)\nNie mogę pisać na wybranym przez ciebie kanale ani wysłać ci wiadomości prywatnej. Żeby nie przegapić następnej, zezwól na wiadomości prywatne w ustawieniach Discorda albo poproś administratora, żeby pozwolił mi pisać na tym kanale.",
     "UNDELIVERED_SKINS": "Dotyczyła tych skórek w twoim sklepie: {s}",
-    "INFO_STATUS_OK": "Wszystko działa!"
+    "INFO_STATUS_OK": "Wszystko działa!",
+    "BUNDLE_ON_SALE": "teraz w sprzedaży"
   },
   "battlepass": {
     "UNAVAILABLE": "**Nie widzę teraz twojej przepustki bojowej.** Zagraj mecz w tym akcie i spróbuj ponownie. Jeśli akt właśnie się skończył, poczekaj na nowy.",

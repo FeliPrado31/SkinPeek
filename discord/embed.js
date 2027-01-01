@@ -459,7 +459,7 @@ export const renderBattlepass = async (battlepass, targetlevel, interaction, tar
             fields: [
                 {
                     "name": `**${s(interaction).battlepass.TYPE}:** ${rewardTypes[battlepass.nextReward.rewardType] || strings.OTHER}`,
-                    "value": `**${s(interaction).battlepass.REWARD}:** ${battlepass.nextReward.rewardName}\n**${s(interaction).battlepass.XP_COL}:** ${battlepass.bpdata.progressionTowardsNextLevel.toLocaleString("en-US")} / ${battlepass.nextReward.XP.toLocaleString("en-US")}`,
+                    "value": `**${s(interaction).battlepass.REWARD}:** ${battlepass.nextReward.rewardName}\n**${s(interaction).battlepass.XP_COL}:** ${battlepass.bpdata.progressionTowardsNextLevel.toLocaleString("en-US")} / ${(battlepass.nextReward.XP || 0).toLocaleString("en-US")}`,
                     "inline": true
                 },
             ],

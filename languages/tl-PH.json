@@ -30,7 +30,7 @@
     "OTHER_COLLECTION_DISABLED": "**Hindi pinapayagan ni {u} na makita ng iba ang collection niya.**",
     "OTHER_PROFILE_DISABLED": "**Hindi pinapayagan ni {u} na makita ng iba ang profile niya.**",
     "STATS_DISABLED": "**Naka-off ang shop stats sa bot na ito.**",
-    "EMPTY_STATS": "**Wala pang shop stats.** Gamitin ang `/shop` para magsimula.",
+    "EMPTY_STATS": "**Wala pang shop stats.** Lalabas ang una kapag may na-check akong susunod na shop.",
     "NO_STATS_FOR_SKIN": "**Hindi ko nakita ang skin na iyan sa kahit anong shop** sa nakalipas na {d} araw.",
     "NOT_UR_MESSAGE_STATS": "**Hindi sa iyo ang message na iyan.** Gamitin ang `/stats` para makita ang stats ng mga skin.",
     "NOT_UR_MESSAGE_BUNDLE": "**Hindi sa iyo ang message na iyan.** Gamitin ang `/bundle` para maghanap ng mga bundle.",
@@ -168,7 +168,8 @@
     "PRICE_UNKNOWN_WHY": "Hindi na ibinibigay ng Riot ang presyo ng lahat ng skin. Ipapakita ko ito rito kapag nasa shop na chine-check ko ang skin.",
     "UNDELIVERED": "**⚠ May message na hindi ko naipadala sa iyo** (<t:{t}:R>)\nHindi ako makapagsulat sa channel na pinili mo, at hindi rin kita ma-DM. Para hindi mo ma-miss ang susunod, payagan ang direct messages sa Discord settings mo, o hilingin sa admin na payagan akong magsulat sa channel na iyon.",
     "UNDELIVERED_SKINS": "Tungkol ito sa mga skin na ito sa shop mo: {s}",
-    "INFO_STATUS_OK": "Gumagana ang lahat!"
+    "INFO_STATUS_OK": "Gumagana ang lahat!",
+    "BUNDLE_ON_SALE": "mabibili ngayon"
   },
   "battlepass": {
     "UNAVAILABLE": "**Wala akong makitang battlepass mo ngayon.** Maglaro ng isang game sa act na ito at subukan ulit. Kung katatapos lang ng act, hintayin ang bago.",

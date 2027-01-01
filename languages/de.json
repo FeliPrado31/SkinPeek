@@ -30,7 +30,7 @@
     "OTHER_COLLECTION_DISABLED": "**{u} hat die eigene Sammlung nicht für andere freigegeben.**",
     "OTHER_PROFILE_DISABLED": "**{u} hat das eigene Profil nicht für andere freigegeben.**",
     "STATS_DISABLED": "**Die Shop-Statistiken sind bei diesem Bot ausgeschaltet.**",
-    "EMPTY_STATS": "**Es gibt noch keine Shop-Statistiken.** Leg mit `/shop` los.",
+    "EMPTY_STATS": "**Es gibt noch keine Shop-Statistiken.** Die ersten erscheinen mit dem nächsten Shop, den ich prüfe.",
     "NO_STATS_FOR_SKIN": "**Ich habe diesen Skin in keinem Shop gesehen** (überprüfte Tage: {d}).",
     "NOT_UR_MESSAGE_STATS": "**Das ist nicht deine Nachricht.** Mit `/stats` siehst du die Statistiken der Skins.",
     "NOT_UR_MESSAGE_BUNDLE": "**Das ist nicht deine Nachricht.** Mit `/bundle` kannst du nach Bundles suchen.",
@@ -168,7 +168,8 @@
     "PRICE_UNKNOWN_WHY": "Riot nennt nicht mehr den Preis jedes Skins. Ich zeige ihn hier an, sobald der Skin in einem Shop ist, den ich prüfe.",
     "UNDELIVERED": "**⚠ Eine Nachricht konnte ich dir nicht schicken** (<t:{t}:R>)\nIch kann weder in den Kanal schreiben, den du ausgewählt hast, noch dir eine Direktnachricht schicken. Damit du die nächste nicht verpasst, erlaube Direktnachrichten in deinen Discord-Einstellungen oder bitte einen Admin, mich in dem Kanal schreiben zu lassen.",
     "UNDELIVERED_SKINS": "Es ging um diese Skins in deinem Shop: {s}",
-    "INFO_STATUS_OK": "Alles funktioniert!"
+    "INFO_STATUS_OK": "Alles funktioniert!",
+    "BUNDLE_ON_SALE": "jetzt erhältlich"
   },
   "battlepass": {
     "UNAVAILABLE": "**Ich sehe gerade keinen Battlepass für dich.** Spiel ein Match in diesem Akt und versuch es noch mal. Falls gerade ein Akt zu Ende gegangen ist, warte auf den neuen.",

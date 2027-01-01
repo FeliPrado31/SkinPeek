@@ -15,7 +15,7 @@ SkinPeek isn't affiliated with Discord or Riot Games.
 | When you signed in, when your shop was last checked, when you were last told about a problem, and which alert could not be delivered | To check the shops it missed, to not repeat the same message, and to tell you about that alert later |
 | Your settings, including your language | To answer the way you chose |
 | Your latest shop | To avoid asking Riot again on the same day |
-| Which skins appeared in shops each day, with the Riot account IDs that were counted | For `/stats`, unless the person who runs the bot turned statistics off. Deleted after 14 days by default |
+| How many times each skin appeared in shops each day, and the Riot account IDs that were counted that day | For `/stats`, and to count each shop only once, unless the person who runs the bot turned statistics off. The IDs are deleted when the day ends, and the counts after 14 days by default |
 
 The bot never asks for your Riot password.
 
@@ -37,9 +37,9 @@ By default, other people in your server can use the bot to see your shop, collec
 ## How to delete it
 
 - `/logout` deletes your Riot session, and keeps your account, alerts and settings.
-- `/forget` deletes your account, session, alerts, settings and saved shop.
+- `/forget` deletes your account, session, alerts, settings and saved shop, and your Riot account ID from the statistics. What stays there are counts, which don't say whose shop it was.
 - Encrypted backups keep deleted data until newer ones replace them.
-- Statistics and logs aren't deleted by `/forget`. To ask for that, contact us as explained below.
+- Logs aren't deleted by `/forget`. To ask for that, contact us as explained below.
 
 You can also end the session from Riot's side by signing out everywhere in your Riot account settings.
 

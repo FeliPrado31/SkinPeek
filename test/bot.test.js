@@ -108,12 +108,24 @@ test("/bundles and /bundle", async () => {
     const {choices} = await discord.interact(InteractionType.ApplicationCommandAutocomplete, {
         id: "1", name: "bundle", type: 1, options: [{...repeated, focused: true}]
     }, {isDone: i => i.choices});
-    assert.deepEqual(choices.map(({name}) => name), ["Repeated MX (Repeated)", "Repeated MX (Repeated) 2"]);
+    assert.deepEqual(choices.map(({name}) => name), ["Repeated MX (Repeated) - a la venta ahora", "Repeated MX (Repeated) 2"]);
     const {message: chosen} = await discord.command("bundle", [{...repeated, value: choices[1].value}]);
     assert.doesNotMatch(JSON.stringify(chosen.components || []), /bundle-select/);
     assert.match(textOf(chosen), /Riot no da los datos/);
     const {message: asked} = await discord.command("bundle", [repeated]);
     assert.match(JSON.stringify(asked.components), /bundle-select/);
+
+    // the one on sale goes first, although it's the last one in the list
+    const {options} = flatten(asked.components).find(c => c.options);
+    assert.deepEqual(options.map(({label}) => label), ["Repeated MX (Repeated) - a la venta ahora", "Repeated MX (Repeated) 2"]);
+    assert.ok(options[0].value.endsWith("33"));
+});
+
+test("/battlepass works if Riot leaves out the numbers that are 0", async () => {
+    const {message} = await discord.command("battlepass");
+    const text = JSON.stringify(message.embeds);
+    assert.match(text, /Skin 1 MX[^]*0 \/ 0/);
+    assert.doesNotMatch(text, /NaN|undefined/);
 });
 
 test("/balance", async () => {
@@ -265,6 +277,12 @@ test("/alert suggests what was typed, with the English name too", async () => {
     assert.deepEqual(choices, [{name: "Skin 3 MX (Skin 3)", value: "Skin 3"}]);
 });
 
+test("/alert only offers the skins with the word that was typed", async () => {
+    const {message} = await discord.command("alert", [{name: "skin", type: 3, value: "oni"}]);
+    const {options} = flatten(message.components).find(c => c.options);
+    assert.deepEqual(options.map(({label}) => label).sort(), ["Oni Ghost MX (Oni Ghost)", "Oni Vandal MX (Oni Vandal)"]);
+});
+
 test("/settings view is private", async () => {
     const {message} = await discord.command("settings", [{name: "view", type: 1}]);
     assert.ok(message.flags & MessageFlags.Ephemeral);
@@ -274,6 +292,8 @@ test("someone who didn't get a message is told after their next command, once", 
     const json = readUser();
     json.accounts[0].checks = {...json.accounts[0].checks, undelivered: [{at: Date.now(), skins: ["00000000-0000-4000-8000-000000000001"]}]};
     writeFileAtomic(userFile(), JSON.stringify(json));
+    await discord.command("cookies"); // it only opens a form, so it can't be said there
+    assert.ok(readUser().accounts[0].checks.undelivered);
     const {followUps} = await discord.command("info");
     await waitFor(() => followUps.length, "the notice");
     assert.equal(followUps.length, 1);

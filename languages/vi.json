@@ -30,7 +30,7 @@
     "OTHER_COLLECTION_DISABLED": "**{u} không cho người khác xem bộ sưu tập của họ.**",
     "OTHER_PROFILE_DISABLED": "**{u} không cho người khác xem hồ sơ của họ.**",
     "STATS_DISABLED": "**Thống kê cửa hàng đã bị tắt trên bot này.**",
-    "EMPTY_STATS": "**Chưa có thống kê cửa hàng nào.** Dùng `/shop` để bắt đầu.",
+    "EMPTY_STATS": "**Chưa có thống kê cửa hàng nào.** Thống kê đầu tiên sẽ xuất hiện khi mình kiểm tra cửa hàng tiếp theo.",
     "NO_STATS_FOR_SKIN": "**Mình chưa thấy skin đó trong cửa hàng nào** trong {d} ngày qua.",
     "NOT_UR_MESSAGE_STATS": "**Đó không phải tin nhắn của bạn.** Dùng `/stats` để xem thống kê skin.",
     "NOT_UR_MESSAGE_BUNDLE": "**Đó không phải tin nhắn của bạn.** Dùng `/bundle` để tìm gói skin.",
@@ -168,7 +168,8 @@
     "PRICE_UNKNOWN_WHY": "Riot không còn cho biết giá của mọi skin. Mình sẽ hiện giá ở đây khi skin có trong một cửa hàng mà mình kiểm tra.",
     "UNDELIVERED": "**⚠ Có một tin nhắn mình không gửi được cho bạn** (<t:{t}:R>)\nMình không thể viết trong kênh bạn đã chọn và cũng không thể nhắn riêng cho bạn. Để không bỏ lỡ tin tiếp theo, hãy cho phép tin nhắn trực tiếp trong cài đặt Discord, hoặc nhờ quản trị viên cho mình viết trong kênh đó.",
     "UNDELIVERED_SKINS": "Tin nhắn nói về các skin này trong cửa hàng của bạn: {s}",
-    "INFO_STATUS_OK": "Mọi thứ đang hoạt động!"
+    "INFO_STATUS_OK": "Mọi thứ đang hoạt động!",
+    "BUNDLE_ON_SALE": "đang bán"
   },
   "battlepass": {
     "UNAVAILABLE": "**Hiện mình không thấy Battle Pass của bạn.** Hãy chơi một trận trong Phần này rồi thử lại. Nếu một Phần vừa kết thúc, hãy đợi Phần mới.",

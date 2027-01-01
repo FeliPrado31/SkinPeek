@@ -30,7 +30,7 @@
     "OTHER_COLLECTION_DISABLED": "**{u} nu-i lasă pe alții să-i vadă colecția.**",
     "OTHER_PROFILE_DISABLED": "**{u} nu-i lasă pe alții să-i vadă profilul.**",
     "STATS_DISABLED": "**Statisticile magazinelor sunt dezactivate pe acest bot.**",
-    "EMPTY_STATS": "**Nu există încă statistici ale magazinelor.** Folosește `/shop` ca să începi.",
+    "EMPTY_STATS": "**Nu există încă statistici ale magazinelor.** Primele vor apărea cu următorul magazin pe care îl verific.",
     "NO_STATS_FOR_SKIN": "**N-am văzut skinul ăsta în niciun magazin** (zile verificate: {d}).",
     "NOT_UR_MESSAGE_STATS": "**Mesajul ăsta nu e al tău.** Folosește `/stats` ca să vezi statisticile skinurilor.",
     "NOT_UR_MESSAGE_BUNDLE": "**Mesajul ăsta nu e al tău.** Folosește `/bundle` ca să cauți bundle-uri.",
@@ -168,7 +168,8 @@
     "PRICE_UNKNOWN_WHY": "Riot nu mai dă prețul tuturor skinurilor. Îl voi arăta aici când skinul apare într-un magazin pe care îl verific.",
     "UNDELIVERED": "**⚠ Există un mesaj pe care nu ți l-am putut trimite** (<t:{t}:R>)\nNu pot scrie în canalul ales de tine și nici nu-ți pot trimite un mesaj privat. Ca să nu-l ratezi pe următorul, permite mesajele directe în setările Discord sau roagă un admin să mă lase să scriu în acel canal.",
     "UNDELIVERED_SKINS": "Era despre aceste skinuri din magazinul tău: {s}",
-    "INFO_STATUS_OK": "Totul funcționează!"
+    "INFO_STATUS_OK": "Totul funcționează!",
+    "BUNDLE_ON_SALE": "la vânzare acum"
   },
   "battlepass": {
     "UNAVAILABLE": "**Nu văd un battlepass pentru tine acum.** Joacă un meci în actul ăsta și încearcă din nou. Dacă tocmai s-a terminat un act, așteaptă-l pe cel nou.",
