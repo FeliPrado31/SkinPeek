@@ -24,7 +24,7 @@
 3. Riot has to reject a session 3 times, at least 10 minutes apart, before the person is told that it closed. Their alerts are kept.
 4. Someone signed out who opens `/alerts` sees that they are paused and how to sign in, not the usual list.
 5. What others can see of a person follows that person's `/settings`.
-6. After `/forget`, the account, session, alerts, settings and saved shop are gone, and the statistics only keep counts. Backups keep them until they are deleted: nothing deletes the ones in `data` by itself. [PRIVACY.md](PRIVACY.md) matches what the bot stores.
+6. After `/forget`, the account, session, alerts, settings and saved shops are gone, and the statistics only keep counts. Backups keep them until they are deleted: nothing deletes the ones in `data` by itself. [PRIVACY.md](PRIVACY.md) matches what the bot stores.
 7. Secrets never appear in the log or in Discord, and admin commands only work for who is in `SKINPEEK_OWNER_ID`, or `ownerId` in an old `config.json`: people, or every member of a role or server if it has their ID.
 8. Every text exists in every language.
 

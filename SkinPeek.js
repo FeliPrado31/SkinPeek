@@ -4,6 +4,7 @@ import {client, startBot} from "./discord/bot.js";
 import {flushUserStore, initUserStore} from "./misc/userStore.js";
 import {startHealthServer} from "./misc/health.js";
 import {loadLogger} from "./misc/logger.js";
+import {addCachedShopsToHistory} from "./misc/shopHistory.js";
 import {removeSavedPasswords, transferUserDataFromOldUsersJson} from "./valorant/auth.js";
 
 /* TODO list:
@@ -43,5 +44,6 @@ if(config) {
 
     await transferUserDataFromOldUsersJson();
     removeSavedPasswords();
+    addCachedShopsToHistory();
     startBot();
 }
