@@ -8,7 +8,7 @@ import {ComponentType, InteractionResponseType, InteractionType, MessageFlags} f
 const require = createRequire(import.meta.url);
 const {WebSocketServer} = createRequire(createRequire(require.resolve("discord.js")).resolve("@discordjs/ws"))("ws");
 
-export const ids = {app: "100000000000000001", user: "200000000000000001", guild: "300000000000000001", channel: "400000000000000001"};
+export const ids = {app: "100000000000000001", user: "200000000000000001", guild: "300000000000000001", channel: "400000000000000001", dm: "400000000000000002"};
 export const token = `${btoa(ids.app)}.fake.token`;
 
 const bot = {id: ids.app, username: "SkinPeek", discriminator: "0001", avatar: null, bot: true};
@@ -22,7 +22,7 @@ export const textOf = (message) => flatten(message.components).filter(c => c.typ
 export const buttonId = (message, start) => flatten(message.components).find(c => c.custom_id?.startsWith(start))?.custom_id;
 
 export class FakeDiscord {
-    commands = []; deploys = 0; emojis = []; sent = []; problems = [];
+    commands = []; deploys = 0; emojis = []; sent = []; dms = []; problems = [];
     #interactions = new Map(); #nextId = 500000000000000000n; #seq = 0; #socket;
 
     async start() {
@@ -51,14 +51,14 @@ export class FakeDiscord {
     }
 
     // sends an interaction to the bot and waits until isDone returns true for it
-    async interact(type, data, {source, isDone = i => i.message && !(i.message.flags & MessageFlags.Loading), timeout} = {}) {
+    async interact(type, data, {source, isDone = i => i.message && !(i.message.flags & MessageFlags.Loading), timeout, from} = {}) {
         const interaction = {source, followUps: [], edits: 0};
         const token = `token${this.#id()}`;
         this.#interactions.set(token, interaction);
 
         this.#dispatch("INTERACTION_CREATE", {
             id: this.#id(), application_id: ids.app, type, token, version: 1, data, message: source,
-            guild_id: ids.guild, channel_id: ids.channel, channel, member, locale: "es-ES", guild_locale: "en-US",
+            guild_id: ids.guild, channel_id: ids.channel, channel, member: from ? {...member, user: {...user, id: from, username: "someone"}} : member, locale: "es-ES", guild_locale: "en-US",
             app_permissions: "8", entitlements: [], authorizing_integration_owners: {0: ids.guild}, context: 0, attachment_size_limit: 1e7
         });
         await waitFor(() => isDone(interaction), `an answer to ${JSON.stringify(data)}`, timeout);
@@ -154,6 +154,12 @@ export class FakeDiscord {
         }
 
         if(path === `/channels/${ids.channel}`) return channel;
+        if(path === "/users/@me/channels") return {id: ids.dm, type: 1, recipients: [user]};
+        if(path === `/channels/${ids.dm}/messages` && method === "POST") {
+            const message = this.#message({...body, channel_id: ids.dm});
+            this.dms.push(message);
+            return message;
+        }
         if(path === `/channels/${ids.channel}/messages` && method === "POST") {
             this.#check(body, body.flags);
             const message = this.#message(body);

@@ -15,9 +15,10 @@ import { fetchRiotVersionData } from "../misc/util.js";
 import { skinChosenEmbed } from "../discord/embed.js";
 import { addUser } from "../valorant/accountSwitcher.js";
 import { getUser, redeemCookies, refreshToken, User } from "../valorant/auth.js";
-import { clearCache, fetchBattlepassInfo, fetchData, getPrice, getSkin, getSkinList, isNeverSold, loadSkinsJSON } from "../valorant/cache.js";
+import { clearCache, fetchBattlepassInfo, fetchData, getPrice, getSkin, isNeverSold, loadSkinsJSON } from "../valorant/cache.js";
 import { getLoadout } from "../valorant/inventory.js";
-import { getShop } from "../valorant/shop.js";
+import { getBattlepassProgress } from "../valorant/battlepass.js";
+import { getBalance, getShop, isThereANM } from "../valorant/shop.js";
 
 const root = process.cwd();
 const payload = Buffer.from(JSON.stringify({ sub: "player", exp: 4102444800 })).toString("base64url");
@@ -151,7 +152,7 @@ test("/cookies reports rejection for an already registered user", async () => {
     const [handleInteraction] = client.listeners("interactionCreate");
     await handleInteraction({
         commandName: "cookies", isCommand: () => true, user: { id: "1", tag: "Player" },
-        options: { get: () => ({ value: "ssid=invalid" }) },
+        options: { get: () => ({ value: "ssid=" + "invalid".repeat(10) }) },
         deferReply() {}, editReply(message) { reply = message; }
     });
     assert.equal(reply.embeds[0].description, s().error.INVALID_COOKIES);
@@ -179,6 +180,64 @@ for (const endpoint of ["/authorize", authorization]) {
     });
 }
 
+const weaponList = (...uuids) => ({ body: { status: 200, data: [{ uuid: "weapon", skins: uuids.map(uuid => ({ levels: [{ uuid }] })) }] } });
+
+test("a broken answer from valorant-api.com keeps the skins we had, and is tried again later", async t => {
+    responses["/v1/weapons"] = weaponList("skin");
+    assert.ok(await getSkin("skin"));
+
+    // a new version of the game, while the site is broken
+    responses["/v1/version"].body.data.manifestId = "next";
+    let now = Date.now();
+    t.mock.method(Date, "now", () => now);
+    for (const broken of [{ statusCode: 502, body: "<html>" }, { body: { status: 200, data: [] } }]) {
+        responses["/v1/weapons"] = broken;
+        await fetchData(["skins"], true);
+        assert.ok(await getSkin("skin"));
+        now += 6 * 60 * 1000;
+    }
+
+    responses["/v1/weapons"] = weaponList("skin", "new");
+    assert.ok(await getSkin("new"));
+});
+
+test("the skins on disk work while valorant-api.com is down", async () => {
+    responses["/v1/weapons"] = weaponList("skin");
+    assert.ok(await getSkin("skin"));
+    clearCache();
+    responses["/v1/version"] = responses["/v1/weapons"] = { statusCode: 503, body: "" };
+    assert.ok(await getSkin("skin"));
+    assert.equal(await getSkin("unknown"), null);
+});
+
+test("everyone who needs a list waits for the same download", async () => {
+    responses["/v1/weapons"] = weaponList("skin");
+    const skins = await Promise.all([1, 2, 3].map(() => getSkin("skin")));
+    assert.ok(skins.every(Boolean));
+    assert.equal(requests.filter(r => r.url.includes("/v1/weapons")).length, 1);
+});
+
+for (const [name, response] of [["an error page", { statusCode: 502, body: "<html>" }], ["an incomplete answer", { body: {} }]]) {
+    test(`${name} from Riot is a temporary error, not a crash or a closed session`, async () => {
+        await fetchRiotVersionData();
+        registerUser();
+        for (const path of [storefront, "/store/v1/wallet/player", "/contracts/v1/contracts/player"]) responses[path] = response;
+        assert.deepEqual(await getShop("1"), { success: false, temporary: true });
+        assert.deepEqual(await getBalance("1"), { success: false, temporary: true });
+        assert.deepEqual(await getBattlepassProgress({ user: { id: "1" } }, 50), { success: false, temporary: true });
+    });
+}
+
+test("the Night Market is remembered after a restart, until it ends", async t => {
+    fs.mkdirSync("data/shopCache", { recursive: true });
+    fs.writeFileSync("data/shopCache/broken.json", "{");
+    fs.writeFileSync("data/shopCache/player.json", JSON.stringify({ night_market: { expires: Date.now() / 1000 + 100 } }));
+    assert.equal(isThereANM(), true);
+    const later = Date.now() + 200_000;
+    t.mock.method(Date, "now", () => later);
+    assert.equal(isThereANM(), false);
+});
+
 test("daily prices survive missing storefront prices, a failed refresh and a cache reload", async t => {
     registerUser();
     await fetchRiotVersionData();
@@ -195,7 +254,7 @@ test("daily prices survive missing storefront prices, a failed refresh and a cac
     delete panel.SingleItemStoreOffers;
     assert.ok((await getShop("1")).success);
     assert.equal(writes.mock.callCount(), 0);
-    await fetchData([]);
+    await fetchData(["prices"]);
     assert.ok(requests.some(r => r.url.endsWith(offers)));
     assert.equal(await getPrice("skin"), 1775);
     clearCache();
@@ -208,27 +267,25 @@ test("a failed price refresh is not repeated for every skin", async t => {
     registerUser();
     responses[offers] = { body: {} };
     const count = () => requests.filter(r => r.url.endsWith(offers)).length;
-    await fetchData([]);
-    await fetchData([]);
+    await fetchData(["prices"]);
+    await fetchData(["prices"]);
     assert.equal(count(), 1);
-    const later = Date.now() + 61 * 60 * 1000;
+    const later = Date.now() + 25 * 60 * 60 * 1000;
     t.mock.method(Date, "now", () => later);
-    await fetchData([]);
+    await fetchData(["prices"]);
     assert.equal(count(), 2);
 });
 
 for (const body of [{}, "<html>Unavailable</html>"]) {
     test(`getPrices skips ${typeof body === "string" ? "non-JSON" : "missing Offers"} and finishes loading skins`, async () => {
         await fetchRiotVersionData();
-        await fetchData([]);
         registerUser();
         registerUser("2", "eu");
         const second = "https://pd.eu.a.pvp.net" + offers;
         responses[offers] = { body };
         responses[second] = { body: { Offers: [{ OfferID: "skin", Cost: { vp: 875 } }] } };
-        responses["/v1/weapons"] = { body: { status: 200, data: [] } };
-        await getSkinList("old");
-        responses["/v1/weapons"].body.data = [{ uuid: "weapon", skins: [{ levels: [{ uuid: "skin" }] }] }];
+        responses["/v1/weapons"] = weaponList("skin");
+        await fetchData(["skins", "prices"]);
         const skin = await getSkin("skin");
         assert.deepEqual(requests.filter(r => r.url.endsWith(offers)).map(r => r.url), [
             "https://pd.na.a.pvp.net" + offers, second
@@ -299,7 +356,6 @@ test("only contract rewards and default skins are reported as never sold", async
         ] } }
     ] } };
     await fetchRiotVersionData();
-    await fetchData([]);
     await fetchBattlepassInfo("current");
 
     const skin = (uuid, extra) => ({ uuid, rarity: "premium", names: { "en-US": uuid }, price: null, ...extra });

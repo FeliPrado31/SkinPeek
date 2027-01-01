@@ -6,7 +6,7 @@ import {
     tokenExpiry,
     decodeToken,
 } from "../misc/util.js";
-import {listUsersInStore} from "../misc/userStore.js";
+import {flushUserStore, listUsersInStore} from "../misc/userStore.js";
 import config from "../misc/config.js";
 import {randomUUID} from "crypto";
 import fs from "fs";
@@ -44,7 +44,7 @@ export class User {
     }
 }
 
-export const transferUserDataFromOldUsersJson = () => {
+export const transferUserDataFromOldUsersJson = async () => {
     if(!fs.existsSync("data/users.json")) return;
     if(client.shard && client.shard.ids[0] !== 0) return;
 
@@ -57,6 +57,8 @@ export const transferUserDataFromOldUsersJson = () => {
     const alertsForUser = (id) => alertsArray.filter(a => a.id === id);
 
     for(const id in usersJson) {
+        if(readUserJson(id)) continue; // transferred in an earlier start, and may have changed since
+
         const userData = usersJson[id];
         const user = new User({
             id: id,
@@ -73,6 +75,9 @@ export const transferUserDataFromOldUsersJson = () => {
         });
         saveUser(user);
     }
+
+    // with a database, the users are still being saved
+    if(!await flushUserStore()) return console.error("Some users from users.json could not be saved, so it will be transferred again in the next start!");
     fs.renameSync("data/users.json", "data/users.json.old");
 }
 
@@ -81,13 +86,17 @@ export const removeSavedPasswords = () => {
     if(client.shard && client.shard.ids[0] !== 0) return;
 
     for(const id of getUserList()) {
-        const json = readUserJson(id);
-        const accounts = json?.accounts?.filter(({auth}) => auth && ("login" in auth || "password" in auth)) || [];
-        for(const {auth} of accounts) {
-            delete auth.login;
-            delete auth.password;
+        try {
+            const json = readUserJson(id);
+            const accounts = json?.accounts?.filter(({auth}) => auth && ("login" in auth || "password" in auth)) || [];
+            for(const {auth} of accounts) {
+                delete auth.login;
+                delete auth.password;
+            }
+            if(accounts.length) saveUserJson(id, json);
+        } catch(e) {
+            console.error(`Could not check user ${id} for saved passwords!`, e);
         }
-        if(accounts.length) saveUserJson(id, json);
     }
 }
 
@@ -311,6 +320,7 @@ export const refreshToken = async (id, account=null) => {
         });
         // the user signed in again while this was running
         if(saved?.auth?.cookies && !hasSession(saved, cookieHeader)) return {success: true};
+        if(saved?.auth) response.temporary = true; // it will be tried again, so don't say that it's closed
     }
 
     return response;

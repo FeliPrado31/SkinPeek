@@ -38,9 +38,8 @@
     "NO_NMARKET": "**当前没有夜市!**",
     "NO_NMARKET_WITH_DATE": "**当前没有夜市!** 下次夜市将会在 <t:{t}:R>.",
     "ACCOUNT_NOT_FOUND": "**在您的注册账号中找不到该账号!**",
-    "ACCOUNT_NUMBER_TOO_HIGH": "**你只有 {n} 个账号!**",
     "TOO_MANY_ACCOUNTS": "**在这个bot上您最多只能拥有 {n} 个账号!** `/forget` 一些账号然后重试.",
-    "GENERIC_ERROR": ":no_entry_sign: **执行该操作时发生错误!** 都怪 Riot.\n`{e}`"
+    "GENERIC_ERROR": ":no_entry_sign: **执行该操作时发生错误!** 都怪 Riot."
   },
   "info":{
     "SHOP_HEADER": "**{u}** 的每日商店 (新商店 <t:{t}:R>)",

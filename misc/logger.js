@@ -13,6 +13,12 @@ const shardString = () => client.shard ? `[${client.shard.ids[0]}] ` : "";
 export const localLog = (...args) => oldLog(shardString(), ...args);
 export const localError = (...args) => oldError(shardString(), ...args);
 
+// for 15 minutes, anyone with the token of an interaction can answer it as if they were the bot
+export const hideTokens = (error) => {
+    if(typeof error?.url === "string") error.url = error.url.replace(/(\/(?:webhooks|interactions)\/\d+\/)[^/?]+/, "$1[hidden]");
+    return error;
+}
+
 export const loadLogger = () => {
     console.log = (...args) => {
         oldLog(shardString(), ...args);
@@ -20,6 +26,7 @@ export const loadLogger = () => {
     }
 
     console.error = (...args) => {
+        args.forEach(hideTokens);
         oldError(shardString(), ...args);
         if(config.logToChannel) messagesToLog.push("> " + shardString() + escapeMarkdown(args.map(e => (e instanceof Error ? e.stack : String(e)).split('\n').join('\n> ' + shardString())).join(" ")));
     }

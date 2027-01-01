@@ -1,8 +1,8 @@
 import {readUserJson, saveUserJson} from "../valorant/accountSwitcher.js";
 import {basicEmbed, secondaryEmbed, settingsEmbed} from "../discord/embed.js";
-import {ActionRowBuilder, StringSelectMenuBuilder} from "discord.js";
+import {ActionRowBuilder, MessageFlags, StringSelectMenuBuilder} from "discord.js";
 import {discLanguageNames, s} from "./languages.js";
-import {findKeyOfValue} from "./util.js";
+import {canSendMessages, fetchChannel, findKeyOfValue} from "./util.js";
 
 export const settings = {
     dailyShop: { // stores false or channel id
@@ -52,7 +52,8 @@ export const settings = {
         default: "Automatic"
     },
     localeForced: {
-        hidden: true
+        hidden: true,
+        default: false
     }
 }
 
@@ -67,7 +68,7 @@ const getSettings = (id) => {
     if(!json) return defaultSettings;
 
     if(!json.settings) {
-        json.settings = defaultSettings
+        json.settings = {...defaultSettings};
         saveUserJson(id, json);
     }
     else {
@@ -127,13 +128,22 @@ export const registerInteractionLocale = (interaction) => {
         setSetting(interaction, "locale", interaction.locale);
 }
 
+const notRegistered = (interaction) => ({
+    embeds: [basicEmbed(s(interaction).error.NOT_REGISTERED)],
+    flags: MessageFlags.Ephemeral
+});
+
 export const handleSettingsViewCommand = async (interaction) => {
+    if(!readUserJson(interaction.user.id)) return await interaction.reply(notRegistered(interaction));
+
     const settings = getSettings(interaction.user.id);
 
     await interaction.reply(settingsEmbed(settings, interaction));
 }
 
 export const handleSettingsSetCommand = async (interaction) => {
+    if(!readUserJson(interaction.user.id)) return await interaction.reply(notRegistered(interaction));
+
     const setting = interaction.options.getString("setting");
 
     const settingValues = settings[setting].values;
@@ -143,7 +153,7 @@ export const handleSettingsSetCommand = async (interaction) => {
 
     const options = settingValues.slice(0, 25).map(value => {
         return {
-            label: humanifyValue(choices.shift() || value, setting, interaction),
+            label: humanifyValue(choices.shift() || value, setting, interaction).slice(0, 100),
             value: `${setting}/${value}`
         }
     });
@@ -152,12 +162,24 @@ export const handleSettingsSetCommand = async (interaction) => {
 
     await interaction.reply({
         embeds: [secondaryEmbed(s(interaction).settings.SET_QUESTION.f({s: settingName(setting, interaction)}))],
-        components: [row]
+        components: [row],
+        flags: MessageFlags.Ephemeral // it would change the settings of whoever uses it
     });
 }
 
 export const handleSettingDropdown = async (interaction) => {
     const [setting, value] = interaction.values[0].split('/');
+
+    const owner = interaction.message.interactionMetadata?.user.id;
+    if(owner && owner !== interaction.user.id) return await interaction.reply({
+        embeds: [basicEmbed(s(interaction).error.NOT_UR_MESSAGE_GENERIC)],
+        flags: MessageFlags.Ephemeral
+    });
+    if(!readUserJson(interaction.user.id)) return await interaction.reply(notRegistered(interaction));
+
+    if(setting === "dailyShop" && value === "true" && !canSendMessages(interaction.channel || await fetchChannel(interaction.channelId))) {
+        return await interaction.reply({embeds: [basicEmbed(s(interaction).error.ALERT_NO_PERMS)], flags: MessageFlags.Ephemeral});
+    }
 
     const valueSet = setSetting(interaction, setting, value, true);
 
@@ -180,6 +202,8 @@ export const humanifyValue = (value, setting, interaction, emoji=false) => {
     if(value === true) return emoji ? '✅' : s(interaction).settings.TRUE;
     if(value === false) return emoji ? '❌' : s(interaction).settings.FALSE;
     if(value === "Automatic") return (emoji ? "🌐 " : '') + s(interaction).settings.AUTO;
+    if(value === "es-419") value = "es-MX"; // what discord calls the same languages
+    if(value === "id") value = "id-ID";
     if(Object.keys(discLanguageNames).includes(value)) return discLanguageNames[value];
     return value.toString();
 }

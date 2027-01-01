@@ -7,7 +7,10 @@ import {DiscordAPIError, Events} from "discord.js";
 import {client} from "../discord/bot.js";
 import {checkAlerts, removeAlert, sendCredentialsExpired} from "../discord/alerts.js";
 import config from "../misc/config.js";
-import {removeSavedPasswords} from "../valorant/auth.js";
+import {s} from "../misc/languages.js";
+import {tokenExpiry} from "../misc/util.js";
+import {defaultSettings, getSetting, handleSettingDropdown} from "../misc/settings.js";
+import {removeSavedPasswords, transferUserDataFromOldUsersJson} from "../valorant/auth.js";
 import {deleteUser, logoutUser, findTargetAccountIndex, readUserJson, saveUserJson, switchAccount} from "../valorant/accountSwitcher.js";
 
 const root = process.cwd();
@@ -47,6 +50,32 @@ test("deleting the last account removes both files", () => {
     assert.equal(deleteUser("1", 1), "Test");
     assert.equal(fs.existsSync("data/users/1.json"), false);
     assert.equal(fs.existsSync("data/shopCache/abc.json"), false);
+});
+
+test("deleting an account keeps the same one selected", () => {
+    const accounts = ["a", "b", "c"].map(puuid => ({username: puuid, puuid}));
+    for(const [current, deleted, expected] of [[2, 1, "b"], [3, 3, "b"], [1, 3, "a"], [2, 2, "c"]]) {
+        saveUserJson("1", {currentAccount: current, accounts});
+        deleteUser("1", deleted);
+        const json = readUserJson("1");
+        assert.equal(json.accounts[json.currentAccount - 1].username, expected);
+    }
+});
+
+test("a damaged user file is kept aside instead of being replaced", t => {
+    t.mock.method(console, "error", () => {});
+    fs.writeFileSync("data/users/1.json", '{"accounts": [');
+    assert.equal(readUserJson("1"), null);
+    saveUserJson("1", {currentAccount: 1, accounts: []});
+    const backup = fs.readdirSync("data/users").find(name => name.includes("corrupt"));
+    assert.equal(fs.readFileSync("data/users/" + backup, "utf-8"), '{"accounts": [');
+});
+
+test("reading a setting doesn't rewrite the user", t => {
+    saveUserJson("1", {currentAccount: 1, accounts: [{puuid: "abc"}], settings: {...defaultSettings}});
+    const write = t.mock.method(fs, "writeFileSync");
+    getSetting("1", "locale");
+    assert.equal(write.mock.callCount(), 0);
 });
 
 const alert = {uuid: "skin", channel_id: "channel"};
@@ -180,4 +209,50 @@ test("client errors are logged and a standalone disconnect exits", async t => {
     assert.equal(log.mock.callCount(), 3);
     assert.match(log.mock.calls[2].arguments[0], /4014/);
     assert.deepEqual(exit.mock.calls[0].arguments, [1]);
+});
+
+test("a user that can't be read doesn't stop saved passwords from being removed", t => {
+    saveUserJson("0", {});
+    saveUserJson("1", {currentAccount: 1, accounts: [{...player("first"), auth: {rso: "token", login: "name", password: "c2VjcmV0"}}]});
+    const error = t.mock.method(console, "error", () => {});
+    const read = fs.readFileSync;
+    t.mock.method(fs, "readFileSync", (file, ...options) => {
+        if(String(file).endsWith("/0.json")) throw Object.assign(new Error("no access"), {code: "EACCES"});
+        return read(file, ...options);
+    });
+    removeSavedPasswords();
+    assert.deepEqual(readUserJson("1").accounts[0].auth, {rso: "token"});
+    assert.equal(error.mock.callCount(), 1);
+});
+
+test("users.json is transferred without replacing users who were already transferred", async t => {
+    t.mock.method(console, "log", () => {});
+    fs.writeFileSync("data/users.json", JSON.stringify({1: {puuid: "abc", username: "Old"}, 2: {puuid: "def", username: "New"}}));
+    await transferUserDataFromOldUsersJson();
+    assert.equal(readUserJson("1").accounts[0].username, "Test");
+    assert.equal(readUserJson("2").accounts[0].username, "New");
+    assert.ok(fs.existsSync("data/users.json.old"));
+    assert.equal(fs.existsSync("data/users.json"), false);
+});
+
+test("tokens are decoded even if they have the special characters of base64url", () => {
+    const payload = Buffer.from(JSON.stringify({sub: "???>>>~~~ñ", exp: 5})).toString("base64url");
+    assert.match(payload, /[-_]/);
+    assert.equal(tokenExpiry(`h.${payload}.s`), 5000);
+});
+
+test("the daily shop can't be turned on in a channel where the bot can't write", async t => {
+    const interaction = {
+        user: {id: "1"}, channelId: "c1", values: ["dailyShop/true"], message: {},
+        channel: {guild: {members: {}}, permissionsFor: () => ({has: () => false})},
+        reply: t.mock.fn(), update: t.mock.fn()
+    };
+    await handleSettingDropdown(interaction);
+    assert.equal(interaction.reply.mock.calls[0].arguments[0].embeds[0].description, s(interaction).error.ALERT_NO_PERMS);
+    assert.equal(getSetting("1", "dailyShop"), false);
+
+    interaction.channel.permissionsFor = () => ({has: () => true});
+    await handleSettingDropdown(interaction);
+    assert.equal(interaction.update.mock.callCount(), 1);
+    assert.equal(getSetting("1", "dailyShop"), "c1");
 });

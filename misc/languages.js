@@ -7,7 +7,7 @@ import config from "./config.js";
 // languages valorant doesn't have:
 // danish, croatian, lithuanian, hungarian, dutch, norwegian, romanian, finnish, swedish, czech, greek, bulgarian, ukranian, hindi
 // languages discord doesn't have:
-// arabic, mexican spanish, indonesian
+// arabic
 export const discToValLang = {
     'de'   : 'de-DE',
     'en-GB': 'en-US', // :(
@@ -28,8 +28,12 @@ export const discToValLang = {
 
     // valorant languages, that discord doesn't support
     'ar-AE': 'ar-AE',
+
+    // these were in the settings before discord had them
     'es-MX': 'es-MX',
-    'id-ID': 'id-ID'
+    'id-ID': 'id-ID',
+    'es-419': 'es-MX',
+    'id'   : 'id-ID'
 }
 
 export const valToDiscLang = {};
@@ -38,7 +42,7 @@ Object.keys(discToValLang).forEach(discLang => {
 });
 
 export const discLanguageNames = {
-    'de'   : '🇳🇱 Deutsch',
+    'de'   : '🇩🇪 Deutsch',
     'en-GB': '🇬🇧 English (UK)',
     'en-US': '🇺🇸 English (US)',
     'es-ES': '🇪🇸 Español',
@@ -57,7 +61,7 @@ export const discLanguageNames = {
 
     // valorant languages, that discord doesn't support
     'ar-AE': '🇸🇦 العربية',
-    'es-MX': '🇲🇽 Español (México)',
+    'es-MX': '🌎 Español (Latinoamérica)',
     'id-ID': '🇮🇩 Bahasa Indonesia',
 
     // languages that neither discord nor valorant support
@@ -66,6 +70,15 @@ export const discLanguageNames = {
 
 export const DEFAULT_LANG = 'en-GB';
 export const DEFAULT_VALORANT_LANG = 'en-US';
+
+// languages that use the text of another file
+const languageFiles = {
+    'en-US' : 'en-GB',
+    'es-419': 'es-ES',
+    'es-MX' : 'es-ES',
+    'id'    : 'id-ID',
+    'pl'    : 'pl_PL'
+}
 
 const languages = {};
 
@@ -107,13 +120,14 @@ String.prototype.f = function(args, interactionOrId=null, hideName=true) {
     args = hideUsername(args, interactionOrId, hideName);
     let str = this;
     for(let i in args)
-        str = str.replace(`{${i}}`, args[i]);
+        str = str.replace(`{${i}}`, () => args[i]); // a function, because $ has a meaning in the text
     return str;
 }
 
 // get the strings for a language
 export const s = (input) => {
-    const discLang = config.localiseText ? resolveDiscordLanguage(input) : DEFAULT_LANG;
+    let discLang = config.localiseText ? resolveDiscordLanguage(input) : DEFAULT_LANG;
+    discLang = languageFiles[discLang] || discLang;
 
     if(!languages[discLang]) importLanguage(discLang);
     return languages[discLang] || languages[DEFAULT_LANG];
@@ -125,6 +139,9 @@ export const l = (names, input) => {
     let valLocale = discToValLang[discLocale];
     return names[valLocale] || names[DEFAULT_VALORANT_LANG];
 }
+
+// the language that valorant uses for skins, for the same input as below
+export const valorantLanguage = (input) => discToValLang[resolveDiscordLanguage(input)] || DEFAULT_VALORANT_LANG;
 
 // input can be a valorant user, an interaction, a discord id, a language code, or null
 const resolveDiscordLanguage = (input) => {

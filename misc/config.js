@@ -1,4 +1,5 @@
 import fs from "fs";
+import {writeFileAtomic} from "./files.js";
 
 export let config = {};
 export default config;
@@ -24,6 +25,7 @@ export const envName = (setting) => {
 export const isFromEnv = (setting) => Boolean(process.env[envName(setting)]);
 
 const defaults = {};
+export {defaults as defaultConfig};
 let savedSettings = []; // the settings that are in config.json
 
 const loadEnvFile = () => {
@@ -50,8 +52,8 @@ export const loadConfig = (filename=configPath) => {
     savedSettings = Object.keys(loadedConfig);
 
     // backwards compatibility
-    loadedConfig.fetchSkinPrices = loadedConfig.showSkinPrices;
-    loadedConfig.fetchSkinRarities = loadedConfig.showSkinRarities;
+    loadedConfig.fetchSkinPrices ??= loadedConfig.showSkinPrices;
+    loadedConfig.fetchSkinRarities ??= loadedConfig.showSkinRarities;
 
     // to see what these keys do, check here:
     // https://github.com/giorgi-o/SkinPeek/wiki/SkinPeek-Admin-Guide#the-option-list
@@ -124,7 +126,7 @@ export const loadConfig = (filename=configPath) => {
 // only saves what was changed, and never what comes from the environment
 export const saveConfig = (filename=configPath) => {
     const toSave = Object.entries(config).filter(([name, value]) => !isFromEnv(name) && (savedSettings.includes(name) || value !== defaults[name]));
-    fs.writeFileSync(filename, JSON.stringify(Object.fromEntries(toSave), null, 2));
+    writeFileAtomic(filename, JSON.stringify(Object.fromEntries(toSave), null, 2));
 }
 
 const applyConfig = (loadedConfig, name, defaultValue) => {

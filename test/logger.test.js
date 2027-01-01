@@ -29,6 +29,13 @@ beforeEach(() => {
 
 after(() => Object.assign(console, {log, error}));
 
+test("interaction tokens are not logged", () => {
+    const e = logger.hideTokens(Object.assign(new Error(), {url: "https://discord.com/api/v10/webhooks/123/secret-token/messages/@original"}));
+    assert.equal(e.url, "https://discord.com/api/v10/webhooks/123/[hidden]/messages/@original");
+    assert.equal(logger.hideTokens("text"), "text");
+    assert.equal(logger.hideTokens(null), null);
+});
+
 test("a pending send prevents concurrent flushes without losing new entries", async () => {
     let release;
     channel.send = message => {

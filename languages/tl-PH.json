@@ -21,7 +21,7 @@
     "GHOST_ALERT": "Wala na ang alerto na yan",
     "ALERT_NO_PERMS": "**Wala akong mga pahintulot para maka-send ng mga alerto sa channel na ito!** Tama ba ang aking role?\nSuriin na pwede akong maka- `View Channel`, `Send Messages`, `Embed Links` and `Use External Emojis` sa channel na ito, at subukan ang `/testalerts`.",
     "NO_NMARKET": "**Walang Night Market ngayon!**",
-    "GENERIC_ERROR": ":no_entry_sign: **Nagkaroon ng error habang ginawa ito!** Kasalanan ng Riot to'.\n`{e}`"
+    "GENERIC_ERROR": ":no_entry_sign: **Nagkaroon ng error habang ginawa ito!** Kasalanan ng Riot to'."
   },
   "info":{
     "SHOP_HEADER": "Daily shop ni **{u}** (new shop <t:{t}:R>)",
@@ -79,7 +79,7 @@
     "LVLUP_ROW": "Level up",
     "TIER50_ROW": "Tier {t}",
     "WEEKLY_LEFT_ROW": "Naiiwang Weekly Xp",
-    "BP_PURCHASED": "{u} ay bumili ng battlepass!",
+    "BP_PURCHASED": "Bumili ka ng battlepass!",
     "GAMES_HEADER": "\uD83D\uDD2B bilang ng kailangang laro",
     "GAMEMODE_COL": "Gamemode",
     "INCL_WEEKLIES_COL": "incl. weeklies",

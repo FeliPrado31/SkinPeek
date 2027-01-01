@@ -38,9 +38,8 @@
     "NO_NMARKET": "**目前沒有夜市！**",
     "NO_NMARKET_WITH_DATE": "**目前沒有夜市！** 下一次夜市將在 <t:{t}:R>。",
     "ACCOUNT_NOT_FOUND": "**在您的註冊帳號中找不到該帳號！**",
-    "ACCOUNT_NUMBER_TOO_HIGH": "**您只有 {n} 個帳號！**",
     "TOO_MANY_ACCOUNTS": "**您最多只能擁有 {n} 個帳號！** 請使用 `/forget` 移除一些帳號，然後重試。",
-    "GENERIC_ERROR": ":no_entry_sign: **在進行該操作時發生錯誤！** Riot 的 API 可能發生問題。\n`{e}`"
+    "GENERIC_ERROR": ":no_entry_sign: **在進行該操作時發生錯誤！** Riot 的 API 可能發生問題。"
   },
   "info": {
     "SHOP_HEADER": "每日商店供 **{u}** 使用（新商店 <t:{t}:R>）",

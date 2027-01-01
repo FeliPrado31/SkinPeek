@@ -1,3 +1,4 @@
+import {writeFileAtomic} from "./files.js";
 import {rarityEmoji} from "../discord/emoji.js";
 import {ActionRowBuilder, ButtonBuilder, ButtonStyle, MessageFlags, PermissionsBitField} from "discord.js";
 import {getItem, getRarity} from "../valorant/cache.js";
@@ -5,7 +6,7 @@ import {getItem, getRarity} from "../valorant/cache.js";
 import https from "https";
 import http from "http";
 import fs from "fs";
-import {DEFAULT_LANG, l, valToDiscLang} from "./languages.js";
+import {DEFAULT_LANG, l, s, valToDiscLang} from "./languages.js";
 import {client} from "../discord/bot.js";
 import {getUser} from "../valorant/auth.js";
 import config from "./config.js";
@@ -398,6 +399,9 @@ export const WeaponType = {
     Ares: "Ares",
     Odin: "Odin",
     Knife: "Knife",
+
+    Bandit: "Bandit",
+    Warden: "Warden",
 }
 
 export const WeaponTypeUuid = {
@@ -420,6 +424,10 @@ export const WeaponTypeUuid = {
     [WeaponType.Spectre]: "462080d1-4035-2937-7c09-27aa2a5c27a7",
     [WeaponType.Stinger]: "f7e1b454-4ad4-1063-ec0a-159e56b58941",
     [WeaponType.Knife]: "2f59173c-4bed-b6c3-2191-dea9b58be9c7",
+
+    // the buttons on old messages have the position in this list, so add new weapons at the end
+    [WeaponType.Bandit]: "410b2e0b-4ceb-1321-1727-20858f7f3477",
+    [WeaponType.Warden]: "8db0a1bf-4a50-832a-4566-faaaa6d250ca",
 }
 
 export const itemTypes = {
@@ -427,7 +435,8 @@ export const itemTypes = {
     BUDDY: "dd3bf334-87f3-40bd-b043-682a57a8dc3a",
     SPRAY: "d5f120f8-ff8c-4aac-92ea-f2b5acbe9475",
     CARD: "3f296c07-64c3-494c-923b-fe692a4fa1bd",
-    TITLE: "de7caa6b-adf7-4588-bbd1-143831e786c6"
+    TITLE: "de7caa6b-adf7-4588-bbd1-143831e786c6",
+    FLEX: "03a572de-4234-31ed-d344-ababa488f981"
 }
 
 // example riotVersionData: {
@@ -441,10 +450,13 @@ export const itemTypes = {
 //     "buildDate": "2024-05-13T00:00:00Z"
 // }
 let riotVersionData = null;
+const riotVersionFile = "data/riotVersion.json"; // for when the bot starts while valorant-api.com is down
 
 export const getRiotVersionData = () => {
-    if(riotVersionData === null) {
-        throw "Tried to get Riot version data before it was loaded! Might be a race condition.";
+    if(!riotVersionData) try {
+        riotVersionData = JSON.parse(fs.readFileSync(riotVersionFile, "utf-8"));
+    } catch {
+        throw new Error("The version of Valorant isn't known yet");
     }
 
     return riotVersionData;
@@ -453,18 +465,32 @@ export const getRiotVersionData = () => {
 export const fetchRiotVersionData = async () => {
     console.log("Fetching latest Valorant version number...");
 
-    const req = await fetch("https://valorant-api.com/v1/version");
-    if(req.statusCode !== 200) {
-        console.log(`Riot version data status code is ${req.statusCode}!`);
-        console.log(req);
+    // the CDN keeps each url for hours, so it's different every 15 minutes
+    const req = await fetch("https://valorant-api.com/v1/version?t=" + Math.floor(Date.now() / (15 * 60 * 1000)));
+    if(req.statusCode !== 200) throw new Error(`valorant-api.com answered ${req.statusCode} when asked for the version`);
 
-        return null;
+    const {data} = JSON.parse(req.body);
+    if(!data?.riotClientVersion || !data.manifestId) throw new Error("valorant-api.com answered without a version");
+
+    const changed = data.riotClientVersion !== riotVersionData?.riotClientVersion;
+    riotVersionData = data;
+    if(changed) try {
+        fs.mkdirSync("data", {recursive: true});
+        writeFileAtomic(riotVersionFile, JSON.stringify(data));
+    } catch(e) {
+        console.error("Could not save the version of Valorant!", e);
     }
 
-    const json = JSON.parse(req.body);
-    riotVersionData = json.data;
-
     return riotVersionData;
+}
+
+// error pages aren't always JSON
+export const parseJson = (text) => {
+    try {
+        return JSON.parse(text) || {};
+    } catch {
+        return {};
+    }
 }
 
 // TODO: find out what how to automatically get the latest one of these
@@ -506,6 +532,9 @@ export const parseCookieInput = (input) => {
     return text.includes(";") || text.startsWith("ssid=") ? text : `ssid=${text}`;
 }
 
+// whether it could be the ssid cookie, so that we don't bother Riot with anything else people paste
+export const looksLikeSsid = (cookies) => /(^|;)ssid=[^;]{50,}/.test(cookies);
+
 export const stringifyCookies = (cookies) => {
     const cookieList = [];
     for (let [key, value] of Object.entries(cookies)) {
@@ -522,7 +551,7 @@ export const extractTokensFromUri = (uri) => {
 
 export const decodeToken = (token) => {
     const encodedPayload = token.split('.')[1];
-    return JSON.parse(atob(encodedPayload));
+    return JSON.parse(Buffer.from(encodedPayload, "base64url").toString());
 }
 
 export const tokenExpiry = (token) => {
@@ -572,7 +601,9 @@ export const formatBundle = async (rawBundle) => {
 
 export const fetchMaintenances = async (region) => {
     const req = await fetch(`https://valorant.secure.dyn.riotcdn.net/channels/public/x/status/${region}.json`);
-    return JSON.parse(req.body);
+    const status = parseJson(req.body);
+    if(!Array.isArray(status.maintenances) || !Array.isArray(status.incidents)) throw new Error(`Riot's status page answered ${req.statusCode}`);
+    return status;
 }
 
 export const formatNightMarket = (rawNightMarket) => {
@@ -597,15 +628,21 @@ export const removeDupeAlerts = (alerts) => {
     });
 }
 
-export const getPuuid = (id, account=null) => {
-    return getUser(id, account).puuid;
-}
-
 export const isDefaultSkin = (skin) => skin.skinUuid === skin.defaultSkinUuid;
 
 // discord utils
 
 const thinking = new WeakSet();
+
+// Riot sells some things before valorant-api.com knows about them
+export const unknownItem = (interaction, uuid=null) => ({
+    uuid,
+    names: {"en-US": s(interaction).info.UNKNOWN_ITEM},
+    icon: null,
+    icons: {},
+    levels: [],
+    chromas: []
+});
 
 export const defer = async (interaction, ephemeral=false) => {
     // discord only sets deferred to true once the event is sent over ws, which doesn't happen immediately
@@ -628,6 +665,8 @@ export const answer = async (interaction, message) => {
 }
 
 export const skinNameAndEmoji = async (skin, channel, localeOrInteraction=DEFAULT_LANG) => {
+    if(!skin) return s(localeOrInteraction).info.UNKNOWN_ITEM;
+
     const name = l(skin.names, localeOrInteraction);
     if(!skin.rarity) return name;
 
@@ -721,5 +760,3 @@ export const calcLength = (any) => {
     if(!isNaN(any)) any = any.toString();
     return any.length;
 }
-
-export const ordinalSuffix = (number) => number % 100 >= 11 && number % 100 <= 13 ? "th" : ["th", "st", "nd", "rd"][(number % 10 < 4) ? number % 10 : 0];
