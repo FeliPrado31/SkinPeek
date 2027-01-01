@@ -25,7 +25,7 @@
 4. Someone signed out who opens `/alerts` sees that they are paused and how to sign in, not the usual list.
 5. What others can see of a person follows that person's `/settings`.
 6. After `/forget`, the account, session, alerts, settings and saved shop are gone, and the statistics only keep counts. [PRIVACY.md](PRIVACY.md) matches what the bot stores.
-7. Secrets never appear in the log or in Discord, and admin commands only work for `SKINPEEK_OWNER_ID`.
+7. Secrets never appear in the log or in Discord, and admin commands only work for who is in `SKINPEEK_OWNER_ID`: people, or every member of a role or server if it has their ID.
 8. Every text exists in every language.
 
 `npm test` covers most of this with a fake Discord and Riot. The `live-test` skill covers the real ones. Not seen live yet: an open night market, a session that Riot closed by itself, several shards, and a real server.

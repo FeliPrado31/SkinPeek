@@ -18,13 +18,23 @@ If another session is testing, wait for your turn. There is one bot, so there is
 ## 1. Start that version
 
 1. Fetch the pull request and note its commit. Test the exact commit that will be merged.
-2. Find the running copy. In PowerShell:
-   `Get-CimInstance Win32_Process -Filter "Name='node.exe'" | Where-Object CommandLine -like '*SkinPeek.js*' | Select-Object ProcessId, CommandLine`
-   On Linux: `pgrep -af SkinPeek.js`
-3. Note its commit, to be able to go back. If the change touches how data is saved, copy `data` first.
-4. Stop it by its process ID, and check that it's gone. Never stop every `node` process.
-5. Check out the commit. Run `npm ci --ignore-scripts` if `package-lock.json` changed.
-6. Start it in the background, adding to the log: `cmd /c 'node SkinPeek.js >> data\bot.log 2>&1'`. On Linux: `node SkinPeek.js >> data/bot.log 2>&1`
+2. Wait until the tester confirms that they finished with the previous version.
+3. Find what is running, and what started it. In PowerShell:
+   `Get-CimInstance Win32_Process | Where-Object CommandLine -match 'SkinPeek\.(js|bat)|supervisor\.js|sharding\.js' | Select-Object ProcessId, ParentProcessId, CommandLine`
+   On Linux: `pgrep -af 'SkinPeek|supervisor.js|sharding.js'`. A container counts too: `docker ps`.
+4. Note the commit that is running, to be able to go back.
+5. Stop it by process ID, never every `node` process. `SkinPeek.bat`, `SkinPeek.sh` and `supervisor.js` start the bot again, so stop them first. Repeat step 3 until nothing is left. It can take up to 2 minutes.
+6. Copy the data: `node scripts/backup.js`. Do it before every switch. It's the only approved way, because it doesn't show what it copies. If that version doesn't have the script, get it with `git show origin/master:scripts/backup.js`. Ask the owner before restoring a copy.
+7. Check out the commit. Run `npm ci --ignore-scripts` if `package-lock.json` changed.
+8. Mark the start in the log, which has no times, and start the bot in the background:
+
+   | | Mark | Start |
+   | --- | --- | --- |
+   | PowerShell | `Add-Content data\bot.log "=== $(git rev-parse --short HEAD) $(Get-Date -Format s)"` | `cmd /c 'node SkinPeek.js >> data\bot.log 2>&1'` |
+   | Git Bash | `echo "=== $(git rev-parse --short HEAD) $(date +%FT%T)" >> data/bot.log` | `cmd //c 'node SkinPeek.js >> data\bot.log 2>&1'` |
+   | Linux | the same as Git Bash | `node SkinPeek.js >> data/bot.log 2>&1` |
+
+9. Repeat step 3: there must be exactly one `node SkinPeek.js`.
 
 Avoid restarting around 00:00 GMT, unless the alerts are what you are testing.
 

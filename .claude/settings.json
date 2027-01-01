@@ -7,7 +7,8 @@
     "deny": [
       "Read(.env)",
       "Read(config.json)",
-      "Read(data/users/**)",
+      "Read(data/users*/**)",
+      "Read(data/users.json*)",
       "Read(data/backup*/**)"
     ]
   },

@@ -23,8 +23,8 @@ const newRepo = (t) => {
         assert.equal(result.status, 0, result.stderr);
     }
     const write = (name, text) => fs.writeFileSync(path.join(repo, name), text);
-    const run = (command, cwd = repo) => {
-        const {status, stderr} = spawnSync(process.execPath, [hook], {input: JSON.stringify({tool_name: "Bash", tool_input: {command}, cwd}), encoding: "utf8"});
+    const run = (command, cwd = repo, env = {}) => {
+        const {status, stderr} = spawnSync(process.execPath, [hook], {env: {...process.env, ...env}, input: JSON.stringify({tool_name: "Bash", tool_input: {command}, cwd}), encoding: "utf8"});
         return {blocked: status === 2, status, stderr};
     }
 
@@ -50,7 +50,7 @@ test("a secret in a change, a new file, the command or a file for gh is blocked,
     const {folder, git, write, run} = newRepo(t);
 
     write("new.js", `const token = "${fakeToken}"`);
-    for(const command of ["git add -A && git commit -m 'Add a file'", "cd repo; git commit -m a", "git -C repo commit -m a"]) {
+    for(const command of ["git add -A && git commit -m 'Add a file'", "cd repo; git commit -m a", "Set-Location -Path 'repo'; git commit -m a", "git -C repo commit -m a"]) {
         const {blocked, stderr} = run(command, command.startsWith("git add") ? undefined : folder);
         assert.ok(blocked, command);
         assert.match(stderr, /a Discord bot token in new\.js/);
@@ -115,4 +115,55 @@ test("if it can't check, it blocks", (t) => {
     const {folder, run} = newRepo(t);
     assert.ok(run("git commit -m a", folder).blocked);
     assert.ok(!run("gh api user", folder).blocked);
+});
+
+test("a folder that is another repository doesn't block a commit", (t) => {
+    const {folder, git, run} = newRepo(t);
+    git("clone", "-q", ".", "other");
+    assert.deepEqual(run("git add file.js && git commit -m a"), {blocked: false, status: 0, stderr: ""});
+    assert.ok(run('cd "$SOMEWHERE" && git commit -m a', folder).blocked, "the folder is unknown");
+});
+
+test("git push checks the branches that it sends", (t) => {
+    const {git, run} = newRepo(t);
+    git("remote", "add", "origin", "https://example.com/a.git");
+    git("checkout", "-qb", "bad");
+    git("commit", "-q", "--allow-empty", "-m", sessionLink);
+    git("checkout", "-qb", "good", "origin/master");
+
+    for(const command of ["git push", "git push -u origin good", "git push origin HEAD"]) assert.ok(!run(command).blocked, command);
+    for(const command of ["git push origin bad", "git push origin +bad:master", "git push --all", "git push origin $branch"]) assert.ok(run(command).blocked, command);
+});
+
+test("gh can't publish private files, even without a known secret", (t) => {
+    const {repo, write, run} = newRepo(t);
+    fs.mkdirSync(path.join(repo, "data"));
+    write("data/bot.log", "Someone used /shop");
+    write("config.json", "{}");
+    write("body.md", "config.json is optional");
+    for(const command of ["gh pr create --body-file data/bot.log", "gh api a --input config.json", "gh api a --input - < data/bot.log", "cd data && gh api a -F body=@bot.log"])
+        assert.match(run(command).stderr, /the private file/, command);
+    assert.ok(!run("gh pr create --body-file body.md").blocked);
+});
+
+test("secrets in the environment, in file names and in binary files are found, and not printed", (t) => {
+    const {git, write, run} = newRepo(t);
+    write("file.js", envPassword);
+    const {stderr} = run("git commit -am a", undefined, {SKINPEEK_ENCRYPTION_KEY: envPassword});
+    assert.match(stderr, /the value of SKINPEEK_ENCRYPTION_KEY/);
+    write("file.js", "1\n");
+
+    write(fakeToken, "");
+    const named = run("git commit -m a");
+    assert.match(named.stderr, /a Discord bot token in the name of a file/);
+    assert.ok(!named.stderr.includes(fakeToken));
+    git("add", fakeToken);
+    assert.ok(!run("git commit -m a").stderr.includes(fakeToken));
+    git("rm", "-qf", fakeToken);
+
+    write("image.png", Buffer.concat([Buffer.from([0, 1, 2, 0]), Buffer.from(fakeToken)]));
+    git("add", "image.png");
+    assert.match(run("git commit -m a").stderr, /in the staged changes/);
+    write("image.png", Buffer.from(fakeToken, "utf16le"));
+    assert.ok(run("git commit -am a").blocked);
 });

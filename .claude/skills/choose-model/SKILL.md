@@ -25,7 +25,7 @@ If the owner named a model or an effort, use that. This is for what they left op
 5. **Check the limits.** With a subscription, cost per task is a hint of how fast the weekly limit runs out. If one tool is nearly out, use the other.
 6. **Say it in one line**: model, effort, the score, and the date you looked.
 
-Set it with `claude --model <model> --effort <level>` or `codex exec -m <model> --effort <level>`.
+Set it with `claude --model <model> --effort <level>` or `codex exec -m <model> -c model_reasoning_effort="<level>"`.
 
 Example, from January 1, 2027. Look again before using it:
 
