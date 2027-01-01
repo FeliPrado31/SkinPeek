@@ -21,7 +21,7 @@ import {sendShardMessage} from "../misc/shardMessage.js";
 import {VPEmoji} from "./emoji.js";
 import {toComponentsV2} from "./components.js";
 import {getSetting} from "../misc/settings.js";
-import {ActionRowBuilder, ButtonBuilder, ButtonStyle, DiscordAPIError} from "discord.js";
+import {ActionRowBuilder, ButtonBuilder, ButtonStyle, DiscordAPIError, MessageFlags} from "discord.js";
 
 /* Alert format: {
  *     uuid: skin uuid
@@ -290,7 +290,7 @@ const sendToEach = async (channels, send) => {
 }
 
 const sendNotice = async (id, channels, user, text) => {
-    const errors = await sendToEach(channels, async channel_id => deliver(id, await fetchChannel(channel_id), {
+    const errors = await sendToEach(channels, async channel_id => deliver(id, user.puuid, await fetchChannel(channel_id), {
         content: `<@${id}>`,
         allowedMentions: {users: [id]},
         embeds: [basicEmbed(text + accountLine(user))]
@@ -314,12 +314,14 @@ const canReachUser = async (id, channel) => {
     }
 }
 
+const MAX_UNDELIVERED = 20; // messages to remember, more than enough for the skins that fit in one answer
+
 // whether trying again later won't help, e.g. the channel was deleted. otherwise Discord or the connection is down
 const isRefusal = (e) => e instanceof DiscordAPIError && e.status < 500;
 
 // Sends a message in the channel, or in a DM if the user can't be reached there. Throws if it's worth trying again later
 // stillWanted: checked right before sending. if it returns false, nothing is sent and this returns null
-const deliver = async (id, channel, message, stillWanted = () => true) => {
+const deliver = async (id, puuid, channel, message, stillWanted = () => true, skins = []) => {
     let channelError;
     if(await canReachUser(id, channel)) {
         if(!stillWanted()) return null;
@@ -340,8 +342,36 @@ const deliver = async (id, channel, message, stillWanted = () => true) => {
     } catch(e) {
         if(!isRefusal(e)) throw e;
         if(channelError && !isRefusal(channelError)) throw channelError; // the channel may work later
-        console.error(`Could not reach user ${id} in their channel or in a DM! They won't know about this message:`, e.message);
+        console.error(`Could not reach user ${id} in their channel or in a DM! They'll know when they use a command:`, e.message);
+        if(!stillWanted()) return null;
+        updateAccount(id, puuid, account => account.checks = {...account.checks, undelivered: [...account.checks?.undelivered || [], {at: Date.now(), skins}].slice(-MAX_UNDELIVERED)});
         return false;
+    }
+}
+
+// after a command, which is when they can see it. only they see it
+export const tellUndelivered = async (interaction) => {
+    if(!interaction.replied) return;
+
+    // taken before sending it, so that two commands at once don't repeat it
+    const id = interaction.user.id, taken = [];
+    for(const {puuid, checks} of readUserJson(id)?.accounts || []) {
+        if(!checks?.undelivered?.length) continue;
+        taken.push({puuid, messages: checks.undelivered});
+        updateAccount(id, puuid, account => { delete account.checks.undelivered; });
+    }
+    if(!taken.length) return;
+
+    try {
+        const {info} = s(interaction), messages = taken.flatMap(({messages}) => messages).sort((a, b) => a.at - b.at);
+        const skins = await Promise.all(messages.flatMap(({at, skins}) => skins.map(uuid => ({at, uuid}))).slice(-20).map(async ({at, uuid}) =>
+            `**${l((await getSkin(uuid) || unknownItem(interaction, uuid)).names, interaction)}** (<t:${Math.floor(at / 1000)}:d>)`));
+        const text = info.UNDELIVERED.f({t: Math.floor(messages.at(-1).at / 1000)}) + (skins.length ? "\n" + info.UNDELIVERED_SKINS.f({s: skins.join(", ")}) : "");
+        await interaction.followUp({embeds: [basicEmbed(text)], flags: MessageFlags.Ephemeral});
+    } catch(e) {
+        console.error("Could not tell a user about a message they didn't get!", e);
+        for(const {puuid, messages} of taken) updateAccount(id, puuid, account =>
+            account.checks = {...account.checks, undelivered: [...messages, ...account.checks?.undelivered || []].slice(-MAX_UNDELIVERED)});
     }
 }
 
@@ -376,7 +406,7 @@ export const sendAlert = async (id, account, alerts, expires, tryOnOtherShard=tr
             const current = wanted();
             if(!current.length) return;
             const message = await alertMessage(id, valorantUser, current, expires, alertsLength - alertsArray.length + current.length, channel);
-            result = await deliver(id, channel, message, () => wanted().length === current.length);
+            result = await deliver(id, valorantUser.puuid, channel, message, () => wanted().length === current.length, current.map(alert => alert.uuid));
         }
         alertsSent.add(key);
     });
@@ -453,7 +483,7 @@ export const sendCredentialsExpired = async (id, alert, puuid=getUser(id)?.puuid
     const {user} = findAccount(id, puuid);
     if(!user) return;
 
-    await deliver(id, channel, {
+    await deliver(id, puuid, channel, {
         content: `<@${id}>`,
         allowedMentions: {users: [id]},
         ...signedOutMessage(id, user)
@@ -476,7 +506,7 @@ export const sendDailyShop = async (id, shop, channelId, valorantUser, tryOnOthe
     const allowedMentions = {users: shouldPing ? [id] : []};
 
     const rendered = await renderOffers(shop, id, valorantUser, await VPEmoji(id));
-    return await deliver(id, channel, toComponentsV2({content, allowedMentions, ...rendered}),
+    return await deliver(id, valorantUser.puuid, channel, toComponentsV2({content, allowedMentions, ...rendered}),
         () => getUser(id)?.puuid === valorantUser.puuid && getSetting(id, "dailyShop") === channelId);
 }
 

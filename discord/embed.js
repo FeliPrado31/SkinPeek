@@ -17,7 +17,7 @@ import {
     removeAlertButton,
     fetchChannel, isDefaultSkin, WeaponTypeUuid, unknownItem
 } from "../misc/util.js";
-import config from "../misc/config.js";
+import config, {defaultConfig} from "../misc/config.js";
 import {DEFAULT_VALORANT_LANG, valorantLanguage, l, s, hideUsername} from "../misc/languages.js";
 import {ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder, MessageFlags, StringSelectMenuBuilder, StringSelectMenuOptionBuilder} from "discord.js";
 import {getStatsFor} from "../misc/stats.js";
@@ -299,12 +299,9 @@ export const renderBundle = async (bundle, interaction, emoji, includeExpires=tr
 
     if(!bundle.items) return {embeds: [{
         title: s(interaction).info.BUNDLE_NAME.f({b: l(bundle.names, interaction)}),
-        description: `${subName}${slantedDescription}`,
+        description: `${subName}${slantedDescription}\n${s(interaction).info.NO_BUNDLE_DATA}`,
         color: VAL_COLOR_1,
-        image: image(bundle.icon),
-        footer: {
-            text: s(interaction).info.NO_BUNDLE_DATA
-        }
+        image: image(bundle.icon)
     }]};
 
     const bundleTitleEmbed = {
@@ -393,17 +390,17 @@ export const renderBattlepass = async (battlepass, targetlevel, interaction, tar
         embeds.push({
             title: s(interaction).battlepass.CALCULATIONS_TITLE,
             thumbnail: {url: thumbnails[Math.floor(Math.random()*thumbnails.length)]},
-            description: `${headerText}\n${createProgressBar(battlepass.nextReward.XP, battlepass.bpdata.progressionTowardsNextLevel, battlepass.bpdata.progressionLevelReached)}`,
+            description: `${headerText}\n${createProgressBar(battlepass.nextReward.XP, battlepass.bpdata.progressionTowardsNextLevel, battlepass.bpdata.progressionLevelReached)}\n${strings.TOTAL_ROW}: **${battlepass.totalxp}**`,
             color: VAL_COLOR_1,
             fields: [
                 {
                     "name": s(interaction).battlepass.GENERAL_COL,
-                    "value": `${s(interaction).battlepass.TOTAL_ROW}\n${s(interaction).battlepass.LVLUP_ROW}\n${s(interaction).battlepass.TIER50_ROW.f({t: targetlevel})}\n${s(interaction).battlepass.WEEKLY_LEFT_ROW}`,
+                    "value": `${s(interaction).battlepass.LVLUP_ROW}\n${s(interaction).battlepass.TIER50_ROW.f({t: targetlevel})}\n${s(interaction).battlepass.WEEKLY_LEFT_ROW}`,
                     "inline": true
                 },
                 {
                     "name": s(interaction).battlepass.XP_COL,
-                    "value": `\`${battlepass.totalxp}\`\n\`${battlepass.xpneeded}\`\n\`${battlepass.totalxpneeded}\`\n\`${battlepass.weeklyxp}\``,
+                    "value": `\`${battlepass.xpneeded}\`\n\`${battlepass.totalxpneeded}\`\n\`${battlepass.weeklyxp}\``,
                     "inline": true
                 }
             ],
@@ -462,7 +459,7 @@ export const renderBattlepass = async (battlepass, targetlevel, interaction, tar
             fields: [
                 {
                     "name": `**${s(interaction).battlepass.TYPE}:** ${rewardTypes[battlepass.nextReward.rewardType] || strings.OTHER}`,
-                    "value": `**${s(interaction).battlepass.REWARD}:** ${battlepass.nextReward.rewardName}\n**XP:** ${battlepass.bpdata.progressionTowardsNextLevel}/${battlepass.nextReward.XP}`,
+                    "value": `**${s(interaction).battlepass.REWARD}:** ${battlepass.nextReward.rewardName}\n**${s(interaction).battlepass.XP_COL}:** ${battlepass.bpdata.progressionTowardsNextLevel.toLocaleString("en-US")} / ${battlepass.nextReward.XP.toLocaleString("en-US")}`,
                     "inline": true
                 },
             ],
@@ -865,7 +862,7 @@ export const botInfoEmbed = (interaction, client, guildCount, userCount, registe
         },
         {
             name: s(interaction).info.INFO_SOURCE,
-            value: `[FeliPrado31/SkinPeek](https://github.com/FeliPrado31/SkinPeek)\n${s(interaction).info.INFO_BASED_ON} [SkinPeek](https://github.com/giorgi-o/SkinPeek) by [Giorgio](https://github.com/giorgi-o)`,
+            value: `[FeliPrado31/SkinPeek](https://github.com/FeliPrado31/SkinPeek)\n${s(interaction).info.INFO_BASED_ON} [SkinPeek](https://github.com/giorgi-o/SkinPeek) · [Giorgio](https://github.com/giorgi-o)`,
             inline: true
         },
         {
@@ -880,13 +877,13 @@ export const botInfoEmbed = (interaction, client, guildCount, userCount, registe
         inline: true
     });
     if(interaction.client.shard) fields.push({
-        name: "Running on shard",
+        name: "Shard",
         value: interaction.client.shard.ids.join(' ') || "No shard id...?",
         inline: true
     });
     if(status) fields.push({
         name: s(interaction).info.INFO_STATUS,
-        value: status,
+        value: status === defaultConfig.status ? s(interaction).info.INFO_STATUS_OK : status,
         inline: true
     });
 
@@ -926,7 +923,7 @@ const competitiveMatchEmbed = (interaction, matchData) => {
     }
 
     const mmr = matchData.player.mmr;
-    const embedDescription = `${mmr === undefined ? "" : `**\`${mmr} RR\`**・`}${roundDesc}・${hsPercentDesc}・${adsDesc}・${acsDesc}`;
+    const embedDescription = `${mmr === undefined ? "" : `**\`${mmr} ${s(interaction).match.RANKED_RATING}\`**・`}${roundDesc}・${hsPercentDesc}・${adsDesc}・${acsDesc}`;
     const embed = {
         "title": embedTitle,
         "description": embedDescription,
@@ -954,11 +951,11 @@ const careerHeaderEmbed = (interaction, {account, mmr}, targetId) => {
     const {currenttierpatched: rank, ranking_in_tier: rr, images} = mmr.current_data || {};
     const {UNRANKED, PROFILE_PEAK_RANK} = s(interaction).info;
     return {
-        title: hideUsername({u: `${account.name}\`#${account.tag}\``}, targetId).u + (account.account_level ? ` • Lv. ${account.account_level}` : ""),
+        title: hideUsername({u: `${account.name}\`#${account.tag}\``}, targetId).u + (account.account_level ? ` • ${s(interaction).info.PROFILE_LEVEL.f({n: account.account_level})}` : ""),
         description: `${PROFILE_PEAK_RANK} ┊ **${mmr.highest_rank?.patched_tier || UNRANKED}**`,
         color: 16632621, //TODO color according to account level
         author: {
-            name: rank && typeof rr === "number" ? `${rank} • ${rr} RR` : rank || UNRANKED,
+            name: rank && typeof rr === "number" ? `${rank} • ${rr} ${s(interaction).match.RANKED_RATING}` : rank || UNRANKED,
             icon_url: images?.large || undefined
         },
         thumbnail: image(account.card?.small)
@@ -1119,6 +1116,11 @@ const alertFieldDescription = async (interaction, channel_id, emojiString, skin)
     }
 }
 
+const whyUnknown = (interaction, fields) => {
+    const {SKIN_PRICE_UNKNOWN, PRICE_UNKNOWN_WHY} = s(interaction).info;
+    return fields.includes(SKIN_PRICE_UNKNOWN) ? `*${SKIN_PRICE_UNKNOWN}: ${PRICE_UNKNOWN_WHY}*` : undefined;
+}
+
 export const alertsPageEmbed = async (interaction, alerts, pageIndex, emojiString) => {
     const puuid = getUser(interaction.user.id)?.puuid;
 
@@ -1135,12 +1137,13 @@ export const alertsPageEmbed = async (interaction, alerts, pageIndex, emojiStrin
         const alert = alerts[0];
 
         const skin = await getSkin(alert.uuid) || unknownItem(interaction, alert.uuid);
+        const field = await alertFieldDescription(interaction, alert.channel_id, emojiString, skin);
 
         return {
             embeds: [{
                 title: s(interaction).info.ONE_ALERT,
                 color: VAL_COLOR_1,
-                description: `**${await skinNameAndEmoji(skin, interaction.channel, interaction)}**\n${await alertFieldDescription(interaction, alert.channel_id, emojiString, skin)}`,
+                description: [`**${await skinNameAndEmoji(skin, interaction.channel, interaction)}**`, field, whyUnknown(interaction, [field])].filter(Boolean).join("\n"),
                 thumbnail: image(skin.icon)
             }],
             components: [removeAlertActionRow(interaction.user.id, alert.uuid, s(interaction).info.REMOVE_ALERT_BUTTON, puuid)].concat(switchAccountButtons(interaction, "alerts")),
@@ -1175,6 +1178,8 @@ export const alertsPageEmbed = async (interaction, alerts, pageIndex, emojiStrin
         buttons.push(removeAlertButton(interaction.user.id, alert.uuid, `${n+1}.`, puuid));
         n++;
     }
+
+    embed.description = whyUnknown(interaction, embed.fields.map(field => field.value));
 
     const actionRows = [];
     for(let i = 0; i < alertsToRender.length; i += 5) {

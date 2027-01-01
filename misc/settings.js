@@ -1,7 +1,7 @@
 import {readUserJson, saveUserJson} from "../valorant/accountSwitcher.js";
 import {basicEmbed, secondaryEmbed, settingsEmbed} from "../discord/embed.js";
 import {ActionRowBuilder, MessageFlags, StringSelectMenuBuilder} from "discord.js";
-import {discLanguageNames, s} from "./languages.js";
+import {discLanguageNames, sameLanguage, s} from "./languages.js";
 import {canSendMessages, fetchChannel, findKeyOfValue} from "./util.js";
 
 export const settings = {
@@ -138,7 +138,7 @@ export const handleSettingsViewCommand = async (interaction) => {
 
     const settings = getSettings(interaction.user.id);
 
-    await interaction.reply(settingsEmbed(settings, interaction));
+    await interaction.reply({...settingsEmbed(settings, interaction), flags: MessageFlags.Ephemeral});
 }
 
 export const handleSettingsSetCommand = async (interaction) => {
@@ -202,8 +202,7 @@ export const humanifyValue = (value, setting, interaction, emoji=false) => {
     if(value === true) return emoji ? '✅' : s(interaction).settings.TRUE;
     if(value === false) return emoji ? '❌' : s(interaction).settings.FALSE;
     if(value === "Automatic") return (emoji ? "🌐 " : '') + s(interaction).settings.AUTO;
-    if(value === "es-419") value = "es-MX"; // what discord calls the same languages
-    if(value === "id") value = "id-ID";
+    value = sameLanguage(value);
     if(Object.keys(discLanguageNames).includes(value)) return discLanguageNames[value];
     return value.toString();
 }

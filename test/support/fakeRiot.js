@@ -34,7 +34,7 @@ const responses = {
         }))
     }]},
     "valorant-api.com/v1/contenttiers": {status: 200, data: [{uuid: uuid(60), devName: "Premium", displayIcon: `${process.env.FAKE_DISCORD}/icon.png`}]},
-    "valorant-api.com/v1/bundles": {status: 200, data: [30, 31].map(n => ({uuid: uuid(n), displayName: names(`Bundle ${n}`), displayIcon: image(`bundles/${n}`)}))},
+    "valorant-api.com/v1/bundles": {status: 200, data: [30, 31, 32, 33].map(n => ({uuid: uuid(n), displayName: names(n < 32 ? `Bundle ${n}` : "Repeated"), displayIcon: image(`bundles/${n}`)}))},
     "valorant-api.com/v1/sprays": {status: 200, data: [{uuid: uuid(20), displayName: names("Spray"), displayIcon: image("sprays/20")}]},
     "valorant-api.com/v1/seasons": {status: 200, data: [{uuid: uuid(70), type: "EAresSeasonType::Act", startTime: "2026-01-01T00:00:00Z", endTime: "2099-01-01T00:00:00Z"}]},
     "valorant-api.com/v1/contracts": {status: 200, data: [{uuid: uuid(71), content: {relationType: "Season", relationUuid: uuid(70), chapters: []}}]},

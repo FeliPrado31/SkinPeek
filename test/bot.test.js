@@ -68,13 +68,13 @@ test("/cookies opens a form, which logs you in", async () => {
 test("/shop shows the skins, and its buttons work", async () => {
     const {message} = await discord.command("shop");
     assert.ok(isV2(message));
-    for(const n of [1, 2, 3, 4]) assert.match(textOf(message), new RegExp(`Skin ${n} ES\\n<:ValPointsIcon:\\d+> 1775`));
+    for(const n of [1, 2, 3, 4]) assert.match(textOf(message), new RegExp(`Skin ${n} MX\\n<:ValPointsIcon:\\d+> 1775`));
 
     await discord.click(message, buttonId(message, "account/accessoryshop"));
-    assert.match(textOf(message), /Spray ES[^]*Flex ES[^]*Artículo nuevo/); // the last one isn't in valorant-api.com yet
+    assert.match(textOf(message), /Spray MX[^]*Flex MX[^]*Artículo nuevo/); // the last one isn't in valorant-api.com yet
 
     await discord.click(message, buttonId(message, "account/shop"));
-    assert.match(textOf(message), /Skin 1 ES/);
+    assert.match(textOf(message), /Skin 1 MX/);
 
     const levels = await discord.select(message, "select-skin-with-level", flatten(message.components).find(c => c.options).options[0].value);
     const select = flatten(levels.message.components).find(c => c.options);
@@ -85,7 +85,7 @@ test("/shop shows the skins, and its buttons work", async () => {
 test("right-clicking on a user shows their shop", async () => {
     const resolved = {users: {[ids.user]: user}, members: {[ids.user]: {roles: [], permissions: "8", joined_at: "2026-01-01T00:00:00Z", flags: 0}}};
     const {message} = await discord.command("View shop", undefined, {type: 2, target_id: ids.user, resolved});
-    assert.match(textOf(message), /Skin 1 ES/);
+    assert.match(textOf(message), /Skin 1 MX/);
 });
 
 test("/nightmarket shows the discounts", async () => {
@@ -95,13 +95,25 @@ test("/nightmarket shows the discounts", async () => {
 
 test("/bundles and /bundle", async () => {
     const {message} = await discord.command("bundles");
-    assert.match(textOf(message), /Bundle 30 ES/);
+    assert.match(textOf(message), /Bundle 30 MX/);
 
     await discord.click(message, buttonId(message, "viewbundle"), i => i.message);
-    assert.match(textOf(message), /Skin 1 ES/);
+    assert.match(textOf(message), /Skin 1 MX/);
 
     const {message: found} = await discord.command("bundle", [{name: "bundle", type: 3, value: "bundle 31"}]);
-    assert.match(textOf(found), /Bundle 31 ES/);
+    assert.match(textOf(found), /Bundle 31 MX/);
+
+    // two have this name, and choosing one of them is enough
+    const repeated = {name: "bundle", type: 3, value: "repeated"};
+    const {choices} = await discord.interact(InteractionType.ApplicationCommandAutocomplete, {
+        id: "1", name: "bundle", type: 1, options: [{...repeated, focused: true}]
+    }, {isDone: i => i.choices});
+    assert.deepEqual(choices.map(({name}) => name), ["Repeated MX (Repeated)", "Repeated MX (Repeated) 2"]);
+    const {message: chosen} = await discord.command("bundle", [{...repeated, value: choices[1].value}]);
+    assert.doesNotMatch(JSON.stringify(chosen.components || []), /bundle-select/);
+    assert.match(textOf(chosen), /Riot no da los datos/);
+    const {message: asked} = await discord.command("bundle", [repeated]);
+    assert.match(JSON.stringify(asked.components), /bundle-select/);
 });
 
 test("/balance", async () => {
@@ -131,7 +143,7 @@ test("skin alerts and the daily shop are sent on schedule", async () => {
 
     await waitFor(() => discord.sent.length >= 2, "the scheduled messages");
     const daily = discord.sent.find(isV2), alert = discord.sent.find(message => !isV2(message));
-    assert.match(textOf(daily), /Skin 1 ES|Skin 1/);
+    assert.match(textOf(daily), /Skin 1 MX|Skin 1/);
     assert.deepEqual(daily.allowed_mentions, {users: [ids.user]});
     assert.deepEqual(alert.allowed_mentions, {users: [ids.user]});
     assert.ok(buttonId(alert, "removealert/").endsWith("/puuid"));
@@ -153,6 +165,8 @@ test("commands and emojis are only uploaded once", async () => {
 test("/info links the privacy policy", async () => {
     const {message} = await discord.command("info");
     assert.match(JSON.stringify(message.embeds), /PRIVACY\.md/);
+    assert.match(JSON.stringify(message.embeds), /¡Todo funciona!/);
+    assert.doesNotMatch(JSON.stringify(message.embeds), /Up and running| by /);
 });
 
 test("/update edits its deferred reply", async () => {
@@ -244,6 +258,30 @@ test("/settings set is private, and needs an account", async () => {
     assert.match(refusal.embeds[0].description, /Aún no has iniciado sesión/);
 });
 
+test("/alert suggests what was typed, with the English name too", async () => {
+    const {choices} = await discord.interact(InteractionType.ApplicationCommandAutocomplete, {
+        id: "1", name: "alert", type: 1, options: [{name: "skin", type: 3, value: "skin 3", focused: true}]
+    }, {isDone: i => i.choices});
+    assert.deepEqual(choices, [{name: "Skin 3 MX (Skin 3)", value: "Skin 3"}]);
+});
+
+test("/settings view is private", async () => {
+    const {message} = await discord.command("settings", [{name: "view", type: 1}]);
+    assert.ok(message.flags & MessageFlags.Ephemeral);
+});
+
+test("someone who didn't get a message is told after their next command, once", async () => {
+    const json = readUser();
+    json.accounts[0].checks = {...json.accounts[0].checks, undelivered: [{at: Date.now(), skins: ["00000000-0000-4000-8000-000000000001"]}]};
+    writeFileAtomic(userFile(), JSON.stringify(json));
+    const {followUps} = await discord.command("info");
+    await waitFor(() => followUps.length, "the notice");
+    assert.equal(followUps.length, 1);
+    assert.match(followUps[0].embeds[0].description, /no te pude enviar[^]*Skin 1 MX/);
+    assert.ok(followUps[0].flags & MessageFlags.Ephemeral);
+    assert.equal((await discord.command("info")).followUps.length, 0);
+});
+
 test("/logout keeps alerts and settings until the user signs back in", async () => {
     const before = readUser();
     await discord.command("logout");
@@ -266,7 +304,7 @@ test("/logout keeps alerts and settings until the user signs back in", async () 
 });
 
 test("/alert and automatic buttons remove from the original account after switching", async () => {
-    const {message} = await discord.command("alert", [{name: "skin", type: 3, value: "Skin 2 ES"}]);
+    const {message} = await discord.command("alert", [{name: "skin", type: 3, value: "Skin 2 MX"}]);
     assert.match(message.embeds[0].description, /Está en tu tienda ahora mismo/);
     const automatic = discord.sent.find(item => buttonId(item, "removealert/"));
     const json = readUser();
@@ -400,7 +438,11 @@ test("account buttons select the account they were made for", async () => {
 });
 
 test("/forget deletes the selected account and then all remaining accounts", async () => {
-    await discord.command("forget", account("2"));
+    const {message: one} = await discord.command("forget", account("2"));
+    assert.ok(one.flags & MessageFlags.Ephemeral);
+    assert.equal(readUser().accounts.length, 2); // it asks first
+    await discord.click(one, buttonId(one, "forget-account/"), i => i.message);
+    assert.equal(one.components.length, 0);
     assert.deepEqual(readUser().accounts.map(a => a.puuid), ["puuid"]);
     const {message} = await discord.command("forget");
     assert.ok(message.flags & MessageFlags.Ephemeral);
@@ -421,11 +463,11 @@ test("/forget deletes the selected account and then all remaining accounts", asy
 });
 
 test("/forget wins over a sign-in and a shop that were still loading", async () => {
-    const forget = async () => {
-        const {message} = await discord.command("forget");
-        await discord.click(message, buttonId(message, "forget/"), i => i.message);
+    const forget = async (...options) => {
+        const {message} = await discord.command("forget", ...options);
+        await discord.click(message, buttonId(message, "forget"), i => i.message);
     };
-    const {message: login} = await during("auth.riotgames.com/userinfo", () => discord.submit("cookies", "cookies", cookie("good")), forget);
+    const {message: login} = await during("auth.riotgames.com/userinfo", () => discord.submit("cookies", "cookies", cookie("good")), () => forget());
     assert.match(login.embeds[0].description, /Se borró todo/);
     assert.equal(fs.existsSync(userFile()), false);
 
@@ -433,19 +475,19 @@ test("/forget wins over a sign-in and a shop that were still loading", async () 
     await discord.submit("cookies", "cookies", cookie("good"));
     const json = readUser(), other = {...json.accounts[0], puuid: "other", username: "Other#1"};
     writeFileAtomic(userFile(), JSON.stringify({...json, accounts: [...json.accounts, other]}));
-    const {message: relogin} = await during("auth.riotgames.com/userinfo", () => discord.submit("cookies", "cookies", cookie("good")), () => discord.command("forget", account("1")));
+    const {message: relogin} = await during("auth.riotgames.com/userinfo", () => discord.submit("cookies", "cookies", cookie("good")), () => forget(account("1")));
     assert.match(relogin.embeds[0].description, /\/accounts/);
     assert.deepEqual(readUser().accounts.map(a => a.puuid), ["other"]);
 
     fs.rmSync(userFile());
     await discord.submit("cookies", "cookies", cookie("good"));
-    const {message: balance} = await during("wallet", () => discord.command("balance"), forget);
+    const {message: balance} = await during("wallet", () => discord.command("balance"), () => forget());
     assert.match(balance.embeds[0].description, /Aún no has iniciado sesión/);
 
     await discord.submit("cookies", "cookies", cookie("good"));
     const shopFile = path.join(folder, "data", "shopCache", "puuid.json");
     fs.rmSync(shopFile, {force: true});
-    const {message: shop} = await during("storefront", () => discord.command("shop"), forget);
+    const {message: shop} = await during("storefront", () => discord.command("shop"), () => forget());
     assert.match(textOf(shop), /Aún no has iniciado sesión/);
     assert.equal(fs.existsSync(shopFile), false);
     assert.equal(fs.existsSync(userFile()), false);

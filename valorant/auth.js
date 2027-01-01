@@ -27,6 +27,7 @@ const REJECTION_GAP = 10 * 60 * 1000; // rejections closer together than this co
  *     rejections, lastRejection: how many times in a row Riot rejected the session, and when it last did
  *     failingSince, lastDelayNotice: since when the shop can't be checked, and when the user was last told
  *     lastExpiredNotice: when the user was last told that their session is closed
+ *     undelivered: [{at, skins}], the messages that the user didn't get, and hasn't been told about
  * } (timestamps are in milliseconds unless noted)
  */
 export class User {

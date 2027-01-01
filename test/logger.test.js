@@ -1,5 +1,7 @@
 import {test, before, beforeEach, after} from "node:test";
 import assert from "node:assert/strict";
+import {inspect} from "node:util";
+import {DiscordAPIError} from "discord.js";
 import {setTimeout as wait} from "node:timers/promises";
 import config from "../misc/config.js";
 
@@ -39,6 +41,13 @@ test("interaction tokens are not logged", () => {
     assert.doesNotMatch(logger.hideTokens(invalid).stack + invalid.message, /henrik-secret/);
     assert.equal(logger.hideTokens("text"), "text");
     assert.equal(logger.hideTokens(null), null);
+});
+
+test("a message that Discord didn't accept is not logged", () => {
+    const refused = new DiscordAPIError({code: 50278, message: "No mutual guilds"}, 50278, 403, "POST", "https://discord.com/api/v10/channels/1/messages", {json: {content: "private"}});
+    const e = logger.hideTokens(new Error("outer", {cause: refused}));
+    assert.doesNotMatch(inspect(e, {depth: 9}), /private/);
+    assert.match(inspect(e), /50278[^]*No mutual guilds|No mutual guilds[^]*50278/);
 });
 
 test("a pending send prevents concurrent flushes without losing new entries", async () => {

@@ -6,7 +6,7 @@ import {getItem, getRarity} from "../valorant/cache.js";
 import https from "https";
 import http from "http";
 import fs from "fs";
-import {DEFAULT_LANG, l, s, valToDiscLang} from "./languages.js";
+import {DEFAULT_LANG, l, s} from "./languages.js";
 import {client} from "../discord/bot.js";
 import {getUser} from "../valorant/auth.js";
 import config from "./config.js";
@@ -718,14 +718,6 @@ export const getChannelGuildId = async (channelId) => {
         const channel = client.channels.cache.get(channelId);
         return channel && channel.guildId;
     }
-}
-
-export const valNamesToDiscordNames = (names) => {
-    const obj = {};
-    for(const [valLang, name] of Object.entries(names)) {
-        if(valToDiscLang[valLang]) obj[valToDiscLang[valLang]] = name;
-    }
-    return obj;
 }
 
 export const canEditInteraction = (interaction) => Date.now() - interaction.createdTimestamp < 14.8 * 60 * 1000;
