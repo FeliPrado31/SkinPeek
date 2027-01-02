@@ -283,7 +283,7 @@ const formatShop = (shopJson) => {
                 expires: Math.floor(now / 1000) + rawBundle.DurationRemainingInSeconds,
                 // without the discount, which is only for those who buy the whole bundle
                 skins: (rawBundle.Items || []).filter(({ Item }) => Item.ItemTypeID === itemTypes.SKIN)
-                    .map(({ Item, BasePrice }) => ({ uuid: Item.ItemID, price: BasePrice }))
+                    .map(({ Item, BasePrice, DiscountedPrice }) => ({ uuid: Item.ItemID, price: BasePrice, isFreeWithBundle: DiscountedPrice === 0 }))
             }
         }),
         night_market: formatNightMarket(shopJson.BonusStore),

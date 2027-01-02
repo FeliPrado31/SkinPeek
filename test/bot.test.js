@@ -321,7 +321,7 @@ test("/alert can be for a weapon or a collection", async () => {
     await discord.select(asSource(question, "alert"), menu.custom_id, weapon.value);
 
     const {message} = await discord.command("alert", [{name: "skin", type: 3, value: collection.value}]);
-    assert.match(message.embeds[0].description, /Origin MX \(toda la colección\)[^]*cada vez[^]*Una vez al día[^]*Skin 2 MX[^]*En tu tienda diaria/);
+    assert.match(message.embeds[0].description, /Origin MX \(toda la colección\)[^]*Una vez al día[^]*Skin 2 MX[^]*En tu tienda diaria/);
     const {message: repeated} = await discord.command("alert", [{name: "skin", type: 3, value: collection.value}]);
     assert.match(repeated.embeds[0].description, /Ya tienes una alerta para \*\*Origin MX/);
 

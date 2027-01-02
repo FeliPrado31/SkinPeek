@@ -619,7 +619,7 @@ test("an alert for a weapon tells about each of its skins, and has one button", 
     assert.equal(sent.length, 1);
     assert.deepEqual(sent[0].message.embeds.slice(1).map(({title}) => title), ["Test skin", "Test skin"]);
     const buttons = sent[0].message.components[0].toJSON().components;
-    assert.deepEqual(buttons.map(({custom_id, label}) => [custom_id, label]), [[`removealert/${WEAPON}/1/p1`, "Test skin (all skins)"]]);
+    assert.deepEqual(buttons.map(({custom_id, label}) => [custom_id, label]), [[`removealert/${WEAPON}/1/p1`, "Remove alert: Test skin"]]);
 });
 
 test("a collection split in parts is one, and an alert for a skin goes before the one for its group", async () => {
@@ -693,6 +693,18 @@ test("if an account is deleted while its alert is sent, the next one doesn't get
     assert.equal(shops, 2);
     assert.deepEqual(sent.map(({message}) => message.components[0].toJSON().components[0].custom_id.split("/").at(-1)), ["p1", "p2"]);
     assert.match(texts()[1], /daily shop/);
+});
+
+test("a skin that is free with its bundle says so, next to what it costs on its own", async () => {
+    addUser(account("p1", {alerts: [{uuid: SKIN_2, channel_id: "c1"}]}));
+    riotAccepts();
+    riot["/store/v3/storefront/"] = () => {
+        const answer = withOthers(0, [["b1", 3 * DAY / 1000]])();
+        answer.body.FeaturedBundle.Bundles[0].Items[0].DiscountedPrice = 0;
+        return answer;
+    };
+    await checkAlerts();
+    assert.match(sent[0].message.embeds[1].description, /1775\nThat's the price if you only buy this\. With the whole bundle, it's free\.\nIn the/);
 });
 
 test("a skin that comes back in a later Night Market is told again", async () => {

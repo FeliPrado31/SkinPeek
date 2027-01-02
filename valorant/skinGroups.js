@@ -62,6 +62,9 @@ const namesOf = (group, interaction) => {
     return [l(group.names, interaction), group.names[DEFAULT_VALORANT_LANG]].map(name => name.trim());
 }
 
+// only the name of the weapon or the collection
+export const groupShortName = (group, interaction) => namesOf(group, interaction)[0];
+
 // the name in the language of the user. withEnglish: and the one in English if it's another
 export const groupName = (group, interaction, withEnglish = false) => {
     const [name, english] = namesOf(group, interaction);
