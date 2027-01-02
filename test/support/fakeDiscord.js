@@ -21,6 +21,9 @@ export const flatten = (components = []) => components.flatMap(c => [c, ...flatt
 export const textOf = (message) => flatten(message.components).filter(c => c.type === ComponentType.TextDisplay).map(c => c.content).join("\n");
 export const buttonId = (message, start) => flatten(message.components).find(c => c.custom_id?.startsWith(start))?.custom_id;
 
+// not only that the bot is thinking
+export const isAnswered = (interaction) => Boolean(interaction.message && !(interaction.message.flags & MessageFlags.Loading));
+
 export class FakeDiscord {
     commands = []; deploys = 0; emojis = []; sent = []; edited = []; dms = []; problems = [];
     rejectNext = null; // (body) => whether to reject this answer. it's only used once
@@ -58,7 +61,7 @@ export class FakeDiscord {
     }
 
     // sends an interaction to the bot and waits until isDone returns true for it
-    async interact(type, data, {source, isDone = i => i.message && !(i.message.flags & MessageFlags.Loading), timeout, from} = {}) {
+    async interact(type, data, {source, isDone = isAnswered, timeout, from} = {}) {
         const interaction = {source, followUps: [], edits: 0};
         const token = `token${this.#id()}`;
         this.#interactions.set(token, interaction);

@@ -9,7 +9,7 @@ import {fileURLToPath} from "node:url";
 import path from "node:path";
 import {ComponentType, InteractionType, MessageFlags} from "discord.js";
 import {writeFileAtomic} from "../misc/files.js"; // the bot may read a user at any time
-import {buttonId, FakeDiscord, flatten, ids, textOf, token, waitFor} from "./support/fakeDiscord.js";
+import {buttonId, FakeDiscord, flatten, ids, isAnswered, textOf, token, waitFor} from "./support/fakeDiscord.js";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const discord = new FakeDiscord();
@@ -284,6 +284,16 @@ test("/alert suggests what was typed, with the English name too", async () => {
     assert.deepEqual(choices, [{name: "Skin 3 MX (Skin 3)", value: "Skin 3"}]);
 });
 
+// adds an alert to the first account. the bot saves what the answer said after sending it, and a test that
+// changes the same file before that would undo the changes of the bot, or the other way around
+const addingAlert = async (uuid, interact) => {
+    const isSaved = () => `nightMarket/${uuid}` in (readUser().accounts[0].checks?.told || {});
+    assert.ok(!isSaved());
+    const interaction = await interact();
+    await waitFor(isSaved, "the alert to be saved");
+    return interaction;
+}
+
 test("/alert only offers the skins with the word that was typed", async () => {
     const {message} = await discord.command("alert", [{name: "skin", type: 3, value: "oni"}]);
     const {options} = flatten(message.components).find(c => c.options);
@@ -318,7 +328,7 @@ test("/alert can be for a weapon or a collection", async () => {
     const {message: list} = await discord.command("alerts");
     const names = list.embeds[0].fields.map(({name, value}) => `${name} ${value}`);
     assert.match(names.join(), /Vandal MX \(todas las skins\) Skins: 10[^]*Origin MX \(toda la colección\) Skins: 10/);
-    const {message: removed} = await discord.click(asSource(list, "alerts"), buttonId(list, `removealert/${weapon.value}`), i => i.message);
+    const {message: removed} = await discord.click(asSource(list, "alerts"), buttonId(list, `removealert/${weapon.value}`), isAnswered);
     assert.match(removed.embeds[0].description, /Quité la alerta de \*\*Vandal MX/);
     assert.deepEqual(readUser().accounts[0].alerts.map(({uuid}) => uuid).slice(-1), [collection.value]);
     writeFileAtomic(userFile(), JSON.stringify(original));
@@ -380,7 +390,7 @@ test("/logout keeps alerts and settings until the user signs back in", async () 
 });
 
 test("/alert and automatic buttons remove from the original account after switching", async () => {
-    const {message} = await discord.command("alert", [{name: "skin", type: 3, value: "Skin 2 MX"}]);
+    const {message} = await addingAlert("00000000-0000-4000-8000-000000000002", () => discord.command("alert", [{name: "skin", type: 3, value: "Skin 2 MX"}]));
     assert.match(message.embeds[0].description, /ahora mismo[^]*En tu tienda diaria[^]*En tu Mercado Nocturno[^]*En el paquete/);
     const automatic = discord.sent.find(item => buttonId(item, "removealert/"));
     const json = readUser();
@@ -391,7 +401,7 @@ test("/alert and automatic buttons remove from the original account after switch
     for(const source of [message, automatic]) {
         const id = buttonId(source, "removealert/");
         assert.ok(id.endsWith("/puuid"));
-        await discord.click({...source, flags: MessageFlags.Ephemeral}, id, i => i.message);
+        await discord.click({...source, flags: MessageFlags.Ephemeral}, id, isAnswered);
     }
     assert.deepEqual(readUser().accounts.map(a => a.alerts.length), [0, 2]);
 });
@@ -406,7 +416,7 @@ test("removing an alert from /alerts updates the list", async () => {
 
     const source = {...message, interaction: {id: "1", type: 2, name: "alerts", user}, interaction_metadata: {id: "1", type: 2, user, authorizing_integration_owners: {}}};
     const edited = discord.edited.length;
-    await discord.click(source, buttonId(message, `removealert/${uuids[1]}`), i => i.message);
+    await discord.click(source, buttonId(message, `removealert/${uuids[1]}`), isAnswered);
     await waitFor(() => discord.edited.length > edited, "the list to change");
     const list = discord.edited.at(-1);
     assert.equal(list.embeds[0].fields.length, 2);
@@ -423,7 +433,8 @@ test("a menu for a new alert keeps the account it was opened with", async () => 
 
     writeFileAtomic(userFile(), JSON.stringify({...json, currentAccount: 2}));
     const source = {...message, interaction_metadata: {id: "1", type: 2, user: {id: ids.user, username: "tester", discriminator: "0"}, authorizing_integration_owners: {}}};
-    await discord.select(source, menu.custom_id, menu.options[0].value);
+    const {value} = menu.options[0];
+    await addingAlert(value.replace("skin-", ""), () => discord.select(source, menu.custom_id, value));
     assert.deepEqual(readUser().accounts.map(a => a.alerts.length), json.accounts.map((a, i) => a.alerts.length + (i === 0 ? 1 : 0)));
 
     writeFileAtomic(userFile(), JSON.stringify(json));
