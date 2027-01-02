@@ -12,10 +12,10 @@ import config from "../misc/config.js";
 import {s} from "../misc/languages.js";
 import {fetchRiotVersionData} from "../misc/util.js";
 import {alertsPageEmbed, renderBattlepass} from "../discord/embed.js";
-import {addAlert, alertExists, checkAlerts, fetchAlerts, tellUndelivered} from "../discord/alerts.js";
+import {addAlert, alertExists, checkAlerts, fetchAlerts, rememberAnswer, tellUndelivered} from "../discord/alerts.js";
 import {addUser, deleteUser, logoutUser, readUserJson, saveUserJson, updateAccount} from "../valorant/accountSwitcher.js";
 import {authUser, getUser, redeemCookies, refreshToken, User} from "../valorant/auth.js";
-import {addPrices, clearCache, getSkin} from "../valorant/cache.js";
+import {addPrices, clearCache, fetchData, getSkin} from "../valorant/cache.js";
 import {getSkinGroup} from "../valorant/skinGroups.js";
 import {getBalance} from "../valorant/shop.js";
 
@@ -580,7 +580,10 @@ test("a first alert isn't sent if /alert already said that the skin is in the sh
     const expires = now / 1000 + 3600;
     fs.mkdirSync("data/shopCache", {recursive: true});
     fs.writeFileSync("data/shopCache/p1.json", JSON.stringify({offers: {offers: [SKIN], expires, accessory: {}}, bundles: [], timestamp: now}));
-    addAlert("1", {uuid: SKIN, channel_id: "c1"});
+    const alert = {uuid: SKIN, channel_id: "c1"};
+    addAlert("1", alert);
+    assert.equal(saved().checks.shopExpires, undefined); // until the answer arrives
+    rememberAnswer("1", alert, "p1", [], expires);
     riotAccepts();
     await checkAlerts();
     assert.equal(sent.length, 0);
@@ -611,7 +614,7 @@ test("an alert for a weapon tells about each of its skins, and has one button", 
     withThemes();
     addUser(account("p1", {alerts: [{uuid: WEAPON, channel_id: "c1"}]}));
     riotAccepts();
-    riot["/store/v3/storefront/"] = () => shop(SKIN, "unknown", SKIN_2);
+    riot["/store/v3/storefront/"] = () => shop(SKIN, SKIN_2);
     await checkAlerts();
     assert.equal(sent.length, 1);
     assert.deepEqual(sent[0].message.embeds.slice(1).map(({title}) => title), ["Test skin", "Test skin"]);
@@ -670,6 +673,81 @@ test("a Night Market that couldn't be told is told in the next check", async t =
     now += 15 * 60 * 1000;
     await checkAlerts();
     assert.equal(sent.length, 1);
+});
+
+test("if an account is deleted while its alert is sent, the next one doesn't get its Night Market", async t => {
+    for(const puuid of ["p1", "p2"]) addUser(account(puuid, {alerts: [{uuid: SKIN, channel_id: "c1"}, {uuid: SKIN_2, channel_id: "c1"}]}));
+    riotAccepts();
+    let shops = 0;
+    riot["/store/v3/storefront/"] = () => {
+        const answer = withOthers(shops++ ? 0 : 20 * DAY / 1000, [])();
+        answer.body.SkinsPanelLayout.SingleItemOffers = [SKIN_2];
+        return answer;
+    };
+    t.mock.method(client.channels, "fetch", async id => ({id, send: async message => {
+        sent.push({id, message});
+        const json = readUserJson("1");
+        if(json.accounts.length === 2) saveUserJson("1", {...json, accounts: json.accounts.slice(1)});
+    }}));
+    await checkAlerts();
+    assert.equal(shops, 2);
+    assert.deepEqual(sent.map(({message}) => message.components[0].toJSON().components[0].custom_id.split("/").at(-1)), ["p1", "p2"]);
+    assert.match(texts()[1], /daily shop/);
+});
+
+test("a skin that comes back in a later Night Market is told again", async () => {
+    addUser(account("p1", {checks: {told: {[`nightMarket/${SKIN}`]: now / 1000 - 30 * DAY / 1000}}}));
+    riotAccepts();
+    riot["/store/v3/storefront/"] = withOthers(10 * DAY / 1000, []);
+    await checkAlerts();
+    assert.equal(sent.length, 1);
+    now += DAY;
+    await checkAlerts();
+    assert.equal(sent.length, 1);
+});
+
+test("a channel that fails until the next day doesn't repeat the Night Market in the others", async t => {
+    addUser(account("p1", {alerts: [{uuid: SKIN, channel_id: "c1"}, {uuid: SKIN_2, channel_id: "c2"}]}));
+    riotAccepts();
+    riot["/store/v3/storefront/"] = withOthers(10 * DAY / 1000, [["b1", 10 * DAY / 1000]]);
+    let down = true;
+    t.mock.method(client.channels, "fetch", async id => ({id, send: async message => {
+        if(id === "c2" && down) throw new Error("socket hang up");
+        sent.push({id, message});
+    }}));
+    t.mock.method(client.users, "fetch", async () => { throw new Error("ENOTFOUND discord.com"); });
+    for(let i = 0; i < 3; i++, now += DAY) await checkAlerts();
+    assert.deepEqual(sent.map(({id}) => id), ["c1"]);
+    down = false;
+    await checkAlerts();
+    assert.deepEqual(sent.map(({id}) => id), ["c1", "c2"]);
+});
+
+test("an alert for a group waits if a skin in the shop is too new for the list", async () => {
+    withThemes();
+    addUser(account("p1", {alerts: [{uuid: WEAPON, channel_id: "c1"}]}));
+    riotAccepts();
+    const weapons = riot["/v1/weapons"], old = weapons().body;
+    old.data[0].skins.pop();
+    riot["/v1/weapons"] = () => ({body: old});
+    await getSkin(SKIN);
+
+    // the game is updated, but the new list can't be downloaded
+    riot["/v1/version"] = () => ({body: {status: 200, data: {manifestId: "M2", riotClientVersion: "1", riotClientBuild: "1"}}});
+    await fetchRiotVersionData();
+    riot["/v1/weapons"] = () => null;
+    riot["/store/v3/storefront/"] = () => shop(SKIN, SKIN_2);
+    await checkAlerts();
+    assert.equal(sent.length, 1); // the one that is known
+    assert.ok(!saved().checks.shopExpires);
+
+    now += 15 * 60 * 1000;
+    riot["/v1/weapons"] = weapons;
+    await fetchData(["skins"], true);
+    await checkAlerts();
+    await checkAlerts();
+    assert.equal(sent.length, 2);
+    assert.ok(saved().checks.shopExpires);
 });
 
 test("without the list of skins, an alert for a group waits, and the others are sent once", async () => {

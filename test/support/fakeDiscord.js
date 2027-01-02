@@ -23,6 +23,7 @@ export const buttonId = (message, start) => flatten(message.components).find(c =
 
 export class FakeDiscord {
     commands = []; deploys = 0; emojis = []; sent = []; edited = []; dms = []; problems = [];
+    rejectNext = null; // (body) => whether to reject this answer. it's only used once
     #interactions = new Map(); #nextId = 500000000000000000n; #seq = 0; #socket;
 
     async start() {
@@ -33,6 +34,12 @@ export class FakeDiscord {
             const path = req.url.replace(/^\/api(\/v\d+)?/, "").split("?")[0];
 
             if(path === "/icon.png") return res.writeHead(200, {"content-type": "image/png"}).end(fs.readFileSync(new URL("../../assets/vp.png", import.meta.url)));
+
+            if(path.startsWith("/webhooks/") && this.rejectNext?.(body)) {
+                this.rejectNext = null;
+                this.#interactions.get(path.split("/")[3]).rejected = true;
+                return res.writeHead(400, {"content-type": "application/json"}).end(JSON.stringify({message: "Invalid Form Body", code: 50035}));
+            }
 
             const result = this.#route(req.method, path, body);
             if(!result) this.problems.push(`unexpected request: ${req.method} ${path}`);
@@ -147,7 +154,7 @@ export class FakeDiscord {
             const followUp = this.#message(body);
             interaction.followUps.push(followUp);
             if(interaction.message.flags & MessageFlags.Loading) {
-                this.problems.push("follow-up used to fill a deferred reply");
+                if(!interaction.rejected) this.problems.push("follow-up used to fill a deferred reply");
                 interaction.message = followUp;
             }
             return followUp;

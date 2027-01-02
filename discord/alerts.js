@@ -10,9 +10,9 @@ import {
     removeAlertButton
 } from "../misc/util.js";
 import {authUser, getUser, getUserList} from "../valorant/auth.js";
-import {getOffers, getShopCache} from "../valorant/shop.js";
+import {getOffers} from "../valorant/shop.js";
 import {getSkin} from "../valorant/cache.js";
-import {areGroupsKnown, getAlertItem, getSkinGroup, groupName, isGroup} from "../valorant/skinGroups.js";
+import {areSkinsKnown, getAlertItem, getSkinGroup, groupName, isGroup} from "../valorant/skinGroups.js";
 import {alertsPageEmbed, authFailureMessage, basicEmbed, image, priceDescription, renderOffers, saleText, switchAccountButtons, VAL_COLOR_1, skinEmbed} from "./embed.js";
 import {client} from "./bot.js";
 import config from "../misc/config.js";
@@ -40,19 +40,24 @@ import {ActionRowBuilder, ButtonBuilder, ButtonStyle, DiscordAPIError, MessageFl
  * }
  */
 
+// everything that is on sale in a shop now, whether it has an alert or not
+const allOnSale = ({offers, expires, nightMarket, bundles}) => [
+    ...offers.map(uuid => ({uuid, type: "shop", expires})),
+    ...(nightMarket?.offers || []).map(({uuid, nmPrice, realPrice, percent}) =>
+        ({uuid, type: "nightMarket", expires: nightMarket.expires, price: nmPrice, oldPrice: realPrice, percent})),
+    ...(bundles || []).flatMap(bundle => (bundle.skins || []).map(({uuid, price}) => ({uuid, type: "bundle", expires: bundle.expires, price, bundle: bundle.uuid})))
+].filter(({expires}) => expires > Date.now() / 1000);
+
+// whether these alerts can find everything they are for. a new skin may not be in the lists yet, so nobody knows if it's in a group
+export const canFindAll = async (alerts, shop) => !alerts.some(alert => isGroup(alert.uuid)) || await areSkinsKnown(allOnSale(shop).map(({uuid}) => uuid));
+
 /** What these alerts find in a shop. An alert for a skin goes before one for a group, so that each skin is only found once per place.
  * bundles and nightMarket are as in the shop cache */
-export const findOnSale = async (alerts, {offers, expires, nightMarket, bundles}) => {
+export const findOnSale = async (alerts, shop) => {
     const groups = [];
     for(const alert of alerts.filter(alert => isGroup(alert.uuid))) groups.push({alert, skins: (await getSkinGroup(alert.uuid))?.skins});
 
-    const onSale = [
-        ...offers.map(uuid => ({uuid, type: "shop", expires})),
-        ...(nightMarket?.offers || []).map(({uuid, nmPrice, realPrice, percent}) =>
-            ({uuid, type: "nightMarket", expires: nightMarket.expires, price: nmPrice, oldPrice: realPrice, percent})),
-        ...(bundles || []).flatMap(bundle => (bundle.skins || []).map(({uuid, price}) => ({uuid, type: "bundle", expires: bundle.expires, price, bundle: bundle.uuid})))
-    ];
-    return onSale.filter(({expires}) => expires > Date.now() / 1000).flatMap(item => {
+    return allOnSale(shop).flatMap(item => {
         const alert = alerts.find(alert => alert.uuid === item.uuid) || groups.find(({skins}) => skins?.has(item.uuid))?.alert;
         return alert ? [{...item, alert: alert.uuid, channel_id: alert.channel_id}] : [];
     });
@@ -60,27 +65,31 @@ export const findOnSale = async (alerts, {offers, expires, nightMarket, bundles}
 
 // Night Markets and bundles last for days, so what was found there is remembered to say it only once.
 // Riot can make them last longer, so it's remembered for one more day
+const isRecent = (expires) => expires + DAY / 1000 > Date.now() / 1000;
 const rememberTold = (checks, finds) => {
-    const told = Object.entries(checks?.told || {}).filter(([, expires]) => expires + DAY / 1000 > Date.now() / 1000);
+    const told = Object.entries(checks?.told || {}).filter(([, expires]) => isRecent(expires));
     const others = finds.filter(find => find.type !== "shop").map(find => [toldKey(find), find.expires]);
     return {...checks, told: Object.fromEntries([...told, ...others])};
 }
 const toldKey = ({type, bundle, uuid}) => [type, bundle, uuid].filter(Boolean).join("/");
 
 // returns whether it was added, because the account may have been deleted in the meantime
-// finds: what the answer says that is on sale now
-export const addAlert = (id, alert, puuid=getUser(id)?.puuid, finds=[]) => {
+export const addAlert = (id, alert, puuid=getUser(id)?.puuid) => {
     return Boolean(updateAccount(id, puuid, account => {
         account.alerts ||= [];
 
-        // without alerts the shop isn't checked, so an old date doesn't mean that a shop was missed.
-        // if today's shop is known, the answer to /alert already says whether the skin is there
-        if(!account.alerts.length) account.checks = {...account.checks, shopExpires: getShopCache(puuid, "offers", false)?.offers.expires};
-
-        if(finds.length) account.checks = rememberTold(account.checks, finds);
+        // without alerts the shop isn't checked, so an old date doesn't mean that a shop was missed
+        if(!account.alerts.length) account.checks = {...account.checks, shopExpires: undefined};
         account.alerts.push(alert);
     }));
 }
+
+// after the answer to /alert arrived. finds: what it said that is on sale now
+// shopExpires: if it also told everything about today's shop, which doesn't need another check then
+export const rememberAnswer = (id, alert, puuid, finds, shopExpires) => updateAccount(id, puuid, account => {
+    account.checks = rememberTold(account.checks, finds);
+    if(shopExpires && account.alerts.length === 1 && account.alerts[0].uuid === alert.uuid) account.checks.shopExpires ||= shopExpires;
+});
 
 export const alertsForUser = (id, account=null) => {
     if(account === -1) { // -1 to get all alerts for user across accounts
@@ -255,13 +264,13 @@ const checkAccount = async (id, puuid, {alerts, dailyShop}) => {
         return {success: false, usedRiot};
     }
 
-    // without the lists of skins, nobody knows if one of a group is there. the others are still sent
-    const complete = !alerts.some(alert => isGroup(alert.uuid)) || await areGroupsKnown();
+    // what is known is sent even if something isn't, and the rest in another check
+    const complete = await canFindAll(alerts, offers);
     const finds = alerts.length ? await findOnSale(alerts, offers) : [];
     const inShop = finds.filter(find => find.type === "shop");
-    const elsewhere = finds.filter(find => find.type !== "shop" && !user.checks.told?.[toldKey(find)]);
-    if(inShop.length) await sendAlert(id, number, inShop, offers.expires);
-    if(elsewhere.length) await sendAlert(id, number, elsewhere, offers.expires);
+    const elsewhere = finds.filter(find => find.type !== "shop" && !isRecent(user.checks.told?.[toldKey(find)] || 0));
+    if(inShop.length) await sendAlert(id, puuid, inShop, offers.expires);
+    if(elsewhere.length) await sendAlert(id, puuid, elsewhere, offers.expires);
 
     if(alerts.length && complete) {
         // shops last a day, so there was at least one in between that nobody saw
@@ -434,8 +443,8 @@ const alertsSent = new Set();
 const SKINS_PER_MESSAGE = 5; // what fits in a row of buttons. a shop has 4
 
 // finds: all of them in the shop, or none
-export const sendAlert = async (id, account, alerts, expires, tryOnOtherShard=true, alertsLength=alerts.length) => {
-    const valorantUser = getUser(id, account);
+export const sendAlert = async (id, puuid, alerts, expires, tryOnOtherShard=true, alertsLength=alerts.length) => {
+    const valorantUser = findAccount(id, puuid).user; // its position can change while another message is sent
     if(!valorantUser) return;
 
     const alertsPerChannel = {};
@@ -444,7 +453,7 @@ export const sendAlert = async (id, account, alerts, expires, tryOnOtherShard=tr
         Array.from({length: Math.ceil(alerts.length / SKINS_PER_MESSAGE)}, (_, i) => [channel_id, alerts.slice(i * SKINS_PER_MESSAGE, (i + 1) * SKINS_PER_MESSAGE)]));
 
     const errors = await sendToEach(messages, async ([channel_id, alertsInMessage]) => {
-        const key = (find) => `${valorantUser.puuid}/${channel_id}/${Math.round(expires / 3600)}/${toldKey(find)}`;
+        const key = (find) => `${puuid}/${channel_id}/${Math.round(expires / 3600)}/${toldKey(find)}`;
         const alertsArray = alertsInMessage.filter(find => !alertsSent.has(key(find)));
         if(!alertsArray.length) return;
 
@@ -453,21 +462,23 @@ export const sendAlert = async (id, account, alerts, expires, tryOnOtherShard=tr
             if(tryOnOtherShard) await sendShardMessage({
                 type: "alert",
                 alerts: alertsArray,
-                id, account, expires, alertsLength
+                id, puuid, expires, alertsLength
             });
             return;
         }
 
         console.log(`Sending alert for user ${discordTag(id)}...`);
-        const wanted = () => alertsArray.filter(find => hasAlert(findAccount(id, valorantUser.puuid).user, {...find, uuid: find.alert}));
-        let result = null;
+        const wanted = () => alertsArray.filter(find => hasAlert(findAccount(id, puuid).user, {...find, uuid: find.alert}));
+        let result = null, current;
         while(result === null) { // if they remove an alert in the meantime, make the message again
-            const current = wanted();
+            current = wanted();
             if(!current.length) return;
             const message = await alertMessage(id, valorantUser, current, expires, alertsLength - alertsArray.length + current.length, channel);
-            result = await deliver(id, valorantUser.puuid, channel, message, () => wanted().length === current.length, current.map(alert => alert.uuid));
+            result = await deliver(id, puuid, channel, message, () => wanted().length === current.length, current.map(alert => alert.uuid));
         }
         for(const find of alertsArray) alertsSent.add(key(find));
+        // now, because another channel may fail until the shops change
+        if(current.some(find => find.type !== "shop")) updateAccount(id, puuid, account => account.checks = rememberTold(account.checks, current));
     });
     if(errors.length) throw errors[0]; // each channel has different skins, so try again
 }

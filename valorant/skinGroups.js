@@ -49,8 +49,11 @@ const getGroups = async () => {
 
 export const getSkinGroup = async (uuid) => isGroup(uuid) ? (await getGroups())?.get(uuid) || null : null;
 
-// whether the skins of the groups are known, because otherwise nobody can say that none of them is in a shop
-export const areGroupsKnown = async () => Boolean(await getGroups());
+// whether the weapon and the collection of all these skins are known. an old list, if the new one can't be downloaded, doesn't have the new skins
+export const areSkinsKnown = async (uuids) => {
+    const data = await getSkinGroupData();
+    return Boolean(data) && uuids.every(uuid => data.skins[uuid] && (!data.skins[uuid].themeUuid || data.themes[data.skins[uuid].themeUuid]));
+}
 
 const isKnife = (group) => group.uuid === `weapon:${WeaponTypeUuid.Knife}`;
 

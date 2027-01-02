@@ -324,6 +324,21 @@ test("/alert can be for a weapon or a collection", async () => {
     writeFileAtomic(userFile(), JSON.stringify(original));
 });
 
+test("what /alert found is told later if its answer doesn't arrive", async () => {
+    const original = readUser();
+    writeFileAtomic(userFile(), JSON.stringify({...original, accounts: original.accounts.map(account => ({...account, alerts: [], checks: {}}))}));
+    const count = discord.sent.length;
+    discord.rejectNext = body => JSON.stringify(body).includes("Skin 3 MX");
+    await discord.command("alert", [{name: "skin", type: 3, value: "Skin 3 MX"}]);
+    assert.equal(discord.rejectNext, null);
+    await waitFor(() => discord.sent.length >= count + 2, "the alerts of the next check");
+    const [inShop, elsewhere] = discord.sent.slice(count);
+    assert.match(inShop.embeds[0].description, /Skin 3 MX/);
+    assert.match(elsewhere.embeds[1].description, /En tu Mercado Nocturno/);
+    await waitFor(() => readUser().accounts[0].checks.shopExpires, "the end of the check");
+    writeFileAtomic(userFile(), JSON.stringify(original));
+});
+
 test("/settings view is private", async () => {
     const {message} = await discord.command("settings", [{name: "view", type: 1}]);
     assert.ok(message.flags & MessageFlags.Ephemeral);

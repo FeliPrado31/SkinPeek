@@ -52,10 +52,12 @@ import {
     alertExists,
     alertsAuthFailure,
     alertsPerChannelPerGuild,
+    canFindAll,
     checkAlerts,
     fetchAlerts,
     filteredAlertsForUser,
     findOnSale,
+    rememberAnswer,
     removeAlert,
     tellUndelivered,
     testAlerts
@@ -910,10 +912,9 @@ client.on(Events.InteractionCreate, async (interaction) => {
                     } else if (filteredResults.length === 1 || exactMatch) {
                         const skin = (exactMatch || filteredResults[0]).obj;
 
-                        const message = await createAlert(interaction, skin, valorantUser.puuid);
-                        if (!message) return await answer(interaction, accountGone(interaction));
+                        const added = await createAlert(interaction, skin, valorantUser.puuid, message => answer(interaction, message));
+                        if (!added) return await answer(interaction, accountGone(interaction));
 
-                        await answer(interaction, message);
                         return await warnIfNotSaved(interaction);
                     } else {
                         const row = new ActionRowBuilder();
@@ -1298,10 +1299,9 @@ client.on(Events.InteractionCreate, async (interaction) => {
                         flags: MessageFlags.Ephemeral
                     });
 
-                    const message = await createAlert(interaction, skin, puuid);
-                    if (!message) return await interaction.reply({ ...accountGone(interaction), flags: MessageFlags.Ephemeral });
+                    const added = await createAlert(interaction, skin, puuid, message => interaction.update(message));
+                    if (!added) return await interaction.reply({ ...accountGone(interaction), flags: MessageFlags.Ephemeral });
 
-                    await interaction.update(message);
                     await warnIfNotSaved(interaction);
 
                     break;
@@ -1689,18 +1689,23 @@ const searchAlertItems = async (query, interaction, maxGroups) => {
     return { groups, skins: groups.length && query.trim() && skins === results ? [] : skins };
 }
 
-// saves an alert for a skin or a group of skins, and returns the answer. null if the account was deleted in the meantime
-const createAlert = async (interaction, item, puuid) => {
+// saves an alert for a skin or a group of skins, and sends the answer. returns false if the account was deleted in the meantime
+const createAlert = async (interaction, item, puuid, send) => {
     const id = interaction.user.id;
     const alert = { uuid: item.uuid, channel_id: interaction.channelId };
     const shop = getAccountWithPuuid(id, puuid)?.auth && getShopCache(puuid);
-    const finds = shop ? await findOnSale([alert], { ...shop.offers, nightMarket: shop.night_market, bundles: shop.bundles }) : [];
-    if (!addAlert(id, alert, puuid, finds.slice(0, MAX_FOUND))) return null; // the next check tells about the rest
+    const onSale = shop && { ...shop.offers, nightMarket: shop.night_market, bundles: shop.bundles };
+    const finds = shop ? await findOnSale([alert], onSale) : [];
+    const toldAll = shop && await canFindAll([alert], onSale);
+    if (!addAlert(id, alert, puuid)) return false;
 
-    return {
+    await send({
         embeds: [await skinChosenEmbed(interaction, item, finds)],
         components: [removeAlertActionRow(id, item.uuid, s(interaction).info.REMOVE_ALERT_BUTTON, puuid)]
-    };
+    });
+    // only now, so that a check still tells them if they didn't get the answer. it also tells about what didn't fit
+    rememberAnswer(id, alert, puuid, finds.slice(0, MAX_FOUND), toldAll && shop.offers.expires);
+    return true;
 }
 
 // whether that is the name of a skin or a bundle, in English or in the language of the user
