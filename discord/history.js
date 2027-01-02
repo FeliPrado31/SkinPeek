@@ -104,8 +104,8 @@ export const deleteHistoryConfirmation = (interaction, account) => {
     const text = [info.HISTORY_DELETE_CONFIRM.f({u: historyAccountName(interaction, account)}), getSetting(id, "saveShopHistory") && info.HISTORY_DELETE_KEEPS];
     return {
         embeds: [basicEmbed(text.filter(Boolean).join("\n"))],
-        // each in its row, because the button that opens this is wider than the first one and would also be over the second one
-        components: [["no", ButtonStyle.Secondary, info.HISTORY_DELETE_NO], ["yes", ButtonStyle.Danger, info.HISTORY_DELETE_YES]].map(([step, style, label]) =>
+        // Discord scrolls down to this, so the last row is where the button that opened it was. a second press there has to be harmless
+        components: [["yes", ButtonStyle.Danger, info.HISTORY_DELETE_YES], ["no", ButtonStyle.Secondary, info.HISTORY_DELETE_NO]].map(([step, style, label]) =>
             new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId(`deletehistory/${step}/${accountKey(id, account.puuid)}`).setStyle(style).setLabel(label)))
     };
 }

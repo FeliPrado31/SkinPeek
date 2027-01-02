@@ -392,13 +392,13 @@ test("/history shows the saved shops, finds a skin, and can be deleted", async (
     assert.match(question.embeds[0].description, /No se puede deshacer[^]*Seguiré guardando/);
     assert.equal(JSON.parse(fs.readFileSync(file, "utf-8")).version, 1);
     assert.equal(Object.keys(JSON.parse(fs.readFileSync(file, "utf-8")).days).length, 6); // it asks first
-    const [no, yes] = flatten(question.components).filter(c => c.custom_id); // the safe one is where the other button was
+    const [yes, no] = flatten(question.components).filter(c => c.custom_id);
     assert.deepEqual([no.label, yes.label], ["No, dejarlas", "Sí, borrar para siempre"]);
     const {message: kept} = await discord.click(source({...question}), no.custom_id, i => i.message);
     assert.match(kept.embeds[0].description, /No borré nada/);
     assert.equal(kept.components.length, 0);
     assert.equal(Object.keys(JSON.parse(fs.readFileSync(file, "utf-8")).days).length, 6);
-    assert.equal(question.components.length, 2); // the button that opens the question is so wide that it would be over both
+    assert.deepEqual(question.components.map(row => row.components[0].custom_id.split("/")[1]), ["yes", "no"]); // the last one is where the first button was
     const {message: tooSoon} = await discord.click(source(question), yes.custom_id, i => i.message);
     assert.match(tooSoon.embeds[0].description, /Todavía no borré nada/);
     assert.equal(Object.keys(JSON.parse(fs.readFileSync(file, "utf-8")).days).length, 6);

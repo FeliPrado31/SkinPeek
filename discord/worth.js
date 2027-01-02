@@ -2,6 +2,7 @@ import {s} from "../misc/languages.js";
 import {getSetting} from "../misc/settings.js";
 import {isDefaultSkin, WeaponTypeUuid} from "../misc/util.js";
 import {getSkin} from "../valorant/cache.js";
+import {getUser} from "../valorant/auth.js";
 import {getSkins} from "../valorant/inventory.js";
 import {groupShortName, getSkinGroup} from "../valorant/skinGroups.js";
 
@@ -12,20 +13,39 @@ import {groupShortName, getSkinGroup} from "../valorant/skinGroups.js";
 // https://wiki.playvalorant.com/en-us/Night.Market
 const MAX_NIGHT_MARKET_PRICE = 1775, MAX_NIGHT_MARKET_KNIFE_PRICE = 3550;
 
+const MAX_WAIT = 3000; // the shop is already known, so don't hold it up for longer
+
 // returns null if it isn't known, or if they don't want others to see it, because the shop can be in a public channel
-export const getOwnedSkins = async (user) => {
-    if(!user?.auth || !getSetting(user.id, "othersCanViewColl")) return null;
+// this can sign in again, so the session may be closed after it. canSignIn: false if nobody would be told
+export const getOwnedSkins = async (user, canSignIn = true) => {
+    const isShown = () => getSetting(user.id, "othersCanViewColl");
+    if(!user?.auth || !isShown()) return null;
+
+    let timer;
     try {
-        const {success, skins} = await getSkins(user);
-        return success ? new Set(skins) : null;
+        const tooSlow = new Promise((_, reject) => timer = setTimeout(() => reject(new Error("Riot is taking too long")), MAX_WAIT));
+        const {success, skins} = await Promise.race([getSkins(user, canSignIn), tooSlow]);
+        // they may have hidden them, or deleted their account, in the meantime
+        return success && getUser(user)?.auth && isShown() ? new Set(skins) : null;
     } catch(e) { // the shop is still useful without it
         console.error(`Could not fetch the skins of ${user.username} to compare them with their shop!`, e.message);
         return null;
+    } finally {
+        clearTimeout(timer);
     }
 }
 
 // owned: what the above returns. inNightMarket: whether it's already there
-export const worthLines = async (skin, owned, interaction, inNightMarket = false) => {
+export const worthLines = async (skin, ...args) => {
+    try {
+        return await getLines(skin, ...args);
+    } catch(e) { // the same here
+        console.error(`Could not compare the skin ${skin?.uuid} with the ones they have!`, e);
+        return [];
+    }
+}
+
+const getLines = async (skin, owned, interaction, inNightMarket = false) => {
     if(!skin || isDefaultSkin(skin) || owned?.has(skin.uuid)) return []; // the saved shop still has what they bought today
     const {info} = s(interaction), lines = [];
 
@@ -41,7 +61,9 @@ export const worthLines = async (skin, owned, interaction, inNightMarket = false
         if(weapon) {
             const skins = await Promise.all([...weapon.skins].filter(uuid => owned.has(uuid)).map(uuid => getSkin(uuid, false)));
             const has = skins.filter(skin => !isDefaultSkin(skin)).length;
-            lines.push(has ? info.WORTH_WEAPON.f({n: has}) : info.WORTH_NEW_WEAPON);
+            const isKnife = skin.weapon === WeaponTypeUuid.Knife;
+            if(has) lines.push((isKnife ? info.WORTH_KNIVES : info.WORTH_WEAPON).f({n: has}));
+            else lines.push(isKnife ? info.WORTH_NEW_KNIFE : info.WORTH_NEW_WEAPON);
         }
     }
 

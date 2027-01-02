@@ -36,7 +36,7 @@ const getGroups = async () => {
 
     const isItem = (item) => item && typeof item === "object";
     // several collections are split in parts with the same name. the first uuid is always the same, whatever the order of the list
-    const themes = Object.fromEntries(Object.values(data.themes).filter(isItem).sort((a, b) => a.uuid < b.uuid ? -1 : 1).map(theme => [theme.uuid, theme]));
+    const themes = Object.fromEntries(Object.values(data.themes).filter(theme => isItem(theme) && theme.names?.[DEFAULT_VALORANT_LANG]).sort((a, b) => a.uuid < b.uuid ? -1 : 1).map(theme => [theme.uuid, theme]));
     const skins = Object.values(data.skins).filter(isItem);
     for(const theme of Object.values(themes)) for(const skin of skins) {
         if(skin.themeUuid === theme.uuid) await addSkin(theme.names[DEFAULT_VALORANT_LANG].trim().toLowerCase(), `theme:${theme.uuid}`, theme, skin);

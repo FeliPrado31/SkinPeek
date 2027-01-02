@@ -10,15 +10,15 @@ import {DiscordAPIError} from "discord.js";
 import {client} from "../discord/bot.js";
 import config from "../misc/config.js";
 import {s} from "../misc/languages.js";
-import {fetchRiotVersionData} from "../misc/util.js";
-import {alertsPageEmbed, renderBattlepass} from "../discord/embed.js";
+import {fetchRiotVersionData, WeaponTypeUuid} from "../misc/util.js";
+import {alertsPageEmbed, renderBattlepass, renderNightMarket, renderOffers} from "../discord/embed.js";
 import {worthLines} from "../discord/worth.js";
 import {addAlert, alertExists, checkAlerts, fetchAlerts, rememberAnswer, tellUndelivered} from "../discord/alerts.js";
 import {addUser, deleteUser, logoutUser, readUserJson, saveUserJson, updateAccount} from "../valorant/accountSwitcher.js";
 import {authUser, getUser, redeemCookies, refreshToken, User} from "../valorant/auth.js";
 import {addPrices, clearCache, fetchData, getSkin} from "../valorant/cache.js";
 import {getSkinGroup} from "../valorant/skinGroups.js";
-import {getBalance} from "../valorant/shop.js";
+import {getBalance, getOffers} from "../valorant/shop.js";
 
 const HOUR = 60 * 60 * 1000, DAY = 24 * HOUR;
 const SKIN = "00000000-0000-4000-8000-000000000001", SKIN_2 = "00000000-0000-4000-8000-000000000002";
@@ -88,6 +88,7 @@ beforeEach(async t => {
             write: (chunk, encoding, done) => done(),
             final(done) {
                 done();
+                if(answer === "never") return;
                 if(!answer) return request.destroy(new Error("ECONNRESET"));
                 const {statusCode = 200, headers = {}, body = ""} = answer;
                 callback(Object.assign(Readable.from([Buffer.from(typeof body === "string" ? body : JSON.stringify(body))]), {statusCode, headers}));
@@ -805,11 +806,16 @@ test("the list of skins from an old version is downloaded again, and the prices 
 
 test("the shop says what someone already has, and if the skin comes to the Night Market", async () => {
     withThemes();
+    const {data} = riot["/v1/weapons"]().body, knifeSkin = data[0].skins[1];
+    data.push({...data[0], uuid: WeaponTypeUuid.Knife, skins: [{...knifeSkin, uuid: "knife", themeUuid: null, levels: [{...knifeSkin.levels[0], uuid: "knife-level"}]}]});
     const text = async (uuid, owned, price = 1775, inNightMarket) => (await worthLines({...await getSkin(uuid), price}, owned && new Set(owned), "1", inNightMarket)).join("\n");
     assert.equal(await text(SKIN, [SKIN_2]), "-# 🧩 With this one you complete the Prime collection\n-# 🔫 Skins you have for this weapon: 1\n-# 🌙 One day it could be cheaper in the Night Market");
     assert.equal(await text(SKIN, [], 2175), "-# 🔫 You don't have any skin for this weapon yet\n-# 🌙 It's one of those that don't come to the Night Market");
     assert.equal(await text(SKIN, [], 1775, true), "-# 🔫 You don't have any skin for this weapon yet"); // it's already there
     assert.equal(await text(SKIN, [SKIN, SKIN_2]), ""); // bought today
+    const knife = {...await getSkin(SKIN), weapon: WeaponTypeUuid.Knife, themeUuid: null};
+    assert.deepEqual(await worthLines(knife, new Set(), "1"), ["-# 🔪 You don't have any knife yet"]);
+    assert.deepEqual(await worthLines(knife, new Set(["knife-level"]), "1"), ["-# 🔪 Knives you have: 1"]);
     assert.equal(await text(SKIN, null), "-# 🌙 One day it could be cheaper in the Night Market");
 });
 
@@ -834,4 +840,103 @@ test("the skins that someone has aren't shown if they hide their collection, and
     await checkAlerts();
     assert.match(JSON.stringify(sent[2].message), /Test skin/);
     assert.doesNotMatch(JSON.stringify(sent[2].message), /🧩|🔫/);
+});
+
+const byCommand = {user: {id: "1", tag: "tester"}};
+const signedIn = () => account("p1", {alerts: [], auth: {rso: jwt("p1", now / 1000 + 3600), idt: "id", ent: "ent", cookies: {ssid: "p1"}}});
+const offers = () => ({success: true, offers: [SKIN], expires: now / 1000 + 1000});
+const setSettings = (setting) => { const json = readUserJson("1"); saveUserJson("1", {...json, settings: {...json.settings, ...setting}}); };
+const ownsTheOther = () => ({body: {Entitlements: [{ItemID: SKIN_2}]}});
+
+test("if Riot takes too long to say what someone has, the shop is shown without it", async t => {
+    addUser(signedIn());
+    config.loadoutCacheExpiration = 0;
+    config.requestTimeout = 20_000;
+    riot["/store/v1/entitlements/"] = () => "never";
+    await getSkin(SKIN);
+    t.mock.timers.enable({apis: ["setTimeout"]});
+    const shown = renderOffers(offers(), byCommand, getUser("1"), "VP");
+    while(!requests.some(path => path.includes("entitlements/p1"))) await new Promise(setImmediate);
+    t.mock.timers.tick(3000);
+    const text = JSON.stringify(await shown);
+    assert.match(text, /Test skin/);
+    assert.doesNotMatch(text, /🧩|🔫/);
+});
+
+test("a collection without a name doesn't break the shop or the other collections", async () => {
+    withThemes();
+    const themes = riot["/v1/themes"](), weapons = riot["/v1/weapons"]();
+    themes.body.data.push({uuid: "unnamed", displayName: {}});
+    weapons.body.data[0].skins[1].themeUuid = "unnamed";
+    riot["/v1/themes"] = () => themes;
+    assert.equal((await getSkinGroup("theme:theme")).skins.size, 1);
+    const broken = {...await getSkin(SKIN), get themeUuid() { throw new Error("broken"); }};
+    assert.deepEqual(await worthLines(broken, new Set(), "1"), []);
+});
+
+test("a session that is closed while showing a saved shop is told, instead of showing the shop", async () => {
+    for(const render of [
+        () => renderOffers(offers(), byCommand, getUser("1"), "VP"),
+        () => renderNightMarket({success: true, offers: [{uuid: SKIN, realPrice: 1775, nmPrice: 1000, percent: 40}], expires: now / 1000 + 1000}, byCommand, "1", "VP")
+    ]) {
+        addUser(account("p1", {alerts: []}));
+        config.loadoutCacheExpiration = 0;
+        updateAccount("1", "p1", user => user.checks = {rejections: 2, lastRejection: now - HOUR});
+        const message = await render();
+        assert.equal(saved().auth, null);
+        assert.match(message.embeds[0].description, /session was closed/);
+        assert.equal(message.embeds.length, 1);
+    }
+});
+
+test("the daily shop doesn't close a session only to know what someone has", async () => {
+    addUser(account("p1", {alerts: []}));
+    config.loadoutCacheExpiration = 0;
+    updateAccount("1", "p1", user => user.checks = {rejections: 2, lastRejection: now - HOUR});
+    assert.match(JSON.stringify(await renderOffers(offers(), "1", getUser("1"), "VP")), /Test skin/);
+    assert.ok(saved().auth);
+    assert.ok(!requests.includes("/authorize"));
+});
+
+test("someone who hides their collection while Riot answers doesn't show it", async () => {
+    withThemes();
+    addUser(signedIn());
+    config.loadoutCacheExpiration = 0;
+    riot["/store/v1/entitlements/"] = () => {
+        setSettings({othersCanViewColl: false});
+        return ownsTheOther();
+    };
+    const text = JSON.stringify(await renderOffers(offers(), byCommand, getUser("1"), "VP"));
+    assert.match(text, /Test skin/);
+    assert.doesNotMatch(text, /🧩|🔫/);
+});
+
+test("the check waits before the next account if it only asked Riot what someone has", async () => {
+    addUser(account("p2"));
+    addUser(signedIn());
+    setSettings({dailyShop: "c1"});
+    riotAccepts();
+    riot["/store/v1/entitlements/"] = ownsTheOther;
+    Object.assign(config, {useShopCache: true, loadoutCacheExpiration: 0, delayBetweenAlerts: 200});
+    const json = readUserJson("1");
+    json.accounts.sort((a, b) => a.puuid < b.puuid ? -1 : 1);
+    saveUserJson("1", {...json, currentAccount: 1});
+    await getOffers("1");
+    requests = [];
+
+    const start = performance.now();
+    await checkAlerts();
+    assert.ok(performance.now() - start >= 190);
+    assert.ok(!requests.some(path => path.includes("storefront/p1")));
+    assert.ok(requests.some(path => path.includes("entitlements/p1")));
+    assert.ok(requests.some(path => path.includes("storefront/p2")));
+});
+
+test("what the Night Market is, is said once, and only if the shop mentions it", async () => {
+    addUser(signedIn());
+    riot["/store/v1/entitlements/"] = ownsTheOther;
+    const text = async () => JSON.stringify(await renderOffers({...offers(), offers: [SKIN, SKIN_2]}, byCommand, getUser("1"), "VP"));
+    assert.doesNotMatch(await text(), /🌙/); // the prices aren't known
+    addPrices([SKIN, SKIN_2].map(uuid => ({OfferID: uuid, Cost: {[VP]: 1775}})));
+    assert.equal((await text()).split("sale with discounts").length, 2);
 });

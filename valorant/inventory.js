@@ -1,5 +1,5 @@
 import {fetch, isMaintenance, parseJson, userRegion, WeaponTypeUuid} from "../misc/util.js";
-import {authUser, discardTokens, getUser} from "./auth.js";
+import {authUser, discardTokens, getUser, hasValidToken} from "./auth.js";
 import {findTargetAccountIndex} from "./accountSwitcher.js";
 import {authFailureMessage, basicEmbed, skinCollectionSingleEmbed, collectionOfWeaponEmbed} from "../discord/embed.js";
 import config from "../misc/config.js";
@@ -44,7 +44,8 @@ const removeExpired = (cache) => {
     }
 }
 
-export const getSkins = async (user) => {
+// canSignIn: whether to get a new token if the last one expired, which closes the session if Riot rejects it too many times
+export const getSkins = async (user, canSignIn = true) => {
     // get all the owned skins of a user
     if(user.auth && user.puuid in skinCache) {
         const cached = skinCache[user.puuid];
@@ -56,6 +57,8 @@ export const getSkins = async (user) => {
             return {success: true, skins: cached.skins};
         }
     }
+
+    if(!canSignIn && !hasValidToken(getUser(user))) return {success: false, temporary: true};
 
     // not the selected account, because they could have changed it in the meantime
     const authResult = await authUser(user.id, findTargetAccountIndex(user.id, user.puuid));
