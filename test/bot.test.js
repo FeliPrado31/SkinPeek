@@ -439,17 +439,21 @@ test("/history shows the saved shops, finds a skin, and can be deleted", async (
     fs.writeFileSync(file, original);
 });
 
-test("/ranking shows the most seen and the most wanted skins", async () => {
-    const original = readUser();
-    const json = readUser();
-    json.accounts[0].alerts = [{uuid: "weapon:9c82e19d-4575-0200-1a81-3eacf00cf872", channel_id: ids.channel}];
-    writeFileAtomic(userFile(), JSON.stringify(json));
+test("/ranking shows the most seen skins", async () => {
     const {message} = await discord.command("ranking");
-    writeFileAtomic(userFile(), JSON.stringify(original));
-    const [, seen, wanted] = message.embeds;
-    assert.match(seen.description, /Últimos 7 días[^]*Por ahora están todas empatadas[^]*▫️ \S+ Skin \d MX · tiendas: 1/);
-    assert.match(wanted.description, /Todavía no hay nada que mostrar[^]*al menos 5 personas/); // it would say what the only user wants
-    assert.doesNotMatch(wanted.description, /Vandal/);
+    assert.equal(message.embeds.length, 2);
+    assert.match(message.embeds[1].description, /Últimos 7 días[^]*Por ahora están todas empatadas[^]*▫️ \S+ Skin \d MX · tiendas: 1/);
+});
+
+test("/stats is for one skin, and points to /ranking without one", async () => {
+    const {message} = await discord.command("stats");
+    assert.match(message.embeds[0].description, /De qué skin[^]*`\/ranking`/);
+    const {message: one} = await discord.command("stats", [{name: "skin", type: 3, value: "Skin 1 MX"}]);
+    assert.match(one.embeds[0].description, /^Tiendas en las que salió: \*\*\d+ de \d+\*\*, en los últimos 14 días/);
+
+    const old = {...message, components: [{type: 1, components: [{type: 2, style: 2, label: "→", custom_id: `changestatspage/${ids.user}/1`}]}]};
+    const {message: updated} = await discord.click(old, `changestatspage/${ids.user}/1`, i => i.message);
+    assert.match(updated.embeds[0].description, /`\/ranking`/);
 });
 
 test("/settings view is private", async () => {

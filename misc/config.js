@@ -95,7 +95,6 @@ export const loadConfig = (filename=configPath) => {
     applyConfig(loadedConfig, "trackStoreStats", true);
     applyConfig(loadedConfig, "statsExpirationDays", 14);
     applyConfig(loadedConfig, "shopHistoryDays", 365); // 0 to not save past shops
-    applyConfig(loadedConfig, "statsPerPage", 8);
     applyConfig(loadedConfig, "shardReadyTimeout", 60 * 1000);
     applyConfig(loadedConfig, "autoDeployCommands", true);
     applyConfig(loadedConfig, "ownerId", "");

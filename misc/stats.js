@@ -92,11 +92,9 @@ export const getOverallStats = () => {
 
 export const getStatsFor = (uuid) => {
     loadStats();
-    const count = overallStats.items[uuid] || 0;
     return {
         shopsIncluded: overallStats.shopsIncluded,
-        count,
-        rank: Object.values(overallStats.items).filter(other => other > count).length + 1 // the ones with the same count share it
+        count: overallStats.items[uuid] || 0
     }
 }
 

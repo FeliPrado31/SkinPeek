@@ -1,13 +1,12 @@
 import {afterEach, beforeEach, test} from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import https from "node:https";
 import os from "node:os";
 import path from "node:path";
 import "../discord/bot.js"; // first, because of the circular imports
 import config from "../misc/config.js";
-import {countAlerts, renderRanking, topOf} from "../discord/ranking.js";
-import {addStore, getOverallStats, getRecentStats, getStatsFor, loadStats} from "../misc/stats.js";
+import {topOf} from "../discord/ranking.js";
+import {addStore, getOverallStats, getRecentStats, loadStats} from "../misc/stats.js";
 import {deleteUser, deleteWholeUser, saveUserJson} from "../valorant/accountSwitcher.js";
 
 const root = process.cwd(), initialConfig = {...config};
@@ -73,38 +72,4 @@ test("the ranking has the last 7 days, and ties share a place", () => {
     const counts = {a: 1, b: 2, "weapon:x": 1};
     assert.deepEqual(topOf(counts, 2), [{place: 1, uuid: "b", count: 2}, {place: 2, uuid: "a", count: 1}]);
     assert.deepEqual(topOf(counts).map(({place}) => place), [1, 2, 2]);
-});
-
-const wants = (id, ...accounts) => saveUserJson(String(id), {currentAccount: 1, accounts: accounts.map((uuids, i) =>
-    ({username: "x", puuid: `${id}-${i}`, alerts: uuids.map(uuid => ({uuid, channel_id: "c"}))})), settings: {}});
-
-test("an alert is only in the ranking if several people have it and several don't", () => {
-    for(let id = 1; id <= 4; id++) wants(id, ["a", "b"], ["a"]); // each person counts once
-    for(let id = 5; id <= 9; id++) wants(id, ["b"]);
-    assert.deepEqual(countAlerts(), {}); // 4 have one, and all of them have the other
-    wants(10, ["a"]);
-    assert.deepEqual(countAlerts(), {a: 5});
-    for(let id = 11; id <= 14; id++) wants(id, []);
-    assert.deepEqual(countAlerts(), {a: 5, b: 9});
-});
-
-test("the ranking doesn't say how many people want a skin, or change when one alert is added", async t => {
-    for(const method of ["log", "error"]) t.mock.method(console, method, () => {});
-    t.mock.method(https, "request", () => { throw new Error("no network"); });
-    for(let id = 1; id <= 11; id++) wants(id, id <= 5 ? ["a"] : id <= 9 ? ["b"] : []);
-    const wanted = async () => (await renderRanking({user: {id: "1"}})).embeds[2].description;
-    const before = await wanted();
-    assert.match(before, /🥇/);
-    assert.doesNotMatch(before.split("\n\n")[1], /\d/);
-
-    wants(10, ["b"]);
-    assert.equal(await wanted(), before);
-    const real = Date.now();
-    t.mock.method(Date, "now", () => real + DAY);
-    assert.notEqual(await wanted(), before);
-});
-
-test("skins seen the same number of times share their place", () => {
-    write({[key(now)]: {shopsIncluded: 4, items: {a: 3, b: 1, c: 1, d: 2}}});
-    assert.deepEqual(["a", "d", "b", "c"].map(uuid => getStatsFor(uuid).rank), [1, 2, 3, 3]);
 });

@@ -87,7 +87,7 @@ These are from the original project. The shop, bundles and night market look dif
 - 🗓️ See your past shops and Night Markets, and when a skin came up (`/history`)
 - 📬 Send your shop automatically every day in a text channel of your choice
 - 🔀 Account switcher to check the shop and set alerts for several accounts (5 per user by default)
-- 🏆 Skin ranking: the ones that appeared the most this week, and the ones that the most people want (`/ranking`)
+- 🏆 Skin ranking: the ones that appeared the most in the last 7 days (`/ranking`)
 - 📊 Track which skins appear the most in your shop (set `SKINPEEK_TRACK_STORE_STATS=false` to turn it off)
 - 👀 Fetch and see the shop of your friends using the bot
 - ✔ Automatically imports new skins from the latest Valorant updates
