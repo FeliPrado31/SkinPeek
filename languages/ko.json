@@ -165,6 +165,7 @@
     "HISTORY_DELETE_YES": "네, 영구 삭제할게요",
     "HISTORY_DELETE_NO": "아니요, 그대로 둘게요",
     "HISTORY_KEPT": "**아무것도 삭제하지 않았어요.** 지난 상점은 그대로 저장돼 있어요.",
+    "HISTORY_DELETE_TOO_SOON": "**아직 아무것도 삭제하지 않았어요.** 버튼을 너무 빨리 눌렀어요. 정말 삭제하려면 몇 초 기다렸다가 다시 눌러 주세요.",
     "HISTORY_DELETED": "**{u} 님의 지난 상점을 삭제했어요.**",
     "STATS_CHOICE": "어떤 스킨의 통계를 볼까요?",
     "COLLECTION_HEADER": "**{u}** 님이 장착한 스킨:",

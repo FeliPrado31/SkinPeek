@@ -165,6 +165,7 @@
     "HISTORY_DELETE_YES": "Có, xóa vĩnh viễn",
     "HISTORY_DELETE_NO": "Không, giữ lại",
     "HISTORY_KEPT": "**Mình chưa xóa gì cả.** Các cửa hàng trước đây của bạn vẫn được lưu.",
+    "HISTORY_DELETE_TOO_SOON": "**Mình chưa xóa gì cả**, vì bạn bấm nút quá nhanh. Nếu bạn chắc chắn, hãy đợi vài giây rồi bấm lại.",
     "HISTORY_DELETED": "**Mình đã xóa các cửa hàng trước đây của {u}.**",
     "STATS_CHOICE": "Bạn muốn xem thống kê của skin nào?",
     "COLLECTION_HEADER": "Skin **{u}** đang dùng:",

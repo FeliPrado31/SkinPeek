@@ -165,6 +165,7 @@
     "HISTORY_DELETE_YES": "Sim, apagar para sempre",
     "HISTORY_DELETE_NO": "Não, deixar como está",
     "HISTORY_KEPT": "**Não apaguei nada.** Suas lojas anteriores continuam salvas.",
+    "HISTORY_DELETE_TOO_SOON": "**Ainda não apaguei nada**, porque você apertou o botão muito rápido. Se quer mesmo apagar, espere alguns segundos e aperte de novo.",
     "HISTORY_DELETED": "**Apaguei as lojas anteriores de {u}.**",
     "STATS_CHOICE": "De qual skin você quer ver as estatísticas?",
     "COLLECTION_HEADER": "Skins equipadas de **{u}**:",

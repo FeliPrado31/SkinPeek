@@ -165,6 +165,7 @@
     "HISTORY_DELETE_YES": "Sí, borrar para siempre",
     "HISTORY_DELETE_NO": "No, dejarlas",
     "HISTORY_KEPT": "**No borré nada.** Tus tiendas anteriores siguen guardadas.",
+    "HISTORY_DELETE_TOO_SOON": "**Todavía no borré nada**, porque tocaste el botón muy rápido. Si de verdad quieres borrarlas, espera unos segundos y tócalo otra vez.",
     "HISTORY_DELETED": "**Borré las tiendas anteriores de {u}.**",
     "STATS_CHOICE": "¿De qué skin quieres ver las estadísticas?",
     "COLLECTION_HEADER": "Skins equipadas de **{u}**:",

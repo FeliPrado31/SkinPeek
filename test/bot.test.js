@@ -398,7 +398,12 @@ test("/history shows the saved shops, finds a skin, and can be deleted", async (
     assert.match(kept.embeds[0].description, /No borré nada/);
     assert.equal(kept.components.length, 0);
     assert.equal(Object.keys(JSON.parse(fs.readFileSync(file, "utf-8")).days).length, 6);
-    await discord.click(source(question), yes.custom_id, i => i.message);
+    assert.equal(question.components.length, 2); // the button that opens the question is so wide that it would be over both
+    const {message: tooSoon} = await discord.click(source(question), yes.custom_id, i => i.message);
+    assert.match(tooSoon.embeds[0].description, /Todavía no borré nada/);
+    assert.equal(Object.keys(JSON.parse(fs.readFileSync(file, "utf-8")).days).length, 6);
+    const earlier = String(BigInt(question.id) - (3000n << 22n)); // ids have the time
+    await discord.click({...source(question), id: earlier}, yes.custom_id, i => i.message);
     assert.deepEqual(JSON.parse(fs.readFileSync(file, "utf-8")).days, {});
     assert.match((await discord.command("history")).message.embeds.at(-1).description, /Todavía no he guardado[^]*La próxima/);
 

@@ -165,6 +165,7 @@
     "HISTORY_DELETE_YES": "Oo, burahin nang tuluyan",
     "HISTORY_DELETE_NO": "Huwag, panatilihin",
     "HISTORY_KEPT": "**Wala akong binura.** Naka-save pa rin ang mga nakaraang shop mo.",
+    "HISTORY_DELETE_TOO_SOON": "**Wala pa akong binura**, dahil napakabilis mong pinindot ang button. Kung sigurado ka, maghintay ng ilang segundo at pindutin ulit.",
     "HISTORY_DELETED": "**Binura ko na ang mga nakaraang shop ni {u}.**",
     "STATS_CHOICE": "Para sa aling skin mo gustong makita ang stats?",
     "COLLECTION_HEADER": "Mga naka-equip na skin ni **{u}**:",

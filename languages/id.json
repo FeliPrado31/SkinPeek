@@ -165,6 +165,7 @@
     "HISTORY_DELETE_YES": "Ya, hapus selamanya",
     "HISTORY_DELETE_NO": "Tidak, simpan saja",
     "HISTORY_KEPT": "**Aku tidak menghapus apa pun.** Shop kamu sebelumnya masih tersimpan.",
+    "HISTORY_DELETE_TOO_SOON": "**Aku belum menghapus apa pun**, karena kamu menekan tombolnya terlalu cepat. Kalau kamu yakin, tunggu beberapa detik lalu tekan lagi.",
     "HISTORY_DELETED": "**Aku sudah menghapus shop sebelumnya milik {u}.**",
     "STATS_CHOICE": "Skin mana yang mau kamu lihat statistiknya?",
     "COLLECTION_HEADER": "Skin yang dipakai **{u}**:",

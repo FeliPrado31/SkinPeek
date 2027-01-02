@@ -165,6 +165,7 @@
     "HISTORY_DELETE_YES": "Sì, elimina per sempre",
     "HISTORY_DELETE_NO": "No, tienili",
     "HISTORY_KEPT": "**Non ho eliminato niente.** I tuoi negozi passati sono ancora salvati.",
+    "HISTORY_DELETE_TOO_SOON": "**Non ho ancora eliminato niente**, perché hai premuto il pulsante molto in fretta. Se vuoi davvero farlo, aspetta qualche secondo e premilo di nuovo.",
     "HISTORY_DELETED": "**Ho eliminato i negozi passati di {u}.**",
     "STATS_CHOICE": "Di quale skin vuoi vedere le statistiche?",
     "COLLECTION_HEADER": "Skin equipaggiate di **{u}**:",

@@ -165,6 +165,7 @@
     "HISTORY_DELETE_YES": "Tak, usuń na zawsze",
     "HISTORY_DELETE_NO": "Nie, zostaw je",
     "HISTORY_KEPT": "**Nic nie zostało usunięte.** Twoje poprzednie sklepy nadal są zapisane.",
+    "HISTORY_DELETE_TOO_SOON": "**Nic jeszcze nie zostało usunięte**, bo przycisk został naciśnięty bardzo szybko. Jeśli na pewno tego chcesz, poczekaj kilka sekund i naciśnij go ponownie.",
     "HISTORY_DELETED": "**Usunięto poprzednie sklepy konta {u}.**",
     "STATS_CHOICE": "Statystyki której skórki chcesz zobaczyć?",
     "COLLECTION_HEADER": "Założone skórki gracza **{u}**:",

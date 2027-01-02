@@ -62,7 +62,7 @@ import {
     tellUndelivered,
     testAlerts
 } from "./alerts.js";
-import { deleteHistoryConfirmation, historyAccountName, renderHistory, skinsInHistory } from "./history.js";
+import { deleteHistoryConfirmation, historyAccountName, isTooSoon, renderHistory, skinsInHistory } from "./history.js";
 import { clearShopHistory, deleteOldShops } from "../misc/shopHistory.js";
 import { RadEmoji, VPEmoji, KCEmoji } from "./emoji.js";
 import { editButton, loadingButton, matchLayout, mediaMessage, replyWithComponents } from "./components.js";
@@ -1516,6 +1516,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
                 if (!account) return await interaction.reply({ ...accountGone(interaction), flags: MessageFlags.Ephemeral });
                 if (step === "ask") return await interaction.reply({ ...deleteHistoryConfirmation(interaction, account), flags: MessageFlags.Ephemeral });
                 if (step !== "yes") return await interaction.update({ embeds: [basicEmbed(s(interaction).info.HISTORY_KEPT)], components: [] });
+                if (isTooSoon(interaction)) return await interaction.reply({ embeds: [basicEmbed(s(interaction).info.HISTORY_DELETE_TOO_SOON)], flags: MessageFlags.Ephemeral });
 
                 clearShopHistory(account.puuid);
                 console.log(`${interaction.user.tag} deleted their past shops`);

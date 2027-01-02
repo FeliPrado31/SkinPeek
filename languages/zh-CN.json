@@ -165,6 +165,7 @@
     "HISTORY_DELETE_YES": "是的，永久删除",
     "HISTORY_DELETE_NO": "不，保留",
     "HISTORY_KEPT": "**我没有删除任何内容。**你以前的商店仍然保存着。",
+    "HISTORY_DELETE_TOO_SOON": "**我还没有删除任何内容**，因为你按得太快了。如果你确定，请等几秒再按一次。",
     "HISTORY_DELETED": "**我已删除 {u} 以前的商店。**",
     "STATS_CHOICE": "你想看哪款皮肤的统计？",
     "COLLECTION_HEADER": "**{u}** 装备的皮肤：",

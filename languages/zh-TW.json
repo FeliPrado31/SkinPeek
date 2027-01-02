@@ -165,6 +165,7 @@
     "HISTORY_DELETE_YES": "是的，永久刪除",
     "HISTORY_DELETE_NO": "不，保留",
     "HISTORY_KEPT": "**我沒有刪除任何內容。**你以前的商店仍然保存著。",
+    "HISTORY_DELETE_TOO_SOON": "**我還沒有刪除任何內容**，因為你按得太快了。如果你確定，請等幾秒再按一次。",
     "HISTORY_DELETED": "**我已刪除 {u} 以前的商店。**",
     "STATS_CHOICE": "你想看哪個造型的統計？",
     "COLLECTION_HEADER": "**{u}** 裝備的造型：",

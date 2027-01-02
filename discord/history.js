@@ -96,14 +96,16 @@ export const historyAccountName = (interaction, {puuid, username}) => {
     return info.SWITCH_ACCOUNT_BUTTON.f({n: readUserJson(id).accounts.findIndex(account => account.puuid === puuid) + 1});
 }
 
+// whether they pressed a button of the question so soon that they can't have read it, e.g. by pressing twice. both times are from Discord
+export const isTooSoon = (interaction) => interaction.createdTimestamp - interaction.message.createdTimestamp < 3000;
+
 export const deleteHistoryConfirmation = (interaction, account) => {
     const {info} = s(interaction), id = interaction.user.id;
     const text = [info.HISTORY_DELETE_CONFIRM.f({u: historyAccountName(interaction, account)}), getSetting(id, "saveShopHistory") && info.HISTORY_DELETE_KEEPS];
     return {
         embeds: [basicEmbed(text.filter(Boolean).join("\n"))],
-        components: [new ActionRowBuilder().addComponents(
-            new ButtonBuilder().setCustomId(`deletehistory/no/${accountKey(id, account.puuid)}`).setStyle(ButtonStyle.Secondary).setLabel(info.HISTORY_DELETE_NO),
-            new ButtonBuilder().setCustomId(`deletehistory/yes/${accountKey(id, account.puuid)}`).setStyle(ButtonStyle.Danger).setLabel(info.HISTORY_DELETE_YES)
-        )]
+        // each in its row, because the button that opens this is wider than the first one and would also be over the second one
+        components: [["no", ButtonStyle.Secondary, info.HISTORY_DELETE_NO], ["yes", ButtonStyle.Danger, info.HISTORY_DELETE_YES]].map(([step, style, label]) =>
+            new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId(`deletehistory/${step}/${accountKey(id, account.puuid)}`).setStyle(style).setLabel(label)))
     };
 }

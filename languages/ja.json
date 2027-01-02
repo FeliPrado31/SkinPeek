@@ -165,6 +165,7 @@
     "HISTORY_DELETE_YES": "はい、完全に削除する",
     "HISTORY_DELETE_NO": "いいえ、残す",
     "HISTORY_KEPT": "**何も削除していません。**過去のショップは保存されたままです。",
+    "HISTORY_DELETE_TOO_SOON": "**まだ何も削除していません。**ボタンを押すのが早すぎました。本当に削除する場合は、数秒待ってからもう一度押してください。",
     "HISTORY_DELETED": "**{u}の過去のショップを削除しました。**",
     "STATS_CHOICE": "どのスキンの統計を見ますか？",
     "COLLECTION_HEADER": "**{u}**が装備中のスキン：",
