@@ -82,7 +82,7 @@ These are from the original project. The shop, bundles and night market look dif
 ## Features
 
 - 🔍 See your shop, bundles and night market easily without launching the game
-- 🔔 Set skin alerts to be notified automatically when they are in your shop
+- 🔔 Set alerts for a skin, a weapon or a whole collection, and get a message when they are in your shop, your Night Market or a featured bundle
 - 📬 Send your shop automatically every day in a text channel of your choice
 - 🔀 Account switcher to check the shop and set alerts for several accounts (5 per user by default)
 - 📊 Track which skins appear the most in your shop (set `SKINPEEK_TRACK_STORE_STATS=false` to turn it off)
@@ -132,6 +132,8 @@ These are from the original project. The shop, bundles and night market look dif
 ### When an alert can't be checked
 
 The bot checks the shops when they change, at 00:00 GMT. It looks again every 15 minutes, when it starts and when someone signs in, but only for shops that it hasn't checked yet. So a restart or a Riot outage delays an alert instead of losing it.
+
+The Night Market and the featured bundles are in the same answer from Riot, so they are checked at the same time and each skin there is only told once. If one of them opens later that day, you're told the next day.
 
 - **Your session closed:** after Riot rejects it three times in a row, at least 10 minutes apart, the bot tells you and shows a button to sign in. Your alerts stay saved. It reminds you once more the next day (`authFailureStrikes`).
 - **Riot doesn't answer for 6 hours:** the bot tells you, and keeps trying.

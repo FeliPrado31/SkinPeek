@@ -34,6 +34,7 @@ const responses = {
             chromas: [{uuid: uuid(200 + n), displayName: names("Chroma"), displayIcon: null, fullRender: image(`weaponskinchromas/${n}`), streamedVideo: null}]
         }))
     }]},
+    "valorant-api.com/v1/themes": {status: 200, data: [{uuid: uuid(61), displayName: names("Origin")}]},
     "valorant-api.com/v1/contenttiers": {status: 200, data: [{uuid: uuid(60), devName: "Premium", displayIcon: `${process.env.FAKE_DISCORD}/icon.png`}]},
     "valorant-api.com/v1/bundles": {status: 200, data: [30, 31, 32, 33].map(n => ({uuid: uuid(n), displayName: names(n < 32 ? `Bundle ${n}` : "Repeated"), displayIcon: image(`bundles/${n}`)}))},
     "valorant-api.com/v1/sprays": {status: 200, data: [{uuid: uuid(20), displayName: names("Spray"), displayIcon: image("sprays/20")}]},

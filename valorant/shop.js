@@ -6,6 +6,7 @@ import {
     formatBundle,
     formatNightMarket,
     isMaintenance, isSameDay,
+    itemTypes,
     userRegion,
     parseJson,
     riotClientHeaders,
@@ -79,17 +80,14 @@ export const getShop = async (id, account = null, retry = true) => {
 
 export const getOffers = async (id, account = null, forAlerts = false) => {
     const shopCache = cachedShop(id, account, "offers");
-    if (shopCache) return { success: true, cached: true, ...shopCache.offers };
+    const others = (shop) => forAlerts ? { nightMarket: shop.night_market, bundles: shop.bundles } : {};
+    if (shopCache) return { success: true, cached: true, ...shopCache.offers, ...others(shopCache) };
 
     const resp = await getShop(id, account);
     if (!resp.success) return resp;
 
-    const offers = {
-        success: true,
-        offers: resp.shop.SkinsPanelLayout.SingleItemOffers,
-        expires: Math.floor(Date.now() / 1000) + resp.shop.SkinsPanelLayout.SingleItemOffersRemainingDurationInSeconds,
-        accessory: formatAccessories(resp.shop.AccessoryStore)
-    };
+    const shop = formatShop(resp.shop);
+    const offers = { success: true, ...shop.offers, ...others(shop) };
     return forAlerts ? offers : await easterEggOffers(id, account, offers);
 }
 
@@ -215,7 +213,8 @@ export const isThereANM = () => {
  *     },
  *     bundles: [{
  *         uuid: uuid,
- *         expires: timestamp
+ *         expires: timestamp,
+ *         skins: [{uuid: uuid, price: 1775}, {...}] (missing in files from old versions)
  *     }, {...}],
  *     night_market?: {
  *         offers: [{
@@ -269,9 +268,9 @@ const formatAccessories = (store) => store?.AccessoryStoreOffers ? {
     expires: Math.floor(Date.now() / 1000) + (store.AccessoryStoreRemainingDurationInSeconds || 0)
 } : null;
 
-const addShopCache = (puuid, shopJson) => {
+const formatShop = (shopJson) => {
     const now = Date.now();
-    const shopCache = {
+    return {
         offers: {
             offers: shopJson.SkinsPanelLayout.SingleItemOffers,
             expires: Math.floor(now / 1000) + shopJson.SkinsPanelLayout.SingleItemOffersRemainingDurationInSeconds,
@@ -281,11 +280,18 @@ const addShopCache = (puuid, shopJson) => {
             return {
                 uuid: rawBundle.DataAssetID,
                 expires: Math.floor(now / 1000) + rawBundle.DurationRemainingInSeconds,
+                // without the discount, which is only for those who buy the whole bundle
+                skins: (rawBundle.Items || []).filter(({ Item }) => Item.ItemTypeID === itemTypes.SKIN)
+                    .map(({ Item, BasePrice }) => ({ uuid: Item.ItemID, price: BasePrice }))
             }
         }),
         night_market: formatNightMarket(shopJson.BonusStore),
         timestamp: now
     }
+}
+
+const addShopCache = (puuid, shopJson) => {
+    const shopCache = formatShop(shopJson);
 
     if (shopCache.night_market) nightMarketEnd = shopCache.night_market.expires;
 
