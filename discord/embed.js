@@ -26,6 +26,7 @@ import {getUser} from "../valorant/auth.js";
 import {accountKey, readUserJson, removeDupeAccounts, updateAccount} from "../valorant/accountSwitcher.js";
 import {getSetting, humanifyValue, settingIsVisible, settingName} from "../misc/settings.js";
 import {VPEmoji} from "./emoji.js";
+import {getOwnedSkins, worthLines} from "./worth.js";
 import {getNextNightMarketTimestamp, isThereANM} from "../valorant/shop.js";
 
 export const VAL_COLOR_1 = 0xFD4553;
@@ -119,6 +120,12 @@ const addNotice = (embeds, user) => {
     updateAccount(user.id, user.puuid, account => account.lastNoticeSeen = config.notice);
 }
 
+// the session can be closed while a shop that was already saved is being shown
+const isSignedOut = (user) => {
+    const current = user && getUser(user);
+    return Boolean(current) && !current.auth;
+}
+
 export const renderOffers = async (shop, interaction, valorantUser, VPemoji, otherId=null) => {
     const forOtherUser = otherId && otherId !== interaction.user.id;
     const otherUserMention = `<@${otherId}>`;
@@ -146,12 +153,21 @@ export const renderOffers = async (shop, interaction, valorantUser, VPemoji, oth
 
     const embeds = [headerEmbed(headerText)];
 
+    // the daily shop doesn't sign in only for this, because nobody would see that the session was closed
+    const owned = forOtherUser ? null : await getOwnedSkins(valorantUser, Boolean(interaction.user));
+    if(!forOtherUser && interaction.user && isSignedOut(valorantUser)) return authFailureMessage(interaction, {success: false}, s(interaction).error.AUTH_ERROR_SHOP);
+
+    let mentionsNightMarket = false;
     for(const uuid of shop.offers) {
         const skin = await getSkin(uuid);
         const price = skin && isDefaultSkin(skin) ? "0" : skin?.price; // force render price for defaults
         const embed = await skinEmbed(uuid, price, interaction, VPemoji);
+        const lines = await worthLines(skin, owned, interaction);
+        mentionsNightMarket ||= lines.some(line => line.includes("🌙"));
+        embed.description = [embed.description, ...lines].filter(Boolean).join("\n");
         embeds.push(embed);
     }
+    if(mentionsNightMarket) embeds.push(basicEmbed(`-# ${s(interaction).info.WORTH_NMARKET_IS}`)); // once, not under each skin
 
     addNotice(embeds, valorantUser);
 
@@ -359,9 +375,14 @@ export const renderNightMarket = async (market, interaction, targetId, emoji) =>
         color: VAL_COLOR_3
     }];
 
+    const user = targetId === interaction.user.id ? getUser(targetId) : null;
+    const owned = user && await getOwnedSkins(user);
+    if(user && isSignedOut(user)) return authFailureMessage(interaction, {success: false}, s(interaction).error.AUTH_ERROR_NMARKET);
+
     for(const offer of market.offers) {
         const embed = await skinEmbed(offer.uuid, null, interaction, emoji);
-        embed.description = `${emoji} **${offer.nmPrice}**\n${emoji} ~~${offer.realPrice}~~ (-${offer.percent}%)`;
+        embed.description = [`${emoji} **${offer.nmPrice}**\n${emoji} ~~${offer.realPrice}~~ (-${offer.percent}%)`,
+            ...await worthLines(await getSkin(offer.uuid), owned, interaction, true)].join("\n");
 
         embeds.push(embed);
     }
@@ -1131,7 +1152,7 @@ export const switchAccountButtons = (interaction, customId, oneAccountButton=fal
 
 const alertFieldDescription = async (interaction, channel_id, emojiString, skin) => {
     if(channel_id === interaction.channelId) {
-        if(skin.type) return s(interaction).info.ALERT_SKINS_COUNT.f({n: skin.sold});
+        if(skin.type) return s(interaction).info.ALERT_SKINS_COUNT.f({n: skin.sold.size});
         return await priceOrReason(skin, interaction, emojiString);
     } else {
         const channel = await fetchChannel(channel_id);

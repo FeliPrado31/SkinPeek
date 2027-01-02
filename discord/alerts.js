@@ -194,6 +194,7 @@ const checkUsers = async (ids, force) => {
             } catch(e) {
                 // this shop will be checked again next time
                 failed++;
+                shouldWait = true; // it may have failed after asking Riot
                 console.error("There was an error while trying to fetch and send alerts for user " + discordTag(id), e);
             }
         }
@@ -244,7 +245,7 @@ const checkAccount = async (id, puuid, {alerts, dailyShop}) => {
         offers = {success: false};
     }
     // until a rate limit ends, nothing is sent to Riot
-    const usedRiot = hadSession && !offers.cached && typeof offers.rateLimit !== "number";
+    let usedRiot = hadSession && !offers.cached && typeof offers.rateLimit !== "number";
 
     // if an account was deleted in the meantime, this may be the shop of another one
     const current = findAccount(id, puuid);
@@ -290,6 +291,7 @@ const checkAccount = async (id, puuid, {alerts, dailyShop}) => {
 
     // after saving the above, so that a problem here doesn't stop the alerts or repeat them
     if(dailyShop) {
+        usedRiot = true; // it also asks for the skins they have
         let result = null;
         while(dailyShop && (result = await sendDailyShop(id, offers, dailyShop, user)) === null) {
             dailyShop = getUser(id)?.puuid === puuid && getSetting(id, "dailyShop");

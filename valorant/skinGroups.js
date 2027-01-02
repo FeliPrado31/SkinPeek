@@ -9,7 +9,7 @@ import {DEFAULT_VALORANT_LANG, l, s, valorantLanguage} from "../misc/languages.j
  *     type: "weapon" or "theme"
  *     names, icon
  *     skins: a Set with the uuids of its skins
- *     sold: how many of them can be in a shop
+ *     sold: a Set with the ones that can be in a shop
  * }
  */
 const GROUP = /^(weapon|theme):/;
@@ -25,18 +25,18 @@ const getGroups = async () => {
 
     const groups = new Map(), byUuid = new Map();
     const addSkin = async (key, uuid, item, skin) => {
-        if(!groups.has(key)) groups.set(key, {uuid, type: uuid.split(":")[0], names: item.names, icon: null, skins: new Set(), sold: 0});
+        if(!groups.has(key)) groups.set(key, {uuid, type: uuid.split(":")[0], names: item.names, icon: null, skins: new Set(), sold: new Set()});
         const group = groups.get(key);
         byUuid.set(uuid, group);
         group.skins.add(skin.uuid);
         if(await isNeverSold(skin)) return;
-        group.sold++;
+        group.sold.add(skin.uuid);
         group.icon ||= skin.icon;
     }
 
     const isItem = (item) => item && typeof item === "object";
     // several collections are split in parts with the same name. the first uuid is always the same, whatever the order of the list
-    const themes = Object.fromEntries(Object.values(data.themes).filter(isItem).sort((a, b) => a.uuid < b.uuid ? -1 : 1).map(theme => [theme.uuid, theme]));
+    const themes = Object.fromEntries(Object.values(data.themes).filter(theme => isItem(theme) && theme.names?.[DEFAULT_VALORANT_LANG]).sort((a, b) => a.uuid < b.uuid ? -1 : 1).map(theme => [theme.uuid, theme]));
     const skins = Object.values(data.skins).filter(isItem);
     for(const theme of Object.values(themes)) for(const skin of skins) {
         if(skin.themeUuid === theme.uuid) await addSkin(theme.names[DEFAULT_VALORANT_LANG].trim().toLowerCase(), `theme:${theme.uuid}`, theme, skin);
@@ -78,7 +78,7 @@ const SUGGESTED = ["Vandal", "Phantom", "Knife", "Operator", "Sheriff"];
 
 // the groups with words that start with everything that was typed, or some of the weapons if nothing was typed
 export const searchGroups = async (query, interaction, limit) => {
-    const groups = [...new Set((await getGroups())?.values())].filter(group => group.sold);
+    const groups = [...new Set((await getGroups())?.values())].filter(group => group.sold.size);
     const words = simplify(query).split(/\s+/).filter(Boolean);
     if(!words.length) return SUGGESTED.map(weapon => groups.find(group => group.uuid === `weapon:${WeaponTypeUuid[weapon]}`)).filter(Boolean).slice(0, limit);
 

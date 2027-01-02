@@ -83,6 +83,7 @@ These are from the original project. The shop, bundles and night market look dif
 
 - 🔍 See your shop, bundles and night market easily without launching the game
 - 🔔 Set alerts for a skin, a weapon or a whole collection, and get a message when they are in your shop, your Night Market or a featured bundle
+- 🧩 Under each skin of your shop, see if it completes a collection, if you have others for that weapon, and if it can come to the Night Market
 - 🗓️ See your past shops and Night Markets, and when a skin came up (`/history`)
 - 📬 Send your shop automatically every day in a text channel of your choice
 - 🔀 Account switcher to check the shop and set alerts for several accounts (5 per user by default)

@@ -130,12 +130,15 @@ export const getUser = (id, account=null) => {
 
 export const getUserList = () => listUsersInStore();
 
+// only whether it has expired, Riot may still reject it
+export const hasValidToken = (user) => Boolean(user?.auth?.rso) && tokenExpiry(user.auth.rso) - Date.now() > 10_000;
+
 export const authUser = async (id, account=null) => {
     // doesn't check if token is valid, only checks it hasn't expired
     const user = getUser(id, account);
     if(!user || !user.auth || !user.auth.rso && !user.auth.cookies) return {success: false};
 
-    if(user.auth.rso && tokenExpiry(user.auth.rso) - Date.now() > 10_000) return {success: true};
+    if(hasValidToken(user)) return {success: true};
 
     return await refreshToken(id, account);
 }
