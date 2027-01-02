@@ -62,8 +62,8 @@ import {
     tellUndelivered,
     testAlerts
 } from "./alerts.js";
-import { deleteHistoryConfirmation, renderHistory } from "./history.js";
-import { clearShopHistory } from "../misc/shopHistory.js";
+import { deleteHistoryConfirmation, historyAccountName, renderHistory } from "./history.js";
+import { clearShopHistory, deleteOldShops } from "../misc/shopHistory.js";
 import { RadEmoji, VPEmoji, KCEmoji } from "./emoji.js";
 import { editButton, loadingButton, matchLayout, mediaMessage, replyWithComponents } from "./components.js";
 import { queueCookiesLogin, startAuthQueue, } from "../valorant/authQueue.js";
@@ -214,6 +214,8 @@ export const scheduleTasks = () => {
     // stats only keep the ids of the accounts for a day
     loadStats();
     schedule("refreshSkins", () => loadStats(), { timezone: "GMT" });
+
+    schedule("refreshSkins", () => deleteOldShops(), { timezone: "GMT" });
 
     // check alerts every day at 00:00:10 GMT
     schedule("refreshSkins", () => checkAlerts(), { timezone: "GMT" });
@@ -1515,7 +1517,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
 
                 clearShopHistory(account.puuid);
                 console.log(`${interaction.user.tag} deleted their past shops`);
-                await interaction.update({ embeds: [basicEmbed(s(interaction).info.HISTORY_DELETED.f({ u: account.username }, interaction))], components: [] });
+                await interaction.update({ embeds: [basicEmbed(s(interaction).info.HISTORY_DELETED.f({ u: historyAccountName(interaction, account) }))], components: [] });
             } else if (interaction.customId.startsWith("changestatspage")) {
                 const [, id, pageIndex] = interaction.customId.split('/');
 

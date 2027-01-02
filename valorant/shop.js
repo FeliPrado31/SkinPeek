@@ -14,7 +14,7 @@ import {
 import { writeFileAtomic } from "../misc/files.js";
 import { addBundleData, addPrices, getSkin, getSkinFromSkinUuid } from "./cache.js";
 import { addStore } from "../misc/stats.js";
-import { saveToShopHistory } from "../misc/shopHistory.js";
+import { saveToShopHistory, skipShopHistory } from "../misc/shopHistory.js";
 import { getSetting } from "../misc/settings.js";
 import config from "../misc/config.js";
 import { findTargetAccountIndex, updateAccount } from "./accountSwitcher.js";
@@ -297,6 +297,7 @@ const addShopCache = (puuid, shopJson, saveHistory) => {
     if (shopCache.night_market) nightMarketEnd = shopCache.night_market.expires;
 
     try {
+        if (!saveHistory) skipShopHistory(puuid);
         const saved = saveHistory && saveToShopHistory(puuid, shopCache.offers.offers, shopCache.offers.expires, shopCache.night_market);
         if (saved) console.log(`Added a shop to the history of user ${discordTag(puuid)}`);
     } catch (e) {

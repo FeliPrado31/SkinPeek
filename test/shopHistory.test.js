@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import "../discord/bot.js"; // first, because of the circular imports
 import config from "../misc/config.js";
-import {addCachedShopsToHistory, clearShopHistory, getShopHistory, saveToShopHistory} from "../misc/shopHistory.js";
+import {addCachedShopsToHistory, clearShopHistory, deleteOldShops, getShopHistory, saveToShopHistory, skipShopHistory} from "../misc/shopHistory.js";
 import {deleteUser, deleteWholeUser, logoutUser, readUserJson, saveUserJson} from "../valorant/accountSwitcher.js";
 
 const root = process.cwd(), initialConfig = {...config};
@@ -98,4 +98,46 @@ test("what someone deletes doesn't come back, and a shop isn't added if they tur
     saveUserJson("1", {...readUserJson("1"), settings: {saveShopHistory: true}});
     addCachedShopsToHistory();
     assert.deepEqual([getShopHistory("one"), getShopHistory("two")], [empty, {days: {"2027-01-10": ["a"]}, nightMarkets: {}}]);
+});
+
+test("a user file that can't be read doesn't stop the bot or the other users", (t) => {
+    t.mock.method(console, "log", () => {});
+    const error = t.mock.method(console, "error", () => {});
+    fs.mkdirSync("data/shopCache", {recursive: true});
+    fs.writeFileSync("data/shopCache/one.json", JSON.stringify({offers: {offers: ["a"], expires: at("2027-01-11T00:00:00Z")}}));
+    fs.mkdirSync("data/users/0.json"); // reading it fails
+    addCachedShopsToHistory();
+    assert.deepEqual(getShopHistory("one").days, {"2027-01-10": ["a"]});
+    assert.equal(error.mock.callCount(), 1);
+});
+
+test("old shops aren't shown and are deleted, also if no new ones are saved", () => {
+    const days = {"2026-01-09": ["old"], "2026-01-10": ["a"]}, nightMarkets = {"2026-01-01": []};
+    fs.mkdirSync("data/shopHistory", {recursive: true});
+    const write = (puuid, history) => fs.writeFileSync(`data/shopHistory/${puuid}.json`, JSON.stringify({version: 1, ...history}));
+    write("one", {days, nightMarkets});
+    write("two", {days: {"2027-01-09": ["b"]}, nightMarkets: {}});
+    for(const date of ["2025-12-01", "2026-12-01"]) fs.writeFileSync(`data/shopHistory/one.json.corrupt-${Date.parse(date)}`, "{");
+    assert.deepEqual(getShopHistory("one"), {days: {"2026-01-10": ["a"]}, nightMarkets: {}});
+
+    config.shopHistoryDays = 0;
+    deleteOldShops();
+    assert.match(fs.readFileSync("data/shopHistory/one.json", "utf-8"), /old/);
+    config.shopHistoryDays = 365;
+    deleteOldShops();
+    assert.deepEqual(JSON.parse(fs.readFileSync("data/shopHistory/one.json", "utf-8")), {version: 1, days: {"2026-01-10": ["a"]}, nightMarkets: {}});
+    assert.deepEqual(getShopHistory("two").days, {"2027-01-09": ["b"]});
+    assert.deepEqual(fs.readdirSync("data/shopHistory"), ["one.json", `one.json.corrupt-${Date.parse("2026-12-01")}`, "two.json"]);
+});
+
+test("a shop seen while saving was off isn't added after turning it on", () => {
+    fs.mkdirSync("data/shopCache", {recursive: true});
+    fs.writeFileSync("data/shopCache/one.json", JSON.stringify({offers: {offers: ["a"], expires: at("2027-01-11T00:00:00Z")}}));
+    skipShopHistory("one");
+    addCachedShopsToHistory();
+    assert.deepEqual(getShopHistory("one"), empty);
+
+    saveToShopHistory("one", ["b"], at("2027-01-12T00:00:00Z"));
+    skipShopHistory("one"); // what there was is kept
+    assert.deepEqual(getShopHistory("one").days, {"2027-01-11": ["b"]});
 });

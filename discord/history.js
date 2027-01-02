@@ -7,12 +7,13 @@ import {s} from "../misc/languages.js";
 import {getSetting} from "../misc/settings.js";
 import {getShopHistory} from "../misc/shopHistory.js";
 import {skinNameAndEmoji, unknownItem} from "../misc/util.js";
-import {accountKey} from "../valorant/accountSwitcher.js";
+import {accountKey, readUserJson} from "../valorant/accountSwitcher.js";
 import {getUser} from "../valorant/auth.js";
 import {getSkin} from "../valorant/cache.js";
 
 const SHOPS_PER_PAGE = 5;
 const MAX_FOUND = 20;
+const MAX_QUERY = 100; // what is shown of it. someone can type thousands of characters
 
 // the middle of the day, so that Discord shows the same date almost everywhere
 const timestampOf = (day) => Date.parse(`${day}T12:00:00Z`) / 1000;
@@ -32,13 +33,14 @@ export const renderHistory = async (interaction, page = 0, query = null, matches
     if(!(config.shopHistoryDays > 0)) return {embeds: [basicEmbed(info.HISTORY_DISABLED)], components: []};
 
     const embeds = [], buttons = [];
-    if(!getSetting(id, "saveShopHistory")) embeds.push(basicEmbed(info.HISTORY_OFF));
-    else if(!user.auth) {
-        embeds.push(basicEmbed(`${info.SIGNED_OUT}\n${info.HISTORY_PAUSED}`));
+    const shops = allShops(user.puuid), components = [], isSaving = getSetting(id, "saveShopHistory");
+    if(!user.auth) {
+        embeds.push(basicEmbed([info.SIGNED_OUT, isSaving && shops.length && info.HISTORY_PAUSED].filter(Boolean).join("\n")));
         buttons.push(signInButton(id));
     }
+    if(!isSaving) embeds.push(basicEmbed(info.HISTORY_OFF));
 
-    const shops = allShops(user.puuid), components = [];
+    if(query?.length > MAX_QUERY) query = query.slice(0, MAX_QUERY) + "...";
     const emoji = await VPEmoji(interaction);
     const skinLine = async ({uuid, nmPrice, realPrice, percent}) => {
         const skin = await getSkin(uuid) || unknownItem(interaction, uuid);
@@ -47,7 +49,7 @@ export const renderHistory = async (interaction, page = 0, query = null, matches
     }
     const dateOf = ({day, market}) => market ? info.HISTORY_NMARKET.f({t: timestampOf(day)}) : `<t:${timestampOf(day)}:D>`;
 
-    if(!shops.length) embeds.push(basicEmbed(info.HISTORY_EMPTY));
+    if(!shops.length) embeds.push(basicEmbed([info.HISTORY_EMPTY, isSaving && user.auth && info.HISTORY_EMPTY_NEXT].filter(Boolean).join("\n")));
     else if(query !== null) {
         const found = shops.flatMap(shop => shop.skins.filter(({uuid}) => matches.includes(uuid)).map(skin => ({shop, skin})));
         const lines = [];
@@ -75,11 +77,19 @@ export const renderHistory = async (interaction, page = 0, query = null, matches
     return {embeds, components};
 }
 
-export const deleteHistoryConfirmation = (interaction, {puuid, username}) => {
+// like in the buttons to switch accounts, so that someone who hides their names still knows which one it is
+export const historyAccountName = (interaction, {puuid, username}) => {
     const {info} = s(interaction), id = interaction.user.id;
+    if(!getSetting(id, "hideIgn")) return username;
+    return info.SWITCH_ACCOUNT_BUTTON.f({n: readUserJson(id).accounts.findIndex(account => account.puuid === puuid) + 1});
+}
+
+export const deleteHistoryConfirmation = (interaction, account) => {
+    const {info} = s(interaction), id = interaction.user.id;
+    const text = [info.HISTORY_DELETE_CONFIRM.f({u: historyAccountName(interaction, account)}), getSetting(id, "saveShopHistory") && info.HISTORY_DELETE_KEEPS, info.HISTORY_DELETE_IGNORE];
     return {
-        embeds: [basicEmbed(info.HISTORY_DELETE_CONFIRM.f({u: username}, interaction))],
+        embeds: [basicEmbed(text.filter(Boolean).join("\n"))],
         components: [new ActionRowBuilder().addComponents(new ButtonBuilder()
-            .setCustomId(`deletehistory/yes/${accountKey(id, puuid)}`).setStyle(ButtonStyle.Danger).setLabel(info.HISTORY_DELETE_BUTTON))]
+            .setCustomId(`deletehistory/yes/${accountKey(id, account.puuid)}`).setStyle(ButtonStyle.Danger).setLabel(info.HISTORY_DELETE_BUTTON))]
     };
 }

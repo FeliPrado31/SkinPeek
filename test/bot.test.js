@@ -353,10 +353,11 @@ test("/history shows the saved shops, finds a skin, and can be deleted", async (
     const file = path.join(folder, "data", "shopHistory", "puuid.json");
     const original = fs.readFileSync(file, "utf-8"), user = {id: ids.user, username: "tester", discriminator: "0"};
     const uuid = n => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
-    const days = Object.fromEntries([1, 2, 3, 4, 5, 6].map(day => [`2027-01-0${day}`, [uuid(day), uuid(7)]]));
-    fs.writeFileSync(file, JSON.stringify({version: 1, days, nightMarkets: {"2027-01-05": [{uuid: uuid(8), realPrice: 1775, nmPrice: 1000, percent: 43}]}}));
+    const dayOf = n => new Date(Date.now() - (10 - n) * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+    const days = Object.fromEntries([1, 2, 3, 4, 5, 6].map(day => [dayOf(day), [uuid(day), uuid(7)]]));
+    fs.writeFileSync(file, JSON.stringify({version: 1, days, nightMarkets: {[dayOf(5)]: [{uuid: uuid(8), realPrice: 1775, nmPrice: 1000, percent: 43}]}}));
     const source = message => ({...message, interaction_metadata: {id: "1", type: 2, user, authorizing_integration_owners: {}}});
-    const noon = day => Date.parse(`2027-01-0${day}T12:00:00Z`) / 1000;
+    const noon = day => Date.parse(`${dayOf(day)}T12:00:00Z`) / 1000;
 
     const {message} = await discord.command("history");
     assert.ok(message.flags & MessageFlags.Ephemeral);
@@ -371,14 +372,40 @@ test("/history shows the saved shops, finds a skin, and can be deleted", async (
     assert.equal((await search("Skin 3")).description.match(/<t:/g).length, 1);
     assert.equal((await search("Oni")).description.match(/<t:/g).length, 7); // both skins
     assert.match((await search("Portal")).description, /no está en ninguna/);
+    assert.match((await search("zz".repeat(2500))).description, /^\*\*z{100}\.\.\.\*\* no está/); // more than what fits in an embed
 
     const {message: question} = await discord.click(source(message), buttonId(message, "deletehistory/ask/"), i => i.message);
-    assert.match(question.embeds[0].description, /No se puede deshacer/);
+    assert.match(question.embeds[0].description, /No se puede deshacer[^]*Seguiré guardando/);
     assert.equal(JSON.parse(fs.readFileSync(file, "utf-8")).version, 1);
     assert.equal(Object.keys(JSON.parse(fs.readFileSync(file, "utf-8")).days).length, 6); // it asks first
     await discord.click(source(question), buttonId(question, "deletehistory/yes/"), i => i.message);
     assert.deepEqual(JSON.parse(fs.readFileSync(file, "utf-8")).days, {});
-    assert.match((await discord.command("history")).message.embeds.at(-1).description, /Todavía no he guardado/);
+    assert.match((await discord.command("history")).message.embeds.at(-1).description, /Todavía no he guardado[^]*La próxima/);
+
+    // what each situation says
+    const saved = readUser();
+    const withSettings = (settings, change = {}) => writeFileAtomic(userFile(), JSON.stringify({...saved, settings: {...saved.settings, ...settings}, accounts: [{...saved.accounts[0], ...change}]}));
+    const texts = async () => (await discord.command("history")).message.embeds.map(({description}) => description);
+    withSettings({saveShopHistory: false}, {auth: null});
+    const off = await texts();
+    assert.match(off[0], /Se cerró tu sesión/);
+    assert.match(off[1], /No estoy guardando/);
+    assert.match(off[2], /Todavía no he guardado/);
+    assert.doesNotMatch(off.join(), /La próxima|Las de antes/);
+
+    withSettings({saveShopHistory: false, hideIgn: true});
+    const {message: hidden} = await discord.click(source(message), buttonId(message, "deletehistory/ask/"), i => i.message);
+    assert.match(hidden.embeds[0].description, /de Cuenta 1\./);
+    assert.doesNotMatch(hidden.embeds[0].description, /Seguiré guardando|Test#EUW/);
+
+    // a message from before /forget
+    const hiddenFile = userFile() + ".away";
+    fs.renameSync(userFile(), hiddenFile);
+    const {message: gone} = await discord.click(source(message), buttonId(next, `changehistorypage/${ids.user}/`), i => i.message);
+    fs.renameSync(hiddenFile, userFile());
+    assert.match(gone.embeds[0].description, /no has iniciado sesión|\/cookies|\/login/i);
+
+    writeFileAtomic(userFile(), JSON.stringify(saved));
     fs.writeFileSync(file, original);
 });
 
