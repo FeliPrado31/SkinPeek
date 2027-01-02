@@ -56,9 +56,9 @@ export const getShop = async (id, account = null, retry = true) => {
         return { success: false, temporary: true };
     }
 
-    // shop stats tracking
+    // shop stats tracking. with few people, the stats could tell what was in the shop of someone who hides it
     try {
-        if (findTargetAccountIndex(id, puuid)) addStore(user.puuid, json.SkinsPanelLayout.SingleItemOffers);
+        if (findTargetAccountIndex(id, puuid) && getSetting(id, "othersCanViewShop")) addStore(user.puuid, json.SkinsPanelLayout.SingleItemOffers);
     } catch (e) {
         console.error("Error adding shop stats!");
         console.error(e);

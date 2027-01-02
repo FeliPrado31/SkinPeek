@@ -33,7 +33,7 @@ import {
     alertsPageEmbed,
     MAX_FOUND,
     statsForSkinEmbed,
-    allStatsEmbed,
+    statsWithoutSkin,
     accountsListEmbed,
     switchAccountButtons,
     skinCollectionPageEmbed,
@@ -63,13 +63,14 @@ import {
     testAlerts
 } from "./alerts.js";
 import { deleteHistoryConfirmation, historyAccountName, isTooSoon, renderHistory, skinsInHistory } from "./history.js";
+import { renderRanking } from "./ranking.js";
 import { clearShopHistory, deleteOldShops } from "../misc/shopHistory.js";
 import { RadEmoji, VPEmoji, KCEmoji } from "./emoji.js";
 import { editButton, loadingButton, matchLayout, mediaMessage, replyWithComponents } from "./components.js";
 import { queueCookiesLogin, startAuthQueue, } from "../valorant/authQueue.js";
 import { waitForAuthQueueResponse } from "./authManager.js";
 import { renderBattlepassProgress } from "../valorant/battlepass.js";
-import { getOverallStats, getStatsFor, loadStats } from "../misc/stats.js";
+import { getStatsFor, loadStats } from "../misc/stats.js";
 import {
     answer,
     canSendMessages,
@@ -406,6 +407,9 @@ const commands = [
             required: false,
             autocomplete: true
         }]
+    },
+    {
+        name: "ranking"
     },
     {
         name: "account",
@@ -1127,6 +1131,12 @@ client.on(Events.InteractionCreate, async (interaction) => {
 
                     break;
                 }
+                case "ranking": {
+                    await defer(interaction);
+                    await answer(interaction, await renderRanking(interaction));
+
+                    break;
+                }
                 case "stats": {
                     await defer(interaction);
 
@@ -1166,7 +1176,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
                         }
 
                     } else {
-                        await answer(interaction, await allStatsEmbed(interaction, getOverallStats()));
+                        await answer(interaction, config.trackStoreStats ? statsWithoutSkin(interaction) : { embeds: [basicEmbed(s(interaction).error.STATS_DISABLED)] });
                     }
 
                     break;
@@ -1521,15 +1531,15 @@ client.on(Events.InteractionCreate, async (interaction) => {
                 clearShopHistory(account.puuid);
                 console.log(`${interaction.user.tag} deleted their past shops`);
                 await interaction.update({ embeds: [basicEmbed(s(interaction).info.HISTORY_DELETED.f({ u: historyAccountName(interaction, account) }))], components: [] });
-            } else if (interaction.customId.startsWith("changestatspage")) {
-                const [, id, pageIndex] = interaction.customId.split('/');
+            } else if (interaction.customId.startsWith("changestatspage")) { // in messages from before, when /stats had a list
+                const [, id] = interaction.customId.split('/');
 
                 if (id !== interaction.user.id) return await interaction.reply({
                     embeds: [basicEmbed(s(interaction).error.NOT_UR_MESSAGE_STATS)],
                     flags: MessageFlags.Ephemeral
                 });
 
-                await interaction.update(await allStatsEmbed(interaction, await getOverallStats(), parseInt(pageIndex)));
+                await interaction.update(statsWithoutSkin(interaction));
             } else if (interaction.customId.startsWith("clpage/")) {
                 const [, id, page] = interaction.customId.split('/');
                 await updateCollection(interaction, id, Number(page));
@@ -1665,7 +1675,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
                         break;
                     case "changealertspage": await updateAlertsPage(interaction, pageIndex - 1); break;
                     case "changehistorypage": await updateHistoryPage(interaction, pageIndex - 1); break;
-                    case "changestatspage": await interaction.update(await allStatsEmbed(interaction, await getOverallStats(), parseInt(pageIndex-1)));break;
+                    case "changestatspage": await interaction.update(statsWithoutSkin(interaction)); break;
                 }
             }
         } catch (e) {

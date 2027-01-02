@@ -16,7 +16,7 @@ SkinPeek isn't affiliated with Discord or Riot Games.
 | Your settings, including your language | To answer the way you chose |
 | Your latest shop | To avoid asking Riot again on the same day |
 | The skins and night markets in your shops of the last 365 days, by default | To show you your past shops later, because Riot only gives the current one. You can turn this off in `/settings`, and so can the person who runs the bot |
-| How many times each skin appeared in shops each day, and the Riot account IDs that were counted that day | For `/stats`, and to count each shop only once, unless the person who runs the bot turned statistics off. The IDs are deleted when the day ends, and the counts after 14 days by default |
+| How many times each skin appeared in shops each day, and the Riot account IDs that were counted that day | For `/stats` and `/ranking`, and to count each shop only once, unless the person who runs the bot turned statistics off. From the moment you stop letting others see your shop in `/settings`, it isn't counted. The counts from before stay, without saying whose they are. The IDs are deleted when the day ends, and the counts after 14 days by default |
 
 The bot never asks for your Riot password.
 

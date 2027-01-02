@@ -5,7 +5,8 @@ import os from "node:os";
 import path from "node:path";
 import "../discord/bot.js"; // first, because of the circular imports
 import config from "../misc/config.js";
-import {addStore, getOverallStats, loadStats} from "../misc/stats.js";
+import {topOf} from "../discord/ranking.js";
+import {addStore, getOverallStats, getRecentStats, loadStats} from "../misc/stats.js";
 import {deleteUser, deleteWholeUser, saveUserJson} from "../valorant/accountSwitcher.js";
 
 const root = process.cwd(), initialConfig = {...config};
@@ -61,4 +62,14 @@ test("an account is deleted even if the stats can't be read", t => {
     deleteWholeUser("1");
     assert.equal(fs.existsSync("data/users/1.json"), false);
     assert.ok(error.mock.callCount());
+});
+
+test("the ranking has the last 7 days, and ties share a place", () => {
+    const day = (items) => ({shopsIncluded: 1, items});
+    write({[key(now)]: day({a: 1, b: 1}), [key(now - 6 * DAY)]: day({b: 1}), [key(now - 7 * DAY)]: day({a: 5})});
+    assert.deepEqual(getRecentStats(7), {shopsIncluded: 2, items: {a: 1, b: 2}});
+
+    const counts = {a: 1, b: 2, "weapon:x": 1};
+    assert.deepEqual(topOf(counts, 2), [{place: 1, uuid: "b", count: 2}, {place: 2, uuid: "a", count: 1}]);
+    assert.deepEqual(topOf(counts).map(({place}) => place), [1, 2, 2]);
 });

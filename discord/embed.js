@@ -16,12 +16,11 @@ import {
     itemTypes,
     removeAlertActionRow,
     removeAlertButton,
-    fetchChannel, isDefaultSkin, WeaponTypeUuid, unknownItem
+    fetchChannel, isDefaultSkin, nextShopChange, WeaponTypeUuid, unknownItem
 } from "../misc/util.js";
 import config, {defaultConfig} from "../misc/config.js";
 import {DEFAULT_VALORANT_LANG, valorantLanguage, l, s, hideUsername} from "../misc/languages.js";
 import {ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder, MessageFlags, StringSelectMenuBuilder, StringSelectMenuOptionBuilder} from "discord.js";
-import {getStatsFor} from "../misc/stats.js";
 import {getUser} from "../valorant/auth.js";
 import {accountKey, readUserJson, removeDupeAccounts, updateAccount} from "../valorant/accountSwitcher.js";
 import {getSetting, humanifyValue, settingIsVisible, settingName} from "../misc/settings.js";
@@ -1244,40 +1243,15 @@ export const alertsPageEmbed = async (interaction, alerts, pageIndex, emojiStrin
     }
 }
 
-export const allStatsEmbed = async (interaction, stats, pageIndex=0) => {
-    if(!config.trackStoreStats) return {embeds: [basicEmbed(s(interaction).error.STATS_DISABLED)]};
-
-    const skinCount = Object.keys(stats.items).length;
-    if(skinCount === 0) return {embeds: [basicEmbed(s(interaction).error.EMPTY_STATS)]};
-
-    const maxPages = Math.ceil(skinCount / config.statsPerPage);
-
-    if(pageIndex < 0) pageIndex = maxPages - 1;
-    if(pageIndex >= maxPages) pageIndex = 0;
-
-    const skinsToDisplay = Object.keys(stats.items).slice(pageIndex * config.statsPerPage, pageIndex * config.statsPerPage + config.statsPerPage);
-    const embeds = [basicEmbed(s(interaction).info.STATS_HEADER.f({c: stats.shopsIncluded, p: pageIndex + 1, t: maxPages}))];
-    for(const uuid of skinsToDisplay) {
-        const skin = await getSkin(uuid) || unknownItem(interaction, uuid);
-        const statsForSkin = getStatsFor(uuid);
-        embeds.push(await statsForSkinEmbed(skin, statsForSkin, interaction));
-    }
-
-    return {
-        embeds: embeds,
-        components: [pageButtons("changestatspage", interaction.user.id, pageIndex, maxPages)]
-    }
-}
+// /stats is only for one skin. the list of all of them is /ranking
+export const statsWithoutSkin = (interaction) => ({embeds: [basicEmbed(s(interaction).info.STATS_NO_SKIN)], components: []});
 
 export const statsForSkinEmbed = async (skin, stats, interaction) => {
     let description;
     if(!config.trackStoreStats) description = s(interaction).error.STATS_DISABLED;
+    else if(!stats.shopsIncluded) description = `${s(interaction).error.EMPTY_STATS.f({t: nextShopChange()})}\n-# ${s(interaction).info.STATS_HIDDEN}`;
     else if(stats.count === 0) description = s(interaction).error.NO_STATS_FOR_SKIN.f({d: config.statsExpirationDays || '∞'});
-    else {
-        const percentage = Math.round(stats.count / stats.shopsIncluded * 100 * 100) / 100;
-        const crownEmoji = stats.rank[0] === 1 || stats.rank[0] === stats.rank[1] ? ':crown: ' : '';
-        description = s(interaction).info.STATS_DESCRIPTION.f({c: crownEmoji, r: stats.rank[0], t: stats.rank[1], p: percentage});
-    }
+    else description = s(interaction).info.STATS_DESCRIPTION.f({n: stats.count, t: stats.shopsIncluded, d: config.statsExpirationDays || '∞'});
 
     return {
         title: await skinNameAndEmoji(skin, interaction.channel, interaction),
