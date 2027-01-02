@@ -1,4 +1,5 @@
 import {forgetInStats} from "../misc/stats.js";
+import {deleteShopHistory} from "../misc/shopHistory.js";
 import {createHash} from "crypto";
 import fs from "fs";
 import config from "../misc/config.js";
@@ -142,7 +143,14 @@ export const logoutUser = (id, accountNumber) => {
 }
 
 // a problem here doesn't stop the account from being deleted
-const removeFromStats = (puuids) => {
+const removeFromShops = (puuids) => {
+    for(const puuid of puuids) {
+        try {
+            deleteShopHistory(puuid);
+        } catch(e) {
+            console.error("Could not delete the past shops of an account!", e);
+        }
+    }
     try {
         forgetInStats(puuids);
     } catch(e) {
@@ -169,7 +177,7 @@ export const deleteUser = (id, accountNumber) => {
     }
 
     fs.rmSync(`data/shopCache/${userToDelete.puuid}.json`, {force: true});
-    removeFromStats([userToDelete.puuid]);
+    removeFromShops([userToDelete.puuid]);
 
     return userToDelete.username;
 }
@@ -184,7 +192,7 @@ export const deleteWholeUser = (id) => {
                 fs.unlinkSync(`data/shopCache/${puuid}.json`);
             } catch(e) {}
         }
-        removeFromStats(puuids);
+        removeFromShops(puuids);
     }
 
     deletions.set(id, ++deletionCount);

@@ -15,6 +15,7 @@ SkinPeek isn't affiliated with Discord or Riot Games.
 | When you signed in, when your shop was last checked, when you were last told about a problem, and which alert could not be delivered | To check the shops it missed, to not repeat the same message, and to tell you about that alert later |
 | Your settings, including your language | To answer the way you chose |
 | Your latest shop | To avoid asking Riot again on the same day |
+| The skins and night markets in your shops of the last 365 days, by default | To show you your past shops later, because Riot only gives the current one. The person who runs the bot can turn this off |
 | How many times each skin appeared in shops each day, and the Riot account IDs that were counted that day | For `/stats`, and to count each shop only once, unless the person who runs the bot turned statistics off. The IDs are deleted when the day ends, and the counts after 14 days by default |
 
 The bot never asks for your Riot password.
@@ -25,7 +26,7 @@ The bot also writes logs with the names of the people who use it and the command
 
 - **Riot Games** receives your session, to return your shop, balance, collection and other game data.
 - **Discord** receives the answers the bot sends. Answers in a channel can be seen by the people in it.
-- **The hosting company**, if the bot runs on a rented server, stores the data and its backups. Your account, session, alerts and settings are encrypted in the database and in its backups. Your latest shop and the statistics are stored without encryption, with your Riot account ID.
+- **The hosting company**, if the bot runs on a rented server, stores the data and its backups. Your account, session, alerts and settings are encrypted in the database and in its backups. Your latest and past shops and the statistics are stored without encryption, with your Riot account ID.
 - **HenrikDev** (an unofficial Valorant API) receives your Riot account ID and region if you or someone you allow uses `/profile`.
 
 Your data isn't sold, used for advertising or used to train AI models.
@@ -37,7 +38,7 @@ By default, other people in your server can use the bot to see your shop, collec
 ## How to delete it
 
 - `/logout` deletes your Riot session, and keeps your account, alerts and settings.
-- `/forget` deletes your account, session, alerts, settings and saved shop, and your Riot account ID from the statistics. What stays there are counts, which don't say whose shop it was.
+- `/forget` deletes your account, session, alerts, settings and saved shops, and your Riot account ID from the statistics. What stays there are counts, which don't say whose shop it was.
 - Backups keep deleted data. The encrypted ones of a database keep it until newer ones replace them. Without a database, the person who runs the bot can make copies on their computer. Those aren't encrypted, and keep it until that person deletes them.
 - Logs aren't deleted by `/forget`. To ask for that, contact us as explained below.
 

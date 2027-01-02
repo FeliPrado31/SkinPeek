@@ -10,6 +10,7 @@ import { Readable, Writable } from "node:stream";
 import { client, withWords } from "../discord/bot.js";
 import config from "../misc/config.js";
 import { s } from "../misc/languages.js";
+import { getShopHistory } from "../misc/shopHistory.js";
 import { isRateLimited } from "../misc/rateLimit.js";
 import { fetchRiotVersionData } from "../misc/util.js";
 import { renderAccessoryOffers, skinChosenEmbed } from "../discord/embed.js";
@@ -236,6 +237,16 @@ test("the Night Market is remembered after a restart, until it ends", async t =>
     const later = Date.now() + 200_000;
     t.mock.method(Date, "now", () => later);
     assert.equal(isThereANM(), false);
+});
+
+test("a shop is added to the history", async () => {
+    registerUser();
+    await fetchRiotVersionData();
+    config.shopHistoryDays = 365;
+    responses[storefront] = { body: { SkinsPanelLayout: { SingleItemOffers: ["skin"], SingleItemOffersRemainingDurationInSeconds: 100 } } };
+    assert.ok((await getShop("1")).success);
+    config.shopHistoryDays = 0;
+    assert.deepEqual(Object.values(getShopHistory("player").days), [["skin"]]);
 });
 
 test("daily prices survive missing storefront prices, a failed refresh and a cache reload", async t => {
