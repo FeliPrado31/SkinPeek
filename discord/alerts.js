@@ -12,7 +12,7 @@ import {
 import {authUser, getUser, getUserList} from "../valorant/auth.js";
 import {getOffers} from "../valorant/shop.js";
 import {getSkin} from "../valorant/cache.js";
-import {areSkinsKnown, getAlertItem, getSkinGroup, groupName, isGroup} from "../valorant/skinGroups.js";
+import {areSkinsKnown, getAlertItem, getSkinGroup, groupShortName, isGroup} from "../valorant/skinGroups.js";
 import {alertsPageEmbed, authFailureMessage, basicEmbed, image, priceDescription, renderOffers, saleText, switchAccountButtons, VAL_COLOR_1, skinEmbed} from "./embed.js";
 import {client} from "./bot.js";
 import config from "../misc/config.js";
@@ -36,7 +36,7 @@ import {ActionRowBuilder, ButtonBuilder, ButtonStyle, DiscordAPIError, MessageFl
  *     type: where it is: "shop", "nightMarket" or "bundle"
  *     expires: until when, in seconds
  *     price, oldPrice, percent: not in the shop, where the price of the skin is used
- *     bundle: uuid of the bundle
+ *     bundle, isFreeWithBundle: uuid of the bundle, and whether the skin costs nothing for those who buy all of it
  * }
  */
 
@@ -45,7 +45,7 @@ const allOnSale = ({offers, expires, nightMarket, bundles}) => [
     ...offers.map(uuid => ({uuid, type: "shop", expires})),
     ...(nightMarket?.offers || []).map(({uuid, nmPrice, realPrice, percent}) =>
         ({uuid, type: "nightMarket", expires: nightMarket.expires, price: nmPrice, oldPrice: realPrice, percent})),
-    ...(bundles || []).flatMap(bundle => (bundle.skins || []).map(({uuid, price}) => ({uuid, type: "bundle", expires: bundle.expires, price, bundle: bundle.uuid})))
+    ...(bundles || []).flatMap(bundle => (bundle.skins || []).map(({uuid, price, isFreeWithBundle}) => ({uuid, type: "bundle", expires: bundle.expires, price, isFreeWithBundle, bundle: bundle.uuid})))
 ].filter(({expires}) => expires > Date.now() / 1000);
 
 // whether these alerts can find everything they are for. a new skin may not be in the lists yet, so nobody knows if it's in a group
@@ -514,7 +514,7 @@ const alertMessage = async (id, valorantUser, alertsArray, expires, alertsLength
         const skin = await getSkin(alert.uuid) || unknownItem(id, alert.uuid);
         console.log(`User ${valorantUser.username} has the skin ${l(skin.names)} in their ${alert.type}!`); //only we see it, no need to see the skin name in another language
         const group = isGroup(alert.alert) && await getAlertItem(alert.alert);
-        let label = group ? groupName(group, id) : l(skin.names, id);
+        let label = s(valorantUser).info.REMOVE_ALERT_OF_BUTTON.f({s: group ? groupShortName(group, id) : l(skin.names, id)});
         if(inShop && alertsLength === 1) {
             const text = s(valorantUser).info.ALERT_HAPPENED.f({u: valorantUser.username, s: await skinNameAndEmoji(skin, channel, valorantUser), t: expires}, id);
             message.embeds.push({
@@ -535,8 +535,7 @@ const alertMessage = async (id, valorantUser, alertsArray, expires, alertsLength
     return message;
 }
 
-const signInRow = (id) => new ActionRowBuilder().addComponents(
-    new ButtonBuilder().setCustomId(`signin/${id}`).setStyle(ButtonStyle.Primary).setLabel(s(id).info.SIGN_IN_BUTTON).setEmoji("🔑"));
+export const signInButton = (id) => new ButtonBuilder().setCustomId(`signin/${id}`).setStyle(ButtonStyle.Primary).setLabel(s(id).info.SIGN_IN_BUTTON).setEmoji("🔑");
 
 // what someone sees when their alerts don't work because they're signed out
 export const signedOutMessage = (id, user) => {
@@ -544,7 +543,7 @@ export const signedOutMessage = (id, user) => {
     const text = count === 0 ? info.SIGNED_OUT : count === 1 ? info.ALERTS_PAUSED_ONE : info.ALERTS_PAUSED.f({n: count});
     return {
         embeds: [basicEmbed(text + accountLine(user))],
-        components: [signInRow(id)]
+        components: [new ActionRowBuilder().addComponents(signInButton(id))]
     }
 }
 

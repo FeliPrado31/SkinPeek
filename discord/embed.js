@@ -66,13 +66,13 @@ export const authFailureMessage = (interactionOrId, authResponse, message="AUTH_
 }
 
 // where a skin is on sale and its price (see the format in alerts.js)
-export const saleText = async ({uuid, type, expires, price, oldPrice, percent, bundle}, interaction, emoji) => {
+export const saleText = async ({uuid, type, expires, price, oldPrice, percent, bundle, isFreeWithBundle}, interaction, emoji) => {
     const {FOUND_IN_SHOP, FOUND_IN_NMARKET, FOUND_IN_BUNDLE} = s(interaction).info;
     const cost = priceDescription(emoji, price ?? (await getSkin(uuid))?.price);
     const where = type === "shop" ? FOUND_IN_SHOP.f({t: expires})
         : type === "nightMarket" ? FOUND_IN_NMARKET.f({t: expires})
         : FOUND_IN_BUNDLE.f({b: l((await getBundle(bundle) || unknownItem(interaction)).names, interaction), t: expires});
-    return [cost && oldPrice ? `${cost} ~~${oldPrice}~~ (-${percent}%)` : cost, where].filter(Boolean).join("\n");
+    return [cost && oldPrice ? `${cost} ~~${oldPrice}~~ (-${percent}%)` : cost, cost && isFreeWithBundle && s(interaction).info.FREE_WITH_BUNDLE, where].filter(Boolean).join("\n");
 }
 
 export const MAX_FOUND = 10; // what fits in the answer to /alert
@@ -81,7 +81,6 @@ export const MAX_FOUND = 10; // what fits in the answer to /alert
 export const skinChosenEmbed = async (interaction, skin, finds = []) => {
     const channel = interaction.channel || await fetchChannel(interaction.channelId);
     let description = s(interaction).info.ALERT_SET.f({s: await alertItemName(skin, channel, interaction)});
-    if(skin.type) description += s(interaction).info.ALERT_ALL_NOTE;
     if(!skin.type && config.fetchSkinPrices && await isNeverSold(skin)) description += s(interaction).info.ALERT_BP_SKIN;
     else description += s(interaction).info.ALERT_WHERE;
 
@@ -1073,7 +1072,7 @@ export const priceDescription = (VPemojiString, price) => {
     if(price) return `${VPemojiString} ${price}`;
 }
 
-const pageButtons = (pageId, userId, current, max) => {
+export const pageButtons = (pageId, userId, current, max) => {
     const leftButton = new ButtonBuilder().setStyle(ButtonStyle.Secondary).setEmoji("◀").setCustomId(`${pageId}/${userId}/${current - 1}`);
     const rightButton = new ButtonBuilder().setStyle(ButtonStyle.Secondary).setEmoji("▶").setCustomId(`${pageId}/${userId}/${current + 1}`);
     const goToPageButton = new ButtonBuilder().setStyle(ButtonStyle.Secondary).setEmoji("🔍").setCustomId(`gotopage/${pageId}/${userId}/${max}`);

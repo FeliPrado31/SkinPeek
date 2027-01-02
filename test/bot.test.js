@@ -321,7 +321,7 @@ test("/alert can be for a weapon or a collection", async () => {
     await discord.select(asSource(question, "alert"), menu.custom_id, weapon.value);
 
     const {message} = await discord.command("alert", [{name: "skin", type: 3, value: collection.value}]);
-    assert.match(message.embeds[0].description, /Origin MX \(toda la colección\)[^]*cada vez[^]*Una vez al día[^]*Skin 2 MX[^]*En tu tienda diaria/);
+    assert.match(message.embeds[0].description, /Origin MX \(toda la colección\)[^]*Una vez al día[^]*Skin 2 MX[^]*En tu tienda diaria/);
     const {message: repeated} = await discord.command("alert", [{name: "skin", type: 3, value: collection.value}]);
     assert.match(repeated.embeds[0].description, /Ya tienes una alerta para \*\*Origin MX/);
 
@@ -347,6 +347,91 @@ test("what /alert found is told later if its answer doesn't arrive", async () =>
     assert.match(elsewhere.embeds[1].description, /En tu Mercado Nocturno/);
     await waitFor(() => readUser().accounts[0].checks.shopExpires, "the end of the check");
     writeFileAtomic(userFile(), JSON.stringify(original));
+});
+
+test("/history shows the saved shops, finds a skin, and can be deleted", async () => {
+    const file = path.join(folder, "data", "shopHistory", "puuid.json");
+    const original = fs.readFileSync(file, "utf-8"), user = {id: ids.user, username: "tester", discriminator: "0"};
+    const uuid = n => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
+    const dayOf = n => new Date(Date.now() - (10 - n) * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+    const days = Object.fromEntries([1, 2, 3, 4, 5, 6].map(day => [dayOf(day), [uuid(day), uuid(7)]]));
+    fs.writeFileSync(file, JSON.stringify({version: 1, days, nightMarkets: {[dayOf(5)]: [{uuid: uuid(8), realPrice: 1775, nmPrice: 1000, percent: 43}]}}));
+    const source = message => ({...message, interaction_metadata: {id: "1", type: 2, user, authorizing_integration_owners: {}}});
+    const start = day => Date.parse(`${dayOf(day)}T00:00:00Z`) / 1000;
+
+    const {message} = await discord.command("history");
+    assert.ok(message.flags & MessageFlags.Ephemeral);
+    const {description} = message.embeds.at(-1);
+    assert.match(description, new RegExp(`Tiendas diarias guardadas: \\*\\*6\\*\\*. La primera es del <t:${start(1)}:D>[^]*Desde el <t:${start(6)}:f>[^]*hasta el <t:${start(6) - 1}:D>`));
+    assert.ok(message.embeds.at(-1).footer);
+    assert.match(description, /Oni Ghost MX · \S+ 1000 ~~1775~~ \(-43%\)/);
+    assert.doesNotMatch(description, /Skin 2 MX/); // in the next page
+    const {message: next} = await discord.click(source(message), buttonId(message, `changehistorypage/${ids.user}/1`), i => i.message);
+    assert.match(next.embeds.at(-1).description, /Skin 2 MX[^]*Skin 1 MX/);
+
+    const search = async value => (await discord.command("history", [{name: "skin", type: 3, value}])).message.embeds.at(-1);
+    assert.equal((await search("Skin 3")).description.match(/<t:/g).length, 1);
+    assert.equal((await search("Oni")).description.match(/<t:/g).length, 7); // both skins
+    assert.match((await search("Skin 3")).title, /"Skin 3 MX"/); // a suggestion has the name in English
+    const {message: searched} = await discord.command("history", [{name: "skin", type: 3, value: "Portal"}]);
+    assert.equal(buttonId(searched, "deletehistory/"), undefined); // it would look like it only deletes that skin
+
+    const suggest = async value => (await discord.interact(InteractionType.ApplicationCommandAutocomplete, {
+        id: "1", name: "history", type: 1, options: [{name: "skin", type: 3, value, focused: true}]
+    }, {isDone: i => i.choices})).choices.map(({value}) => value);
+    assert.deepEqual(await suggest(""), ["Skin 6", "Oni Vandal", "Oni Ghost", "Skin 5", "Skin 4"]);
+    fs.writeFileSync(file, JSON.stringify({version: 1, days: {[dayOf(10)]: [uuid(6)]}, nightMarkets: {}}));
+    assert.equal((await suggest("skin"))[0], "Skin 6");
+    const today = (await discord.command("history")).message.embeds.at(-1).description;
+    assert.match(today, new RegExp(`En tu tienda ahora, desde el <t:${start(10)}:f>`));
+    fs.writeFileSync(file, JSON.stringify({version: 1, days, nightMarkets: {}}));
+    assert.match((await search("Portal")).description, /no está en ninguna/);
+    assert.match((await search("zz".repeat(2500))).description, /^\*\*z{100}\.\.\.\*\* no está/); // more than what fits in an embed
+
+    const {message: question} = await discord.click(source(message), buttonId(message, "deletehistory/ask/"), i => i.message);
+    assert.match(question.embeds[0].description, /No se puede deshacer[^]*Seguiré guardando/);
+    assert.equal(JSON.parse(fs.readFileSync(file, "utf-8")).version, 1);
+    assert.equal(Object.keys(JSON.parse(fs.readFileSync(file, "utf-8")).days).length, 6); // it asks first
+    const [no, yes] = flatten(question.components).filter(c => c.custom_id); // the safe one is where the other button was
+    assert.deepEqual([no.label, yes.label], ["No, dejarlas", "Sí, borrar para siempre"]);
+    const {message: kept} = await discord.click(source({...question}), no.custom_id, i => i.message);
+    assert.match(kept.embeds[0].description, /No borré nada/);
+    assert.equal(kept.components.length, 0);
+    assert.equal(Object.keys(JSON.parse(fs.readFileSync(file, "utf-8")).days).length, 6);
+    await discord.click(source(question), yes.custom_id, i => i.message);
+    assert.deepEqual(JSON.parse(fs.readFileSync(file, "utf-8")).days, {});
+    assert.match((await discord.command("history")).message.embeds.at(-1).description, /Todavía no he guardado[^]*La próxima/);
+
+    // what each situation says
+    const saved = readUser();
+    const withSettings = (settings, change = {}) => writeFileAtomic(userFile(), JSON.stringify({...saved, settings: {...saved.settings, ...settings}, accounts: [{...saved.accounts[0], ...change}]}));
+    const texts = async () => (await discord.command("history")).message.embeds.map(({description, footer}) => description + (footer?.text || ""));
+    const empty = fs.readFileSync(file, "utf-8");
+    fs.writeFileSync(file, JSON.stringify({version: 1, days, nightMarkets: {}}));
+    withSettings({saveShopHistory: false});
+    assert.doesNotMatch((await texts()).join(), /Guardo tu tienda/);
+    fs.writeFileSync(file, empty);
+    withSettings({saveShopHistory: false}, {auth: null});
+    const off = await texts();
+    assert.match(off[0], /Se cerró tu sesión/);
+    assert.match(off[1], /No estoy guardando/);
+    assert.match(off[2], /Todavía no he guardado/);
+    assert.doesNotMatch(off.join(), /La próxima|Las de antes/);
+
+    withSettings({saveShopHistory: false, hideIgn: true});
+    const {message: hidden} = await discord.click(source(message), buttonId(message, "deletehistory/ask/"), i => i.message);
+    assert.match(hidden.embeds[0].description, /de Cuenta 1\./);
+    assert.doesNotMatch(hidden.embeds[0].description, /Seguiré guardando|Test#EUW/);
+
+    // a message from before /forget
+    const hiddenFile = userFile() + ".away";
+    fs.renameSync(userFile(), hiddenFile);
+    const {message: gone} = await discord.click(source(message), buttonId(next, `changehistorypage/${ids.user}/`), i => i.message);
+    fs.renameSync(hiddenFile, userFile());
+    assert.match(gone.embeds[0].description, /no has iniciado sesión|\/cookies|\/login/i);
+
+    writeFileAtomic(userFile(), JSON.stringify(saved));
+    fs.writeFileSync(file, original);
 });
 
 test("/settings view is private", async () => {

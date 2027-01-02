@@ -47,6 +47,10 @@ export const settings = {
         values: [true, false],
         default: true,
     },
+    saveShopHistory: {
+        values: [true, false],
+        default: true
+    },
     locale: {
         values: ["Automatic"], // locales will be added after imports finished processing
         default: "Automatic"

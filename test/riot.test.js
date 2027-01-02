@@ -10,11 +10,11 @@ import { Readable, Writable } from "node:stream";
 import { client, withWords } from "../discord/bot.js";
 import config from "../misc/config.js";
 import { s } from "../misc/languages.js";
-import { getShopHistory } from "../misc/shopHistory.js";
+import { addCachedShopsToHistory, getShopHistory } from "../misc/shopHistory.js";
 import { isRateLimited } from "../misc/rateLimit.js";
 import { fetchRiotVersionData } from "../misc/util.js";
 import { renderAccessoryOffers, skinChosenEmbed } from "../discord/embed.js";
-import { addUser, deleteUser, findTargetAccountIndex, readUserJson } from "../valorant/accountSwitcher.js";
+import { addUser, deleteUser, findTargetAccountIndex, readUserJson, saveUserJson } from "../valorant/accountSwitcher.js";
 import { getUser, redeemCookies, refreshToken, User } from "../valorant/auth.js";
 import { clearCache, fetchBattlepassInfo, fetchData, getPrice, getSkin, isNeverSold, loadSkinsJSON } from "../valorant/cache.js";
 import { getLoadout } from "../valorant/inventory.js";
@@ -247,6 +247,19 @@ test("a shop is added to the history", async () => {
     assert.ok((await getShop("1")).success);
     config.shopHistoryDays = 0;
     assert.deepEqual(Object.values(getShopHistory("player").days), [["skin"]]);
+});
+
+test("a shop seen while saving is off isn't added to the history, also if it's turned on later", async () => {
+    registerUser();
+    saveUserJson("1", { ...readUserJson("1"), settings: { saveShopHistory: false } });
+    await fetchRiotVersionData();
+    Object.assign(config, { shopHistoryDays: 365, useShopCache: true });
+    responses[storefront] = { body: { SkinsPanelLayout: { SingleItemOffers: ["skin"], SingleItemOffersRemainingDurationInSeconds: 100 } } };
+    assert.ok((await getShop("1")).success);
+    saveUserJson("1", { ...readUserJson("1"), settings: { saveShopHistory: true } });
+    addCachedShopsToHistory();
+    assert.deepEqual(getShopHistory("player").days, {});
+    Object.assign(config, { shopHistoryDays: 0, useShopCache: false }); // as the other tests expect
 });
 
 test("daily prices survive missing storefront prices, a failed refresh and a cache reload", async t => {

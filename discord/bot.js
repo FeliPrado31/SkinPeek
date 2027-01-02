@@ -62,6 +62,8 @@ import {
     tellUndelivered,
     testAlerts
 } from "./alerts.js";
+import { deleteHistoryConfirmation, historyAccountName, renderHistory, skinsInHistory } from "./history.js";
+import { clearShopHistory, deleteOldShops } from "../misc/shopHistory.js";
 import { RadEmoji, VPEmoji, KCEmoji } from "./emoji.js";
 import { editButton, loadingButton, matchLayout, mediaMessage, replyWithComponents } from "./components.js";
 import { queueCookiesLogin, startAuthQueue, } from "../valorant/authQueue.js";
@@ -212,6 +214,8 @@ export const scheduleTasks = () => {
     // stats only keep the ids of the accounts for a day
     loadStats();
     schedule("refreshSkins", () => loadStats(), { timezone: "GMT" });
+
+    schedule("refreshSkins", () => deleteOldShops(), { timezone: "GMT" });
 
     // check alerts every day at 00:00:10 GMT
     schedule("refreshSkins", () => checkAlerts(), { timezone: "GMT" });
@@ -387,6 +391,15 @@ const commands = [
     },
     {
         name: "stats",
+        options: [{
+            type: ApplicationCommandOptionType.String,
+            name: "skin",
+            required: false,
+            autocomplete: true
+        }]
+    },
+    {
+        name: "history",
         options: [{
             type: ApplicationCommandOptionType.String,
             name: "skin",
@@ -1098,6 +1111,22 @@ client.on(Events.InteractionCreate, async (interaction) => {
 
                     break;
                 }
+                case "history": {
+                    if (!valorantUser) return await interaction.reply({
+                        embeds: [basicEmbed(s(interaction).error.NOT_REGISTERED)],
+                        flags: MessageFlags.Ephemeral
+                    });
+
+                    await defer(interaction, true);
+                    const query = interaction.options.get("skin")?.value.trim();
+                    const matches = query ? withWords(await searchSkin(query, interaction, 100), query, interaction) : [];
+                    const exact = matches.filter(({ obj }) => hasName(obj, query, interaction));
+                    const uuids = (exact.length ? exact : matches).map(({ obj }) => obj.uuid);
+                    const shown = exact.length ? l(exact[0].obj.names, interaction) : query || null; // a suggestion has the name in English
+                    await answer(interaction, await ifStillAllowed(interaction, "history", interaction.user.id, () => renderHistory(interaction, 0, shown, uuids)));
+
+                    break;
+                }
                 case "stats": {
                     await defer(interaction);
 
@@ -1479,6 +1508,18 @@ client.on(Events.InteractionCreate, async (interaction) => {
                 });
 
                 await updateAlertsPage(interaction, parseInt(pageIndex));
+            } else if (interaction.customId.startsWith("changehistorypage/")) { // these messages are ephemeral, so nobody else can press them
+                await updateHistoryPage(interaction, parseInt(interaction.customId.split('/')[2]));
+            } else if (interaction.customId.startsWith("deletehistory/")) {
+                const [, step, key] = interaction.customId.split('/');
+                const account = getAccountOfButton(interaction.user.id, key);
+                if (!account) return await interaction.reply({ ...accountGone(interaction), flags: MessageFlags.Ephemeral });
+                if (step === "ask") return await interaction.reply({ ...deleteHistoryConfirmation(interaction, account), flags: MessageFlags.Ephemeral });
+                if (step !== "yes") return await interaction.update({ embeds: [basicEmbed(s(interaction).info.HISTORY_KEPT)], components: [] });
+
+                clearShopHistory(account.puuid);
+                console.log(`${interaction.user.tag} deleted their past shops`);
+                await interaction.update({ embeds: [basicEmbed(s(interaction).info.HISTORY_DELETED.f({ u: historyAccountName(interaction, account) }))], components: [] });
             } else if (interaction.customId.startsWith("changestatspage")) {
                 const [, id, pageIndex] = interaction.customId.split('/');
 
@@ -1622,6 +1663,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
                         await updateCollection(interaction, userId, Number(pageIndex) - 1, weaponTypeIndex);
                         break;
                     case "changealertspage": await updateAlertsPage(interaction, pageIndex - 1); break;
+                    case "changehistorypage": await updateHistoryPage(interaction, pageIndex - 1); break;
                     case "changestatspage": await interaction.update(await allStatsEmbed(interaction, await getOverallStats(), parseInt(pageIndex-1)));break;
                 }
             }
@@ -1639,6 +1681,14 @@ client.on(Events.InteractionCreate, async (interaction) => {
                     ...groups.map(group => ({ name: groupName(group, interaction, true).slice(0, 100), value: group.uuid })),
                     ...nameChoices(skins, interaction)
                 ]);
+            } else if (interaction.commandName === "history") {
+                // the skins of their saved shops go first, because the others have nothing to show
+                const focusedValue = interaction.options.getFocused(), saved = skinsInHistory(interaction.user.id);
+                const searchResults = focusedValue.trim() ? withWords(await searchSkin(focusedValue, interaction, 100), focusedValue, interaction)
+                    : (await Promise.all(saved.slice(0, 20).map(uuid => getSkin(uuid)))).filter(Boolean).map(obj => ({ obj }));
+                const isSaved = ({ obj }) => saved.includes(obj.uuid);
+
+                await interaction.respond(nameChoices([...searchResults.filter(isSaved), ...searchResults.filter(result => !isSaved(result))], interaction));
             } else if (interaction.commandName === "stats") {
                 const focusedValue = interaction.options.getFocused();
                 const searchResults = await searchSkin(focusedValue, interaction, 25);
@@ -1845,6 +1895,7 @@ const accountPage = async (interaction, customId, id) => {
         case "nm": return await fetchNightMarket(interaction, id);
         case "bp": return await renderBattlepassProgress(interaction, id);
         case "alerts": return await fetchAlerts(interaction);
+        case "history": return await renderHistory(interaction);
         case "cl": return await renderCollection(interaction, id);
         case "profile": return await renderProfile(interaction, await getAccountInfo(getUser(id)), id);
         case "comphistory": {
@@ -1861,6 +1912,11 @@ const accountPage = async (interaction, customId, id) => {
 const updateAlertsPage = async (interaction, page) => {
     const emojiString = await VPEmoji(interaction);
     const message = await ifStillAllowed(interaction, "alerts", interaction.user.id, async () => alertsPageEmbed(interaction, await filteredAlertsForUser(interaction), page, emojiString));
+    await interaction.update(matchLayout(interaction.message, message));
+}
+
+const updateHistoryPage = async (interaction, page) => {
+    const message = await ifStillAllowed(interaction, "history", interaction.user.id, () => renderHistory(interaction, page));
     await interaction.update(matchLayout(interaction.message, message));
 }
 
