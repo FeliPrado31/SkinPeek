@@ -62,7 +62,7 @@ import {
     tellUndelivered,
     testAlerts
 } from "./alerts.js";
-import { deleteHistoryConfirmation, historyAccountName, renderHistory } from "./history.js";
+import { deleteHistoryConfirmation, historyAccountName, renderHistory, skinsInHistory } from "./history.js";
 import { clearShopHistory, deleteOldShops } from "../misc/shopHistory.js";
 import { RadEmoji, VPEmoji, KCEmoji } from "./emoji.js";
 import { editButton, loadingButton, matchLayout, mediaMessage, replyWithComponents } from "./components.js";
@@ -1122,7 +1122,8 @@ client.on(Events.InteractionCreate, async (interaction) => {
                     const matches = query ? withWords(await searchSkin(query, interaction, 100), query, interaction) : [];
                     const exact = matches.filter(({ obj }) => hasName(obj, query, interaction));
                     const uuids = (exact.length ? exact : matches).map(({ obj }) => obj.uuid);
-                    await answer(interaction, await ifStillAllowed(interaction, "history", interaction.user.id, () => renderHistory(interaction, 0, query || null, uuids)));
+                    const shown = exact.length ? l(exact[0].obj.names, interaction) : query || null; // a suggestion has the name in English
+                    await answer(interaction, await ifStillAllowed(interaction, "history", interaction.user.id, () => renderHistory(interaction, 0, shown, uuids)));
 
                     break;
                 }
@@ -1514,6 +1515,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
                 const account = getAccountOfButton(interaction.user.id, key);
                 if (!account) return await interaction.reply({ ...accountGone(interaction), flags: MessageFlags.Ephemeral });
                 if (step === "ask") return await interaction.reply({ ...deleteHistoryConfirmation(interaction, account), flags: MessageFlags.Ephemeral });
+                if (step !== "yes") return await interaction.update({ embeds: [basicEmbed(s(interaction).info.HISTORY_KEPT)], components: [] });
 
                 clearShopHistory(account.puuid);
                 console.log(`${interaction.user.tag} deleted their past shops`);
@@ -1679,7 +1681,15 @@ client.on(Events.InteractionCreate, async (interaction) => {
                     ...groups.map(group => ({ name: groupName(group, interaction, true).slice(0, 100), value: group.uuid })),
                     ...nameChoices(skins, interaction)
                 ]);
-            } else if (["stats", "history"].includes(interaction.commandName)) {
+            } else if (interaction.commandName === "history") {
+                // the skins of their saved shops go first, because the others have nothing to show
+                const focusedValue = interaction.options.getFocused(), saved = skinsInHistory(interaction.user.id);
+                const searchResults = focusedValue.trim() ? withWords(await searchSkin(focusedValue, interaction, 100), focusedValue, interaction)
+                    : (await Promise.all(saved.slice(0, 20).map(uuid => getSkin(uuid)))).filter(Boolean).map(obj => ({ obj }));
+                const isSaved = ({ obj }) => saved.includes(obj.uuid);
+
+                await interaction.respond(nameChoices([...searchResults.filter(isSaved), ...searchResults.filter(result => !isSaved(result))], interaction));
+            } else if (interaction.commandName === "stats") {
                 const focusedValue = interaction.options.getFocused();
                 const searchResults = await searchSkin(focusedValue, interaction, 25);
 
